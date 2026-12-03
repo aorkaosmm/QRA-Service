@@ -19,6 +19,7 @@ import { rankingView } from './views/ranking.js';
 import { rowActions } from './views/rows.js';
 import { mountChat } from './chat.js';
 import { jobReady, jobLabel } from './jobs-ui.js';
+import { openEditor, closeEditorOverlay } from '../editor/editor.js';
 
 const TABS = [
   { key: 'calendar', label: '캘린더', icon: 'calendar', view: calendarView },
@@ -172,6 +173,22 @@ async function main() {
     jobTag.textContent = st.job ? st.job.name : '';
     jobTag.hidden = !st.job;
     if (st.job) jobTag.style.setProperty('--jc', st.job.color);
+    // 관리자 모드: ADMIN 표시 (누르면 편집기)
+    let adminTag = document.getElementById('hero-admin');
+    if (!adminTag) {
+      adminTag = document.createElement('button');
+      adminTag.id = 'hero-admin';
+      adminTag.type = 'button';
+      adminTag.className = 'admin-badge';
+      adminTag.textContent = 'ADMIN';
+      adminTag.title = '관리자 편집기 열기';
+      adminTag.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openEditor(ctx);
+      });
+      $('hero-lv').parentElement.after(adminTag);
+    }
+    adminTag.hidden = !(s.admin && s.admin.on);
     $('hero-lv').textContent = st.level;
     $('xp-fill').style.width = `${Math.min(100, (st.xp / st.xpNext) * 100)}%`;
     $('xp-text').textContent = `${st.xp} / ${st.xpNext} EXP`;
@@ -400,7 +417,7 @@ async function main() {
   api.onEvents(handleEvents);
   // 채팅(아래 한 줄 + 채팅 창), 안드로이드 뒤로 가기: 던전 전투 화면이면 허브로
   ctx.chat = mountChat(ctx, api, { openGuilds });
-  window.__calendarRpgBack = () => ctx.ui.tab === 'dungeon' && dungeonBack(ctx);
+  window.__calendarRpgBack = () => closeEditorOverlay() || (ctx.ui.tab === 'dungeon' && dungeonBack(ctx));
 
   // 날짜가 바뀌었는지 1분마다 확인 (화면 갱신). 필드 보스 '!' 표시, 경매장 판매 판정도 같이
   setInterval(() => {

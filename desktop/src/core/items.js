@@ -92,10 +92,16 @@ export function generateItem(rng, { level, rarity, slot, source = 'quest', now =
   if ((rarity === 'common' || rarity === 'rare') && rng.chance(0.5)) {
     name = `${rng.pick(PREFIXES)} ${name}`;
   }
+  const stats = statsFromPower(s, rarity, power, wt);
+  return makeItem({ slot: s, rarity, name, level, ...stats, source, now, weaponType: wt });
+}
+
+/** 장비 힘(power) → 부위별 능력치. 무기 종류마다 조금씩 다르게: 활 = 행운↑, 총 = 공격↑, 지팡이 = 체력·행운 */
+function statsFromPower(slot, rarity, power, wt) {
+  const r = RARITIES[rarity];
   const stats = { atk: 0, def: 0, hp: 0, luck: 0 };
-  switch (s) {
+  switch (slot) {
     case 'weapon':
-      // 무기 종류마다 조금씩 다르게: 활 = 행운↑, 총 = 공격↑, 지팡이 = 체력·행운
       stats.atk = Math.round(power * ({ bow: 0.9, gun: 1.05, staff: 0.95 }[wt] || 1));
       stats.luck = Math.round(power * ({ bow: 0.3, gun: 0.15, staff: 0.2 }[wt] || 0)) + (r.rank >= 2 ? Math.round(power * 0.15) : 0);
       if (wt === 'staff') stats.hp = Math.round(power * 0.5);
@@ -112,8 +118,18 @@ export function generateItem(rng, { level, rarity, slot, source = 'quest', now =
       stats.luck = Math.max(1, Math.round(power * 0.6));
       stats.atk = Math.round(power * 0.3);
       break;
+    default:
+      break;
   }
-  return makeItem({ slot: s, rarity, name, level, ...stats, source, now, weaponType: wt });
+  return stats;
+}
+
+/** 이 레벨·등급 장비의 기준 능력치 (드롭 장비의 ±15% 흔들림 없이 가운데 값) — 관리자 편집기 */
+export function baseItemStats({ slot, rarity, level, weaponType = null }) {
+  const r = RARITIES[rarity] || RARITIES.common;
+  const power = Math.max(1, Math.round((3 + level * 1.2) * r.mult));
+  const wt = slot === 'weapon' ? weaponType || 'sword' : null;
+  return statsFromPower(slot, RARITIES[rarity] ? rarity : 'common', power, wt);
 }
 
 export function makeItem({ slot, rarity, name, level = 1, atk = 0, def = 0, hp = 0, luck = 0, source = 'quest', now = Date.now(), weaponType = null }) {

@@ -3,6 +3,7 @@ import { CATEGORIES, CATEGORY_ORDER, BATTLE, WEEKDAYS_KO, DEFAULT_GROUP_ID } fro
 import { catIcon, uiIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast } from '../ui.js';
 import { openDailyForm, groupDot } from '../forms.js';
+import { openEditor } from '../../editor/editor.js';
 
 const toggle = (key, on) => `<label class="toggle"><input type="checkbox" data-setting="${key}" ${on ? 'checked' : ''}><span></span></label>`;
 const daysText = (days) => (days.length === 7 ? '매일' : days.join() === '1,2,3,4,5' ? '평일' : days.join() === '0,6' ? '주말' : days.map((d) => WEEKDAYS_KO[d]).join('·'));
@@ -10,7 +11,7 @@ const daysText = (days) => (days.length === 7 ? '매일' : days.join() === '1,2,
 export const settingsView = {
   signature(ctx) {
     const { state } = ctx;
-    return JSON.stringify([state.settings, state.profile.name, state.groups, state.dailies.map((d) => [d.id, d.title, d.days, d.time, d.category, d.difficulty])]);
+    return JSON.stringify([state.settings, state.profile.name, state.groups, state.dailies.map((d) => [d.id, d.title, d.days, d.time, d.category, d.difficulty]), Boolean(state.admin && state.admin.on)]);
   },
 
   render(ctx) {
@@ -78,6 +79,8 @@ export const settingsView = {
       </div>
       <div class="desc" style="color:var(--faint);font-family:var(--font-small);font-size:10px;margin-top:4px">모든 데이터는 이 PC에만 저장돼요. 내보낸 JSON은 다른 PC·향후 모바일 앱으로 옮길 때 씁니다.</div>
 
+      ${adminSection(ctx)}
+
       <div class="section-title">모험 기록</div>
       <div class="stat-grid" data-live="stats">${statsHtml(state)}</div>
       <div style="margin-top:10px;color:var(--faint);font-family:var(--font-small);font-size:10px;text-align:center">
@@ -105,6 +108,8 @@ export const settingsView = {
     }
     const name = root.querySelector('#hero-name-input');
     if (name) name.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) settingsView.actions.rename(null, ctx); });
+    const key = root.querySelector('#admin-key-input');
+    if (key) key.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) settingsView.actions['admin-unlock'](null, ctx); });
   },
 
   actions: {
@@ -147,6 +152,19 @@ export const settingsView = {
       else if (res && res.error) toast(esc(res.error), { kind: 'error' });
     },
     'open-folder': (_el, ctx) => ctx.api.openDataFolder(),
+    // 관리자: 키를 넣으면 관리자 모드가 켜지고 편집기가 열린다 (Windows = 따로 뜨는 창, 안드로이드 = 전체 화면)
+    'admin-unlock': async (_el, ctx) => {
+      const input = document.getElementById('admin-key-input');
+      const res = await ctx.act('admin/unlock', { key: input ? input.value : '' });
+      if (!res.ok) return;
+      toast(`${uiIcon('crown', 1)} 관리자 모드가 켜졌어요`);
+      openEditor(ctx);
+    },
+    'admin-open': (_el, ctx) => openEditor(ctx),
+    'admin-lock': async (_el, ctx) => {
+      if (!(await confirmDialog('관리자 모드를 끌까요?<br><span style="color:var(--muted)">편집기가 닫히고, 다시 켜려면 관리자 키를 넣어요.</span>', { ok: '끄기', danger: true }))) return;
+      if ((await ctx.act('admin/lock', {})).ok) toast('관리자 모드를 껐어요');
+    },
     reset: async (_el, ctx) => {
       if (!(await confirmDialog('레벨·장비·골드·일정이 모두 <b>처음 상태</b>로 돌아갑니다.<br>정말 초기화할까요?', { ok: '초기화', danger: true }))) return;
       await ctx.act('data/reset', {});
@@ -154,6 +172,25 @@ export const settingsView = {
     },
   },
 };
+
+/** 관리자: 키 입력칸, 켜져 있으면 편집기 열기 · 끄기 */
+function adminSection(ctx) {
+  const on = Boolean(ctx.state.admin && ctx.state.admin.on);
+  if (!on) {
+    return `<div class="section-title">${uiIcon('lock', 1)} 관리자</div>
+      <div class="form-inline" style="margin-top:0">
+        <input type="text" id="admin-key-input" maxlength="24" placeholder="관리자 키" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button class="btn" data-act="admin-unlock">확인</button>
+      </div>
+      <div class="desc" style="color:var(--faint);font-family:var(--font-small);font-size:10px;margin-top:4px">관리자 키를 넣으면 레벨 · 직업 · 장비 · 보석을 마음대로 정하는 편집기가 열려요.</div>`;
+  }
+  const where = ctx.api.openEditor ? '따로 뜨는 창' : '앱 위 전체 화면';
+  return `<div class="section-title">${uiIcon('crown', 1)} 관리자 <span class="admin-badge">ADMIN</span></div>
+    <div class="row-setting"><div>관리자 편집기<div class="desc">레벨 · 직업 · 장비 · 보석 · 기록을 마음대로 (${where})</div></div>
+      <button class="btn small primary" data-act="admin-open">편집기 열기</button></div>
+    <div class="row-setting"><div>관리자 모드 끄기<div class="desc">편집기에서 바꾼 값은 그대로 남아요</div></div>
+      <button class="btn small ghost" data-act="admin-lock">끄기</button></div>`;
+}
 
 /** 실행 환경(예: 안드로이드 앱)이 추가하는 설정 줄 */
 function platformSection(ctx) {

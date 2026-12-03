@@ -114,7 +114,8 @@ const SLOT_POOL = {
   cape: { luckPct: 4, luck: 3, crit: 2, drop: 3, gold: 3, atkPct: 1 },
 };
 
-function lineValue(key, grade, item) {
+/** 잠재능력 한 줄의 수치 (등급 배율, 고정 수치는 장비 레벨 비례) */
+export function potLineValue(key, grade, item) {
   const o = POT_OPTIONS[key];
   const m = POT_GRADES[grade].mult;
   if (o.flat) return Math.max(1, Math.round((2 + item.level * 0.3) * o.flat * m));
@@ -131,7 +132,7 @@ export function rollPotLines(rng, item, grade) {
     // 첫 줄은 항상 지금 등급, 나머지는 25% 확률로 한 단계 아래 수치
     const g = i === 0 || rng.next() >= 0.25 ? grade : lower;
     const key = rng.weighted(SLOT_POOL[item.slot]);
-    lines.push({ k: key, v: lineValue(key, g, item), g });
+    lines.push({ k: key, v: potLineValue(key, g, item), g });
   }
   return lines;
 }

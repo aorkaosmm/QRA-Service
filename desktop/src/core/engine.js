@@ -4,13 +4,13 @@
 import {
   SAVE_VERSION, CATEGORIES, DIFFICULTIES, RARITIES, SLOTS, SHOP, BATTLE,
   GOLD_CHEST_WEIGHTS, PERFECT_DAY_WEIGHTS, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
-  GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, RAID_GEAR_MULT, SLOT_ORDER,
+  GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, RAID_GEAR_MULT, SLOT_ORDER, PITY, xpToNext,
 } from './constants.js';
 import { createRng, newId } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
-import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf } from './items.js';
+import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf, baseItemStats } from './items.js';
 import {
-  JOBS, JOB_LEVELS, JOB_RESET_GOLD, WEAPON_LABELS, currentJob, classWeapon, jobCost, jobSkill,
+  JOBS, JOB_LEVELS, JOB_RESET_GOLD, WEAPON_LABELS, WEAPON_TYPES, currentJob, classWeapon, jobCost, jobSkill, jobPathName,
 } from './jobs.js';
 import { heroStats, addXp, removeXp, combatPower, powerBand } from './progression.js';
 import {
@@ -20,7 +20,7 @@ import {
 import { findPlayer, playersById, guildById } from './world.js';
 import { AUCTION, marketSlot, findBotListing, listingValue, saleDelayMs, buyerName } from './market.js';
 import {
-  ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
+  ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, POT_OPTIONS, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
   canAwakenRarity, awakenCost, potUnlockCost, rollUnlockGrade, rollPotLines, cubeCost, rollCube, potLineCount,
 } from './forge.js';
 import {
@@ -37,6 +37,12 @@ export class ActionError extends Error {
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const INVENTORY_CAP = 300;
+/** 관리자(테스트) 모드 키: 설정에서 이 키를 넣으면 관리자 모드가 켜진다 (대소문자 무시) */
+const ADMIN_KEY = 'test';
+/** 관리자 편집기에서 정할 수 있는 값의 범위 */
+export const ADMIN_LIMITS = { level: 999, gold: 999999999, gems: 999999, stat: 999999, potValue: 9999, record: 999999999999, raidTickets: 99, potLines: 4 };
+/** 관리자 모드인지 */
+export const isAdmin = (s) => Boolean(s && s.admin && s.admin.on);
 const LOG_CAP = 120;
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const WORK_DAYS = [1, 2, 3, 4, 5];
@@ -94,6 +100,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     ...adventureDefaults(today),
     log: [],
     settings: { ...DEFAULT_SETTINGS },
+    admin: null,
     meta: { createdAt: now, updatedAt: now },
   };
 }
@@ -130,6 +137,7 @@ export function migrate(raw, now = Date.now()) {
     job: { ...base.job, ...(raw.job || {}) },
     forge: { ...base.forge, ...(raw.forge || {}) },
     settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
+    admin: raw.admin && raw.admin.on ? { on: true, since: Number(raw.admin.since) || now } : null,
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
   const ids = new Set(s.inventory.map((it) => it.id));
@@ -760,13 +768,220 @@ const HANDLERS = {
   },
   'data/reset'(s, p, c) {
     const keepSettings = s.settings;
+    const keepAdmin = s.admin || null;
     const next = createInitialState(c.now);
     next.settings = { ...keepSettings };
+    next.admin = keepAdmin;
     for (const k of Object.keys(s)) delete s[k];
     Object.assign(s, next);
     c.events.push({ type: 'replaced' });
   },
+
+  /* 관리자(테스트) 모드: 설정에서 관리자 키를 넣으면 켜지고, 관리자 편집기에서 무엇이든 정할 수 있다.
+     정한 값은 보상 · 비용 · 조건 없이 그대로 들어간다 (레벨 보상 · 전직 비용 · 강화 확률 등을 건너뜀) */
+  'admin/unlock'(s, p, c) {
+    if (String(p.key ?? '').trim().toLowerCase() !== ADMIN_KEY) throw new ActionError('관리자 키가 맞지 않아요.');
+    const was = isAdmin(s);
+    s.admin = { on: true, since: was ? s.admin.since : c.now };
+    if (!was) pushLog(s, c.now, { kind: 'admin', text: '관리자 모드를 켰어요' });
+    c.events.push({ type: 'admin', on: true, first: !was });
+  },
+  'admin/lock'(s, p, c) {
+    if (!isAdmin(s)) throw new ActionError('관리자 모드가 이미 꺼져 있어요.');
+    s.admin = null;
+    pushLog(s, c.now, { kind: 'admin', text: '관리자 모드를 껐어요' });
+    c.events.push({ type: 'admin', on: false });
+  },
+  /** 이름 · 레벨 · 경험치 · 골드. 레벨을 정하면 그 레벨까지 자연스럽게 올라온 것으로 본다(이후 레벨 업 보상은 새 레벨부터) */
+  'admin/hero'(s, p, c) {
+    needAdmin(s);
+    const maxHp = heroStats(s).maxHp;
+    if ('name' in p) {
+      const name = String(p.name ?? '').trim().slice(0, 12);
+      if (!name) throw new ActionError('이름을 입력해 주세요.');
+      s.profile.name = name;
+    }
+    if ('level' in p) {
+      const lv = clampInt(p.level, 1, ADMIN_LIMITS.level);
+      s.hero.level = lv;
+      s.hero.maxLevelReached = lv;
+    }
+    const xpMax = xpToNext(s.hero.level) - 1;
+    s.hero.xp = clampInt('xp' in p ? p.xp : s.hero.xp, 0, xpMax);
+    if ('gold' in p) s.hero.gold = clampInt(p.gold, 0, ADMIN_LIMITS.gold);
+    c.events.push({ type: 'adminSaved', what: 'hero' });
+    adminRefill(s, c, maxHp, p);
+  },
+  /** 직업: id 하나로 그 직업까지의 전직 경로 전체 (없으면 초보자). 레벨 · 비용 조건 없음 */
+  'admin/job'(s, p, c) {
+    needAdmin(s);
+    const maxHp = heroStats(s).maxHp;
+    const path = [];
+    if (p.id) {
+      if (!JOBS[p.id]) throw new ActionError('직업을 찾을 수 없어요.');
+      for (let j = JOBS[p.id]; j; j = j.parent ? JOBS[j.parent] : null) path.unshift(j.id);
+    }
+    s.job.path = path;
+    s.job.at = c.now;
+    c.events.push({ type: 'adminSaved', what: 'job', name: jobPathName(path) });
+    adminRefill(s, c, maxHp, p);
+  },
+  'admin/gems'(s, p, c) {
+    needAdmin(s);
+    const gems = p.gems && typeof p.gems === 'object' ? p.gems : {};
+    for (const g of GEM_ORDER) if (g in gems) s.gems[g] = clampInt(gems[g], 0, ADMIN_LIMITS.gems);
+    c.events.push({ type: 'adminSaved', what: 'gems' });
+  },
+  /**
+   * 장비 만들기(id 없음) · 고치기(id). 부위 · 무기 종류 · 등급 · 이름 · 레벨 · 능력치 · 강화(돌파 · 각성) · 잠재능력 ·
+   * 잠금 · 레이드 장비 · 장착. 능력치를 안 주면 새 장비는 그 레벨 · 등급의 기준 능력치
+   */
+  'admin/item'(s, p, c) {
+    needAdmin(s);
+    const maxHp = heroStats(s).maxHp;
+    const creating = !p.id;
+    let it;
+    if (creating) {
+      if (s.inventory.length >= INVENTORY_CAP) throw new ActionError(`가방이 가득 찼어요. (최대 ${INVENTORY_CAP}개)`);
+      const slot = SLOTS[p.slot] ? p.slot : 'weapon';
+      const rarity = RARITIES[p.rarity] ? p.rarity : 'common';
+      const level = clampInt(p.level ?? s.hero.level, 1, ADMIN_LIMITS.level);
+      const weaponType = slot === 'weapon' ? (WEAPON_TYPES.includes(p.weaponType) ? p.weaponType : 'sword') : null;
+      const rng = createRng(`${s.profile.seed}|admin|${c.now}|${s.inventory.length}`);
+      it = generateItem(rng, { level, rarity, slot, weaponType, source: 'admin', now: c.now });
+      Object.assign(it, baseItemStats({ slot, rarity, level, weaponType }));
+      s.inventory.push(it);
+    } else {
+      it = findItem(s, p.id);
+    }
+    adminPatchItem(s, it, p, c);
+    if (p.equip) s.hero.equipment[it.slot] = it.id;
+    c.events.push({ type: 'adminSaved', what: 'item', id: it.id, created: creating, name: it.name });
+    if (p.equip) c.events.push({ type: 'equip', item: it });
+    adminRefill(s, c, maxHp, p);
+  },
+  'admin/itemDelete'(s, p, c) {
+    needAdmin(s);
+    const ids = new Set((Array.isArray(p.ids) ? p.ids : [p.id]).filter(Boolean));
+    if (!ids.size) throw new ActionError('지울 장비를 골라 주세요.');
+    for (const slot of SLOT_ORDER) if (ids.has(s.hero.equipment[slot])) s.hero.equipment[slot] = null;
+    const before = s.inventory.length;
+    s.inventory = s.inventory.filter((it) => !ids.has(it.id));
+    c.events.push({ type: 'adminSaved', what: 'itemDelete', count: before - s.inventory.length });
+  },
+  /** 장착 (직업 무기 제한 없이) */
+  'admin/equip'(s, p, c) {
+    needAdmin(s);
+    const maxHp = heroStats(s).maxHp;
+    const it = findItem(s, p.id);
+    s.hero.equipment[it.slot] = it.id;
+    c.events.push({ type: 'equip', item: it });
+    adminRefill(s, c, maxHp, p);
+  },
+  /** 던전 · 레이드 · 필드 보스 · 동전 · 천장 */
+  'admin/progress'(s, p, c) {
+    needAdmin(s);
+    if ('raidTickets' in p) s.raid.tickets = clampInt(p.raidTickets, 0, ADMIN_LIMITS.raidTickets);
+    if (p.cancelRaid) s.raid.session = null;
+    if (p.resetDungeon) {
+      // 오늘 쓴 시간만 되돌린다. 사냥 중이면 지금부터 다시 1시간
+      if (s.dungeon.activeSince) s.dungeon.activeSince = c.now;
+      s.dungeon.usedSec = 0;
+    }
+    if (p.resetFieldBoss) s.fieldBoss = adventureDefaults(c.today).fieldBoss;
+    if (p.resetCoins) s.daily.coins = 0;
+    if (p.pity && typeof p.pity === 'object') {
+      if ('sinceEpic' in p.pity) s.pity.sinceEpic = clampInt(p.pity.sinceEpic, 0, PITY.epic - 1);
+      if ('sinceLegendary' in p.pity) s.pity.sinceLegendary = clampInt(p.pity.sinceLegendary, 0, PITY.legendary - 1);
+    }
+    c.events.push({ type: 'adminSaved', what: 'progress' });
+  },
+  /** 모험 기록(통계) */
+  'admin/stats'(s, p, c) {
+    needAdmin(s);
+    for (const [k, v] of Object.entries(p.patch || {})) {
+      if (k in s.stats) s.stats[k] = clampInt(v, 0, ADMIN_LIMITS.record);
+    }
+    c.events.push({ type: 'adminSaved', what: 'stats' });
+  },
+  /** 필드의 용사 체력 모두 회복 (물약과 같은 효과, 골드 없이) */
+  'admin/heal'(s, p, c) {
+    needAdmin(s);
+    c.events.push({ type: 'potion' });
+  },
+  /** 저장 데이터(JSON)를 통째로 바꾼다. 관리자 모드는 그대로 */
+  'admin/replace'(s, p, c) {
+    needAdmin(s);
+    const keep = s.admin;
+    const next = migrate(p.state, c.now);
+    for (const k of Object.keys(s)) delete s[k];
+    Object.assign(s, next);
+    s.admin = keep;
+    c.events.push({ type: 'replaced' });
+  },
 };
+
+/* ── 관리자 ─────────────────────────────── */
+
+/** 관리자 편집으로 최대 체력이 늘면 필드의 용사 체력도 가득 채운다 (물약 연출). heal: false 면 생략 */
+function adminRefill(s, c, maxHpBefore, p) {
+  if (p && p.heal === false) return;
+  if (heroStats(s).maxHp > maxHpBefore) c.events.push({ type: 'potion' });
+}
+
+function needAdmin(s) {
+  if (!isAdmin(s)) throw new ActionError('관리자 모드에서만 할 수 있어요. 설정에서 관리자 키를 넣어 주세요.');
+}
+
+/** 관리자 편집기의 장비 값 반영 (준 값만) */
+function adminPatchItem(s, it, p, c) {
+  if (SLOTS[p.slot] && p.slot !== it.slot) {
+    if (s.hero.equipment[it.slot] === it.id) s.hero.equipment[it.slot] = null;
+    it.slot = p.slot;
+  }
+  if (it.slot === 'weapon') it.weaponType = WEAPON_TYPES.includes(p.weaponType) ? p.weaponType : it.weaponType || 'sword';
+  else delete it.weaponType;
+  if (RARITIES[p.rarity]) it.rarity = p.rarity;
+  if ('name' in p) {
+    const name = String(p.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    if (name) it.name = name;
+  }
+  if ('level' in p) it.level = clampInt(p.level, 1, ADMIN_LIMITS.level);
+  for (const k of ['atk', 'def', 'hp', 'luck']) {
+    if (k in p && p[k] !== null && p[k] !== '') it[k] = clampInt(p[k], 0, ADMIN_LIMITS.stat);
+  }
+  if ('locked' in p) it.locked = Boolean(p.locked);
+  if ('raid' in p) {
+    const tier = clampInt(p.raid, 0, 10);
+    if (tier) it.raid = tier;
+    else delete it.raid;
+  }
+  if (p.enh && typeof p.enh === 'object') {
+    const e = enhOf(it);
+    const maxLv = ENHANCE.baseMax + ENHANCE.breakStep * ENHANCE.maxBreaks;
+    const lv = clampInt(p.enh.lv ?? e.lv, 0, maxLv);
+    // +16부터는 돌파가 필요하다: 모자란 돌파 횟수는 채운다
+    const needBreaks = Math.ceil(Math.max(0, lv - ENHANCE.baseMax) / ENHANCE.breakStep);
+    const breaks = Math.max(needBreaks, clampInt(p.enh.breaks ?? e.breaks, 0, ENHANCE.maxBreaks));
+    const awaken = clampInt(p.enh.awaken ?? e.awaken, 0, AWAKEN_MAX);
+    if (lv || breaks || awaken) it.enh = { lv, fails: 0, breaks, awaken };
+    else delete it.enh;
+  }
+  if ('pot' in p) {
+    delete it.potNext;
+    const grade = p.pot && POT_GRADES[p.pot.grade] ? p.pot.grade : null;
+    if (!grade) {
+      delete it.pot;
+    } else {
+      let lines = Array.isArray(p.pot.lines)
+        ? p.pot.lines.slice(0, ADMIN_LIMITS.potLines).filter((l) => l && POT_OPTIONS[l.k])
+          .map((l) => ({ k: l.k, v: clampInt(l.v, 1, ADMIN_LIMITS.potValue), g: POT_GRADES[l.g] ? l.g : grade }))
+        : [];
+      if (!lines.length) lines = rollPotLines(createRng(`${s.profile.seed}|adminpot|${it.id}|${c.now}`), it, grade);
+      it.pot = { grade, lines };
+    }
+  }
+}
 
 /* ── 보상 처리 ─────────────────────────────── */
 
