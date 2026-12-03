@@ -555,8 +555,8 @@ async function runSmokeTest() {
     }
     result.questsDone = state.stats.questsDone;
 
-    // 관리자 편집기: 키 'Test' → 따로 뜨는 편집기 창이 같은 상태를 그린다 → 관리자 모드를 끄면 창이 닫힌다
-    dispatch({ type: 'admin/unlock', payload: { key: 'Test' } });
+    // 관리자 편집기: 관리자 키 → 따로 뜨는 편집기 창이 같은 상태를 그린다 → 관리자 모드를 끄면 창이 닫힌다
+    dispatch({ type: 'admin/unlock', payload: { key: '848715' } });
     openEditor();
     const until = async (fn, ms) => {
       const end = Date.now() + ms;

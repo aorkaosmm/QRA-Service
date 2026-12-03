@@ -13,8 +13,8 @@
 
 | 파일 | 설명 |
 |---|---|
-| [CalendarRPG-Setup-0.6.1.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.6.1/CalendarRPG-Setup-0.6.1.exe) | 설치판 (시작 메뉴·바탕화면 바로가기, 알림, Windows 시작 시 실행 지원) |
-| [CalendarRPG-Portable-0.6.1.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.6.1/CalendarRPG-Portable-0.6.1.exe) | 설치 없이 바로 실행 |
+| [CalendarRPG-Setup-0.6.2.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.6.2/CalendarRPG-Setup-0.6.2.exe) | 설치판 (시작 메뉴·바탕화면 바로가기, 알림, Windows 시작 시 실행 지원) |
+| [CalendarRPG-Portable-0.6.2.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.6.2/CalendarRPG-Portable-0.6.2.exe) | 설치 없이 바로 실행 |
 
 - 코드 서명이 없어서 처음 실행할 때 "Windows의 PC 보호" 창이 뜰 수 있어요 → **추가 정보 → 실행**
 - `Calendar-RPG` 브랜치에 `desktop/`이 바뀌어 푸시되면 GitHub Actions가 Windows에서 다시 빌드해 위 링크의 파일을 새로 올립니다(같은 버전이면 주소 그대로).
@@ -125,7 +125,7 @@ npm run dist
 
 ## 관리자 편집기
 
-설정 탭의 **관리자** 칸에 관리자 키를 넣으면 관리자 모드가 켜지고 **관리자 편집기**가 열립니다(키는 대소문자를 가리지 않으며 `desktop/src/core/engine.js`의 `ADMIN_KEY`). Windows는 위젯 옆에 **따로 뜨는 창**, 안드로이드는 앱 위를 덮는 **전체 화면**입니다. 관리자 모드에서는 머리말 레벨 옆에 빨간 **ADMIN** 표시가 붙고, 이것을 누르거나 설정 → [편집기 열기](Windows는 트레이 메뉴에서도)로 다시 엽니다.
+설정 탭의 **관리자** 칸에 관리자 키를 넣으면 관리자 모드가 켜지고 **관리자 편집기**가 열립니다(키는 `desktop/src/core/engine.js`의 `ADMIN_KEY`. 키를 바꾸면 예전 키로 켜 둔 관리자 모드는 앱을 다시 켤 때 꺼집니다). Windows는 위젯 옆에 **따로 뜨는 창**, 안드로이드는 앱 위를 덮는 **전체 화면**입니다. 관리자 모드에서는 머리말 레벨 옆에 빨간 **ADMIN** 표시가 붙고, 이것을 누르거나 설정 → [편집기 열기](Windows는 트레이 메뉴에서도)로 다시 엽니다.
 
 | 칸 | 정할 수 있는 것 |
 |---|---|

@@ -6,7 +6,7 @@ import {
   GOLD_CHEST_WEIGHTS, PERFECT_DAY_WEIGHTS, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, RAID_GEAR_MULT, SLOT_ORDER, PITY, xpToNext,
 } from './constants.js';
-import { createRng, newId } from './rng.js';
+import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
 import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf, baseItemStats } from './items.js';
 import {
@@ -37,8 +37,10 @@ export class ActionError extends Error {
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const INVENTORY_CAP = 300;
-/** 관리자(테스트) 모드 키: 설정에서 이 키를 넣으면 관리자 모드가 켜진다 (대소문자 무시) */
-const ADMIN_KEY = 'test';
+/** 관리자(테스트) 모드 키: 설정에서 이 키를 넣으면 관리자 모드가 켜진다 (앞뒤 공백 무시) */
+const ADMIN_KEY = '848715';
+/** 관리자 모드를 켠 키의 지문. 키를 바꾸면 예전 키로 켜 둔 관리자 모드는 저장 데이터를 읽을 때 꺼진다 */
+const ADMIN_KEY_ID = hashString(`calendar-rpg-admin|${ADMIN_KEY}`).toString(36);
 /** 관리자 편집기에서 정할 수 있는 값의 범위 */
 export const ADMIN_LIMITS = { level: 999, gold: 999999999, gems: 999999, stat: 999999, potValue: 9999, record: 999999999999, raidTickets: 99, potLines: 4 };
 /** 관리자 모드인지 */
@@ -137,7 +139,7 @@ export function migrate(raw, now = Date.now()) {
     job: { ...base.job, ...(raw.job || {}) },
     forge: { ...base.forge, ...(raw.forge || {}) },
     settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
-    admin: raw.admin && raw.admin.on ? { on: true, since: Number(raw.admin.since) || now } : null,
+    admin: raw.admin && raw.admin.on && raw.admin.key === ADMIN_KEY_ID ? { on: true, since: Number(raw.admin.since) || now, key: ADMIN_KEY_ID } : null,
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
   const ids = new Set(s.inventory.map((it) => it.id));
@@ -782,7 +784,7 @@ const HANDLERS = {
   'admin/unlock'(s, p, c) {
     if (String(p.key ?? '').trim().toLowerCase() !== ADMIN_KEY) throw new ActionError('관리자 키가 맞지 않아요.');
     const was = isAdmin(s);
-    s.admin = { on: true, since: was ? s.admin.since : c.now };
+    s.admin = { on: true, since: was ? s.admin.since : c.now, key: ADMIN_KEY_ID };
     if (!was) pushLog(s, c.now, { kind: 'admin', text: '관리자 모드를 켰어요' });
     c.events.push({ type: 'admin', on: true, first: !was });
   },

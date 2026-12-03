@@ -9,12 +9,12 @@
 
 | 파일 | 설명 |
 |---|---|
-| [CalendarRPG-Setup-0.6.1.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.6.1/CalendarRPG-Setup-0.6.1.exe) | 설치판 — Windows 알림, 시작 메뉴, Windows 시작 시 실행 |
-| [CalendarRPG-Portable-0.6.1.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.6.1/CalendarRPG-Portable-0.6.1.exe) | 포터블 — 설치 없이 바로 실행 |
+| [CalendarRPG-Setup-0.6.2.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.6.2/CalendarRPG-Setup-0.6.2.exe) | 설치판 — Windows 알림, 시작 메뉴, Windows 시작 시 실행 |
+| [CalendarRPG-Portable-0.6.2.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.6.2/CalendarRPG-Portable-0.6.2.exe) | 포터블 — 설치 없이 바로 실행 |
 
 ### Android
 
-[CalendarRPG-0.8.1.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.8.1/CalendarRPG-0.8.1.apk) — **관리자 편집기**(설정 → 관리자 키), **하나뿐인 필드**(앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯이 모두 같은 필드), 보스 공격·고유 스킬, 결과만 보여 주는 던전 탭, 대장간 모루 애니메이션, 장비 강화·돌파·각성·잠재능력(큐브), 여관 회복·던전 이동 연출, 직업(3차 전직까지 84개)·경매장, 던전(필드 보스·요일 던전·레이드)·전투력 랭킹·채팅, 화면 위 용사(다른 앱 위에서 슬라임과 싸움), 홈 화면 위젯(오늘의 임무·용사 전투 장면), 라이브 배경화면 포함. 폰에서 내려받아 설치하고, 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
+[CalendarRPG-0.8.2.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.8.2/CalendarRPG-0.8.2.apk) — **관리자 편집기**(설정 → 관리자 키), **하나뿐인 필드**(앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯이 모두 같은 필드), 보스 공격·고유 스킬, 결과만 보여 주는 던전 탭, 대장간 모루 애니메이션, 장비 강화·돌파·각성·잠재능력(큐브), 여관 회복·던전 이동 연출, 직업(3차 전직까지 84개)·경매장, 던전(필드 보스·요일 던전·레이드)·전투력 랭킹·채팅, 화면 위 용사(다른 앱 위에서 슬라임과 싸움), 홈 화면 위젯(오늘의 임무·용사 전투 장면), 라이브 배경화면 포함. 폰에서 내려받아 설치하고, 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
 
 ### Windows 참고
 
@@ -61,7 +61,7 @@
 
 ## 관리자 편집기
 
-설정 탭의 **관리자** 칸에 관리자 키를 넣으면 관리자 모드가 켜지고 **관리자 편집기**가 열립니다(키는 대소문자를 가리지 않으며 `desktop/src/core/engine.js`의 `ADMIN_KEY`). Windows는 위젯 옆에 **따로 뜨는 창**, 안드로이드는 앱 위를 덮는 **전체 화면**입니다. 관리자 모드에서는 머리말 레벨 옆에 빨간 **ADMIN** 표시가 붙고, 이것을 누르거나 설정 → [편집기 열기](Windows는 트레이 메뉴에서도)로 다시 엽니다.
+설정 탭의 **관리자** 칸에 관리자 키를 넣으면 관리자 모드가 켜지고 **관리자 편집기**가 열립니다(키는 `desktop/src/core/engine.js`의 `ADMIN_KEY`. 키를 바꾸면 예전 키로 켜 둔 관리자 모드는 앱을 다시 켤 때 꺼집니다). Windows는 위젯 옆에 **따로 뜨는 창**, 안드로이드는 앱 위를 덮는 **전체 화면**입니다. 관리자 모드에서는 머리말 레벨 옆에 빨간 **ADMIN** 표시가 붙고, 이것을 누르거나 설정 → [편집기 열기](Windows는 트레이 메뉴에서도)로 다시 엽니다.
 
 | 칸 | 정할 수 있는 것 |
 |---|---|

@@ -12,14 +12,18 @@ import { xpToNext, PITY } from '../src/core/constants.js';
 const NOW = new Date(2026, 11, 3, 14, 0, 0).getTime();
 const fresh = () => createInitialState(NOW, { seed: 'admin-seed' });
 const act = (s, type, payload = {}, now = NOW) => applyAction(s, { type, payload }, { now });
-const admin = () => act(fresh(), 'admin/unlock', { key: 'Test' }).state;
+const KEY = '848715';
+const admin = () => act(fresh(), 'admin/unlock', { key: KEY }).state;
 
-test('관리자 키: Test(대소문자 · 앞뒤 공백 무시)로만 켜지고, 저장 · 초기화 뒤에도 유지', () => {
+test('관리자 키: 848715(앞뒤 공백 무시)로만 켜지고, 저장 · 초기화 뒤에도 유지', () => {
   const s = fresh();
   assert.equal(isAdmin(s), false);
-  assert.throws(() => act(s, 'admin/unlock', { key: 'tset' }), /관리자 키가 맞지 않아요/);
+  // 예전 키(Test)와 비슷한 숫자는 모두 거절
+  for (const key of ['Test', 'test', 'tset', '84871', '8487150', '848 715', '']) {
+    assert.throws(() => act(s, 'admin/unlock', { key }), /관리자 키가 맞지 않아요/);
+  }
   assert.throws(() => act(s, 'admin/unlock', {}), /관리자 키가 맞지 않아요/);
-  for (const key of ['Test', 'test', ' TEST ']) {
+  for (const key of [KEY, ` ${KEY} `, 848715]) {
     const r = act(s, 'admin/unlock', { key });
     assert.equal(isAdmin(r.state), true);
     assert.deepEqual(r.events.find((e) => e.type === 'admin'), { type: 'admin', on: true, first: true });
@@ -28,7 +32,7 @@ test('관리자 키: Test(대소문자 · 앞뒤 공백 무시)로만 켜지고,
   assert.equal(on.admin.since, NOW);
   assert.equal(on.log[0].kind, 'admin');
   // 다시 넣어도 처음 켠 시각 유지
-  assert.equal(act(on, 'admin/unlock', { key: 'test' }, NOW + 5000).state.admin.since, NOW);
+  assert.equal(act(on, 'admin/unlock', { key: KEY }, NOW + 5000).state.admin.since, NOW);
   // 저장 파일(JSON)을 다시 읽어도, 초기화해도 관리자
   assert.equal(isAdmin(migrate(JSON.parse(JSON.stringify(on)), NOW)), true);
   assert.equal(isAdmin(act(on, 'data/reset').state), true);
@@ -37,6 +41,11 @@ test('관리자 키: Test(대소문자 · 앞뒤 공백 무시)로만 켜지고,
   assert.equal(isAdmin(off), false);
   assert.throws(() => act(off, 'admin/lock'), /이미 꺼져/);
   assert.equal(migrate({ ...JSON.parse(JSON.stringify(off)), admin: { on: false } }, NOW).admin, null);
+  // 예전 키로 켜 둔 관리자 모드(키 지문 없음 · 다른 키 지문)는 저장 데이터를 읽을 때 꺼진다
+  const saved = JSON.parse(JSON.stringify(on));
+  assert.equal(migrate({ ...saved, admin: { on: true, since: NOW } }, NOW).admin, null);
+  assert.equal(migrate({ ...saved, admin: { ...saved.admin, key: 'old-key' } }, NOW).admin, null);
+  assert.deepEqual(migrate(saved, NOW).admin, saved.admin);
 });
 
 test('관리자가 아니면 편집 동작은 모두 거절', () => {
