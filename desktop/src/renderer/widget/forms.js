@@ -5,6 +5,8 @@ import {
 import { heroStats } from '../../core/progression.js';
 import { sellPrice, itemScore, weaponTypeOf } from '../../core/items.js';
 import { classWeapon, WEAPON_LABELS } from '../../core/jobs.js';
+import { effectiveStats, enhOf, enhLabel, enhanceCap } from '../../core/forge.js';
+import { potHtml, openForgeFor } from './views/forge.js';
 import { uiIcon, catIcon, itemIcon } from '../shared/sprite-canvas.js';
 import { esc, stars, openModal, confirmDialog } from './ui.js';
 
@@ -264,12 +266,15 @@ export function openDailyForm(ctx, { daily = null, category = 'study' } = {}) {
 /* ── 장비 상세 ─────────────────────────────── */
 
 function statRows(item, compare) {
+  // 강화·돌파·각성·잠재(고정 수치)까지 반영한 능력치로 비교
+  const a = effectiveStats(item);
+  const b = compare ? effectiveStats(compare) : null;
   return ['atk', 'def', 'hp', 'luck']
-    .filter((k) => item[k] || (compare && compare[k]))
+    .filter((k) => a[k] || (b && b[k]))
     .map((k) => {
-      const diff = compare ? item[k] - compare[k] : 0;
+      const diff = b ? a[k] - b[k] : 0;
       const d = diff ? `<em class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'}${Math.abs(diff)}</em>` : '';
-      return `<div><span>${STAT_LABELS[k]}</span><b>+${item[k]} ${d}</b></div>`;
+      return `<div><span>${STAT_LABELS[k]}</span><b>+${a[k]} ${d}</b></div>`;
     })
     .join('');
 }
@@ -291,23 +296,27 @@ export function openItemDetail(ctx, item, { preview = false } = {}) {
   const html = `
     <div class="item-head rc-${item.rarity}">
       <div class="frame-ico">${itemIcon(item, 4)}</div>
-      <div><div class="nm t-${item.rarity}">${esc(item.name)}</div><div class="sub">${itemSubline(item)}</div>
+      <div><div class="nm t-${item.rarity}">${esc(enhLabel(item) + item.name)}</div><div class="sub">${itemSubline(item)}</div>
+      ${enhOf(item).lv || enhOf(item).breaks || enhOf(item).awaken ? `<div class="sub">강화 +${enhOf(item).lv}/${enhanceCap(item)} · 돌파 ${enhOf(item).breaks} · 각성 ${enhOf(item).awaken}</div>` : ''}
       ${equipped ? '<div class="sub" style="color:var(--accent)">장착 중</div>' : ''}
       ${compare ? `<div class="sub">현재 장착: <span class="t-${compare.rarity}">${esc(compare.name)}</span> ${better > 0 ? '<b class="up">더 좋아요</b>' : better < 0 ? '<b class="down">더 약해요</b>' : ''}</div>` : ''}
       </div>
     </div>
     <div class="item-stats">${statRows(item, compare)}</div>
+    ${item.pot ? potHtml(item) : ''}
     ${wrongWeapon ? `<div class="sub" style="color:var(--warn);margin-top:6px">${esc(st.job.name)} 직업은 ${WEAPON_LABELS[need]}만 장착할 수 있어요 (경매장에 팔 수 있어요)</div>` : ''}
     ${preview ? `<div class="modal-actions"><span class="muted small">경매장 매물 미리보기</span><span class="spacer"></span><button class="btn primary" data-a="close">닫기</button></div>` : `
     <div class="modal-actions">
       <button class="btn small ghost" data-a="lock">${uiIcon('lock', 1)} ${item.locked ? '잠금 해제' : '잠금'}</button>
       <button class="btn small" data-a="sell" ${item.locked || equipped ? 'disabled' : ''}>판매 <span class="price">${sellPrice(item)}G</span></button>
+      <button class="btn small" data-a="forge">${uiIcon('star', 1)} 강화</button>
       <span class="spacer"></span>
       ${equipped ? '<button class="btn" data-a="unequip">해제</button>' : `<button class="btn primary" data-a="equip" ${wrongWeapon ? 'disabled' : ''}>장착</button>`}
     </div>`}`;
   openModal(html, (el, close) => {
     const on = (a, fn) => { const b = el.querySelector(`[data-a=${a}]`); if (b) b.addEventListener('click', fn); };
     on('close', close);
+    on('forge', () => { close(); openForgeFor(ctx, item.id); });
     on('equip', async () => { if ((await ctx.act('item/equip', { id: item.id })).ok) close(); });
     on('unequip', async () => { if ((await ctx.act('item/unequip', { slot: item.slot })).ok) close(); });
     on('lock', async () => { if ((await ctx.act('item/lock', { id: item.id })).ok) close(); });

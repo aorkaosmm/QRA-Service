@@ -6,6 +6,7 @@ import { createRng, hashString } from './rng.js';
 import { generateItem } from './items.js';
 import { WEAPON_TYPES } from './jobs.js';
 import { worldPlayers, WORLD_SEED } from './world.js';
+import { growthValueMult } from './forge.js';
 
 export const AUCTION = {
   feeRate: 0.01, // 등록비 1%
@@ -37,7 +38,7 @@ export function gemPrice(gem, day) {
 
 /** 장비 시세: 등급 · 레벨 · 레이드 장비 */
 export function marketValue(item) {
-  const base = RARITY_BASE[item.rarity] * (1 + item.level * 0.08) * (item.raid ? 1.8 : 1);
+  const base = RARITY_BASE[item.rarity] * (1 + item.level * 0.08) * (item.raid ? 1.8 : 1) * growthValueMult(item);
   return roundPrice(Math.max(5, base));
 }
 

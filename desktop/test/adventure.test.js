@@ -21,7 +21,7 @@ const sumGems = (g) => Object.values(g).reduce((a, b) => a + b, 0);
 
 test('전투력과 10단계 밴드', () => {
   const s = fresh();
-  assert.equal(combatPower(s), 100);
+  assert.equal(combatPower(s), 132);
   assert.equal(powerBand(0), 1);
   assert.equal(powerBand(299), 1);
   assert.equal(powerBand(300), 2);
@@ -189,7 +189,7 @@ test('필드 보스 입장·정산: 시간 밖 입장 불가, 하루 한 번, �
   assert.throws(() => act(s, 'fieldBoss/enter', {}, at(20, 50)), /오후 9시/);
   assert.throws(() => act(s, 'fieldBoss/enter', {}, at(21, 10)), /끝났어요/);
   s = act(s, 'fieldBoss/enter', {}, at(21, 0, 20)).state;
-  assert.equal(s.fieldBoss.enteredSec, 20);
+  assert.equal(s.fieldBoss.enteredSec, 24, '걸어가는 4초 뒤에 합류');
   assert.throws(() => act(s, 'fieldBoss/enter', {}, at(21, 1)), /이미 입장/);
   const gold0 = s.hero.gold;
   const r = act(s, 'fieldBoss/finish', { taps: 600, skills: 10 }, at(21, 5));

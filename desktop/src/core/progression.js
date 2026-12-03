@@ -2,6 +2,7 @@
 
 import { xpToNext, SLOT_ORDER, POWER_BANDS } from './constants.js';
 import { jobBonus, currentJob, jobSkill } from './jobs.js';
+import { effectiveStats, potPercents } from './forge.js';
 
 export function equippedItems(state) {
   const byId = new Map(state.inventory.map((it) => [it.id, it]));
@@ -17,31 +18,36 @@ export function equippedItems(state) {
 export function heroStats(state) {
   const { level, xp } = state.hero;
   const gear = equippedItems(state);
+  // 장비 능력치는 강화·돌파·각성·잠재(고정 수치)까지 반영
   const sum = { atk: 0, def: 0, hp: 0, luck: 0 };
   for (const it of Object.values(gear)) {
     if (!it) continue;
-    sum.atk += it.atk;
-    sum.def += it.def;
-    sum.hp += it.hp;
-    sum.luck += it.luck;
+    const e = effectiveStats(it);
+    sum.atk += e.atk;
+    sum.def += e.def;
+    sum.hp += e.hp;
+    sum.luck += e.luck;
   }
-  // 직업 보너스(전직 경로 합)를 비율로 곱한다
+  // 직업 보너스(전직 경로 합)와 잠재능력 퍼센트 옵션을 비율로 곱한다
   const path = state.job ? state.job.path : [];
   const jb = jobBonus(path);
-  const luck = Math.round(sum.luck * (1 + jb.luck) + jb.luck * 30);
+  const pp = potPercents(Object.values(gear));
+  const luck = Math.round((sum.luck * (1 + jb.luck) + jb.luck * 30) * (1 + pp.luckPct / 100));
   return {
     level,
     xp,
     xpNext: xpToNext(level),
-    maxHp: Math.round((60 + (level - 1) * 12 + sum.hp) * (1 + jb.hp)),
-    atk: Math.round((6 + (level - 1) * 2 + sum.atk) * (1 + jb.atk)),
-    def: Math.round((2 + (level - 1) + sum.def) * (1 + jb.def)),
+    maxHp: Math.round((100 + (level - 1) * 15 + sum.hp) * (1 + jb.hp + pp.hpPct / 100)),
+    atk: Math.round((6 + (level - 1) * 2 + sum.atk) * (1 + jb.atk + pp.atkPct / 100)),
+    def: Math.round((2 + (level - 1) + sum.def) * (1 + jb.def + pp.defPct / 100)),
     luck,
     job: currentJob(path),
     skill: jobSkill(path),
-    critChance: Math.min(0.5, 0.05 + luck * 0.006),
+    critChance: Math.min(0.6, 0.05 + luck * 0.006 + pp.crit / 100),
     critMult: 1.8,
-    dropBonus: Math.min(0.25, luck * 0.004),
+    dropBonus: Math.min(0.35, luck * 0.004 + pp.drop / 100),
+    goldBonus: pp.gold / 100,
+    bossBonus: pp.boss / 100,
     gear,
   };
 }

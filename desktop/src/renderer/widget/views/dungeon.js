@@ -210,7 +210,7 @@ function prefixOf(arr) {
  * 보스전 실시간 진행 (필드 보스·레이드 공통)
  * members: [{ id, name, cp, gear, isMe, party }], seriesSeed, fromSec(내가 들어온 초), T, startAt(전투 0초 시각)
  */
-function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, hp, boss, theme, rules, onEnd, rankLabel, skillName = '필살기' }) {
+function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, hp, boss, theme, rules, onEnd, rankLabel, skillName = '필살기', travel = true }) {
   const inp = inputFor(ctx, key);
   const series = members.map((m) => damageSeries(`${seriesSeed}|${m.id}`, m.cp, T, m.isMe ? fromSec : 0));
   const prefix = series.map(prefixOf);
@@ -218,6 +218,9 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
   const myDps = dpsOf(members[meIdx].cp);
   const tapDmg = myDps * TAP_MULT;
   const skillDmg = myDps * (members[meIdx].skillMult || SKILL_MULT);
+  // 안드로이드 앱에서는 아래 사냥 화면도 이 터치·필살기 피해를 같이 본다
+  window.__calendarRpgFight = { key, inp, tapDmg, skillDmg };
+  const arriveAt = travel ? startAt + fromSec * 1000 : 0;
   const dmgAt = (i, t) => {
     const k = Math.max(0, Math.min(T, Math.floor(t)));
     let v = prefix[i][k] + (k < T ? series[i][k] * Math.max(0, Math.min(1, t - k)) : 0);
@@ -241,6 +244,7 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
   const scene = new BossScene(canvas, {
     boss,
     theme,
+    arriveAt,
     allies: members.map((m) => ({ id: m.id, gear: m.gear || {}, isMe: m.isMe, front: Boolean(m.party || m.isMe) })),
     onTap: tap,
   });
@@ -271,7 +275,8 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
     const pct = (left / hp) * 100;
     el.querySelector('#dg-hp').style.width = `${pct.toFixed(2)}%`;
     el.querySelector('#dg-hp-pct').textContent = `${pct.toFixed(1)}%`;
-    el.querySelector(`#${rules.timerId}`).textContent = clock(T - tt);
+    const travelLeft = (arriveAt - Date.now()) / 1000;
+    el.querySelector(`#${rules.timerId}`).textContent = travelLeft > 0 ? `이동 ${Math.ceil(travelLeft)}초` : clock(T - tt);
     const order = members.map((m, i) => ({ m, d: dmg[i] })).sort((a, b) => b.d - a.d);
     const myRank = order.findIndex((x) => x.m.isMe) + 1;
     el.querySelector('#dg-mydmg').textContent = fmt(dmg[meIdx]);
@@ -350,6 +355,7 @@ function fieldBossBattle(el, ctx, practice) {
     theme: FB_THEME,
     skillName: heroStats(s).skill.name,
     rules: { ...FIELD_BOSS, timerId: 'dg-timer' },
+    travel: !practice,
     onEnd: ({ inp, t }) => {
       setTimeout(async () => {
         stopLive();
@@ -431,7 +437,7 @@ function raidBattle(el, ctx) {
     seriesSeed: `${s.profile.seed}|raid|${ses.startedAt}`,
     fromSec: 0,
     T: RAID.durationSec,
-    startAt: ses.startedAt,
+    startAt: ses.fightAt || ses.startedAt,
     hp: boss.hp,
     boss: { name: `${ses.tier}단계 · ${boss.name}`, color: boss.color, crown: boss.crown, horns: boss.horns },
     theme: RAID_THEMES[boss.color] || RAID_THEMES.green,
@@ -506,7 +512,10 @@ function dayBattle(el, ctx) {
   const band = powerBand(combatPower(s));
   const rate = gemRate(band);
   const canvas = el.querySelector('#dg-canvas');
-  const scene = new HuntScene(canvas, { gear: myGear(s), monster: dg.monster, gems: dg.gems, theme: { sky: dg.sky, ground: dg.ground }, active: Boolean(d.activeSince) });
+  const scene = new HuntScene(canvas, {
+    gear: myGear(s), monster: dg.monster, gems: dg.gems, theme: { sky: dg.sky, ground: dg.ground }, active: Boolean(d.activeSince),
+    arriveAt: d.activeSince ? d.activeSince + 4000 : 0,
+  });
   scene.start();
   let leaving = false;
   const tick = () => {
@@ -665,7 +674,7 @@ export const dungeonView = {
     if (d.mode === 'practice') return fieldBossBattle(el, ctx, true);
     if (d.mode === 'raid') {
       // 60초가 지난 레이드는 바로 정산
-      if (Date.now() - s.raid.session.startedAt > RAID.durationSec * 1000 + 3000) {
+      if (Date.now() - (s.raid.session.fightAt || s.raid.session.startedAt) > RAID.durationSec * 1000 + 3000) {
         const key = `raid:${s.raid.session.startedAt}`;
         const inp = inputFor(ctx, key);
         d.mode = null;

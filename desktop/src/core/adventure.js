@@ -29,6 +29,11 @@ export function damageSeries(seed, cp, seconds, fromSec = 0, untilSec = seconds)
   return out;
 }
 
+/** 보스 피해 옵션: 내 초당 피해 배열에 곱한다 */
+export function scaleSeries(arr, mult) {
+  return mult === 1 ? arr : arr.map((v) => Math.round(v * mult));
+}
+
 function shuffle(arr, rng) {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rng.next() * (i + 1));
@@ -90,11 +95,12 @@ export function simulateFieldBoss(room, { enteredSec = 0, reportSec = room.durat
   const from = Math.max(0, Math.min(T, Math.floor(enteredSec)));
   const until = Math.max(from + 1, Math.min(T, Math.ceil(reportSec)));
   const inputs = capInputs({ taps, skills }, until - from, FIELD_BOSS);
-  const series = room.members.map((m) => damageSeries(`${room.seed}|${m.id}`, m.cp, T, m.isMe ? from : 0));
+  const series = room.members.map((m) => scaleSeries(damageSeries(`${room.seed}|${m.id}`, m.cp, T, m.isMe ? from : 0), m.isMe ? 1 + (m.bossBonus || 0) : 1));
   const meIdx = room.members.findIndex((m) => m.isMe);
   const myDps = dpsOf(room.members[meIdx].cp);
   const skillMult = room.members[meIdx].skillMult || SKILL_MULT;
-  const extraPerSec = (inputs.taps * myDps * TAP_MULT + inputs.skills * myDps * skillMult) / (until - from);
+  const bossMult = 1 + (room.members[meIdx].bossBonus || 0);
+  const extraPerSec = ((inputs.taps * myDps * TAP_MULT + inputs.skills * myDps * skillMult) / (until - from)) * bossMult;
   const damage = new Array(room.members.length).fill(0);
   let total = 0;
   let deathSec = null;
@@ -135,11 +141,12 @@ export function simulateRaid(boss, members, { seed, reportSec = RAID.durationSec
   const T = RAID.durationSec;
   const until = Math.max(1, Math.min(T, Math.ceil(reportSec)));
   const inputs = capInputs({ taps, skills }, until, RAID);
-  const series = members.map((m) => damageSeries(`${seed}|${m.id}`, m.cp, T));
+  const series = members.map((m) => scaleSeries(damageSeries(`${seed}|${m.id}`, m.cp, T), m.isMe ? 1 + (m.bossBonus || 0) : 1));
   const meIdx = members.findIndex((m) => m.isMe);
   const myDps = dpsOf(members[meIdx].cp);
   const skillMult = members[meIdx].skillMult || SKILL_MULT;
-  const extraPerSec = (inputs.taps * myDps * TAP_MULT + inputs.skills * myDps * skillMult) / until;
+  const bossMult = 1 + (members[meIdx].bossBonus || 0);
+  const extraPerSec = ((inputs.taps * myDps * TAP_MULT + inputs.skills * myDps * skillMult) / until) * bossMult;
   const damage = new Array(members.length).fill(0);
   let total = 0;
   let killSec = null;

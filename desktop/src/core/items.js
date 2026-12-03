@@ -3,6 +3,7 @@
 import { RARITIES, RARITY_ORDER, SLOT_ORDER, PITY } from './constants.js';
 import { newId } from './rng.js';
 import { WEAPON_TYPES } from './jobs.js';
+import { effectiveStats, growthValueMult } from './forge.js';
 
 const NAMES = {
   weapon: {
@@ -136,11 +137,12 @@ export function makeItem({ slot, rarity, name, level = 1, atk = 0, def = 0, hp =
 
 export function sellPrice(item) {
   const r = RARITIES[item.rarity];
-  return r.sell + Math.floor(item.level * r.sell * 0.05);
+  return Math.round((r.sell + Math.floor(item.level * r.sell * 0.05)) * growthValueMult(item));
 }
 
 /** 비교용 장비 점수 */
 export function itemScore(item) {
   if (!item) return 0;
-  return item.atk + item.def * 1.3 + item.hp * 0.25 + item.luck * 0.9;
+  const e = effectiveStats(item);
+  return e.atk + e.def * 1.3 + e.hp * 0.25 + e.luck * 0.9;
 }

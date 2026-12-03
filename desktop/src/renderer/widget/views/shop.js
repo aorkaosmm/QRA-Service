@@ -4,6 +4,7 @@ import { uiIcon, shopIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
 import { auctionRender, auctionSignature, auctionBind, auctionActions } from './auction.js';
+import { forgeRender, forgeSignature, forgeActions } from './forge.js';
 
 /** 상점 | 경매장 전환 */
 function modeSwitch(ctx) {
@@ -12,6 +13,7 @@ function modeSwitch(ctx) {
   return `<div class="seg shop-mode">
     <button data-act="shop-mode" data-v="shop" class="${m === 'shop' ? 'on' : ''}">${uiIcon('shop', 1)} 상점</button>
     <button data-act="shop-mode" data-v="auction" class="${m === 'auction' ? 'on' : ''}">${uiIcon('coin', 1)} 경매장${mail ? ` <span class="badge-dot">${mail}</span>` : ''}</button>
+    <button data-act="shop-mode" data-v="forge" class="${m === 'forge' ? 'on' : ''}">${uiIcon('star', 1)} 대장간</button>
   </div>`;
 }
 
@@ -94,11 +96,13 @@ export const shopView = {
   signature(ctx) {
     const { state } = ctx;
     if (ctx.ui.shopMode === 'auction') return `au|${auctionSignature(ctx)}`;
+    if (ctx.ui.shopMode === 'forge') return `fg|${forgeSignature(ctx)}`;
     return JSON.stringify([state.hero.gold, state.rewards, state.log.slice(0, 15).map((l) => l.id), state.auction.mailbox.length]);
   },
 
   render(ctx) {
-    return modeSwitch(ctx) + (ctx.ui.shopMode === 'auction' ? auctionRender(ctx) : shopBody(ctx));
+    const m = ctx.ui.shopMode;
+    return modeSwitch(ctx) + (m === 'auction' ? auctionRender(ctx) : m === 'forge' ? forgeRender(ctx) : shopBody(ctx));
   },
 
   bind(root, ctx) {
@@ -106,6 +110,7 @@ export const shopView = {
       auctionBind(root, ctx);
       return;
     }
+    if (ctx.ui.shopMode === 'forge') return;
     const t = root.querySelector('#reward-title');
     if (t) t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) shopActions['reward-add'](null, ctx); });
   },
@@ -113,6 +118,7 @@ export const shopView = {
   actions: {
     ...shopActions,
     ...auctionActions,
+    ...forgeActions,
     'shop-mode': (el, ctx) => {
       ctx.ui.shopMode = el.dataset.v;
       ctx.rerender(true);

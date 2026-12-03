@@ -95,6 +95,7 @@ async function main() {
       return res;
     },
     rerender: (force) => renderView(force),
+    switchTab: (key) => switchTab(key),
   };
 
   // 처음 실행: 이미 가진 장비는 '새 장비'로 표시하지 않음
@@ -193,8 +194,8 @@ async function main() {
     const max = heroStats(ctx.state).maxHp;
     const hp = hpInfo ? Math.min(hpInfo.hp, max) : max;
     $('hp-fill').style.width = `${Math.max(0, Math.min(100, (hp / max) * 100))}%`;
-    $('hp-text').textContent = hpInfo && hpInfo.fainted ? '기절! 곧 부활해요' : `${hp} / ${max} HP`;
-    $('hp-fill').parentElement.classList.toggle('faint', Boolean(hpInfo && hpInfo.fainted));
+    $('hp-text').textContent = hpInfo && hpInfo.inn ? `여관에서 회복 중 ${hp} / ${max}` : hpInfo && hpInfo.fainted ? '쓰러졌다! 여관으로…' : `${hp} / ${max} HP`;
+    $('hp-fill').parentElement.classList.toggle('faint', Boolean(hpInfo && (hpInfo.fainted || hpInfo.inn)));
   }
   if (api.onHp) api.onHp((v) => { hpInfo = v; renderHp(); });
   if (api.getHp) api.getHp().then((v) => { if (v) { hpInfo = v; renderHp(); } }).catch(() => {});

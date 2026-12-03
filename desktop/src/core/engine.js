@@ -20,6 +20,10 @@ import {
 import { findPlayer, playersById, guildById } from './world.js';
 import { AUCTION, marketSlot, findBotListing, listingValue, saleDelayMs, buyerName } from './market.js';
 import {
+  ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
+  canAwakenRarity, awakenCost, potUnlockCost, rollUnlockGrade, rollPotLines, cubeCost, rollCube, potLineCount,
+} from './forge.js';
+import {
   isDailyScheduled, isDailyDone, computeStreak, dailiesForDay, occurrenceStart,
 } from './selectors.js';
 
@@ -86,6 +90,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     },
     daily: { day: today, coins: 0 },
     job: { path: [], at: null },
+    forge: { n: 0 },
     ...adventureDefaults(today),
     log: [],
     settings: { ...DEFAULT_SETTINGS },
@@ -123,6 +128,7 @@ export function migrate(raw, now = Date.now()) {
     social: { ...base.social, ...(raw.social || {}) },
     auction: { ...base.auction, ...(raw.auction || {}) },
     job: { ...base.job, ...(raw.job || {}) },
+    forge: { ...base.forge, ...(raw.forge || {}) },
     settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
@@ -457,7 +463,11 @@ const HANDLERS = {
     if (w.phase === 'before') throw new ActionError('필드 보스는 오후 9시에 나타나요.');
     if (w.phase === 'closed') throw new ActionError('오늘 필드 보스는 끝났어요. 내일 오후 9시에 다시 나타나요.');
     if (s.fieldBoss.day === w.day && s.fieldBoss.enteredAt) throw new ActionError('오늘은 이미 입장했어요.');
-    s.fieldBoss = { day: w.day, enteredAt: c.now, enteredSec: w.sec, cp: combatPower(s), skillMult: jobSkill(s.job.path).mult, party: [...s.social.party], result: null };
+    const enteredSec = Math.min(FIELD_BOSS.durationSec, w.sec + FIELD_BOSS.travelSec);
+    s.fieldBoss = {
+      day: w.day, enteredAt: c.now, enteredSec, cp: combatPower(s), skillMult: jobSkill(s.job.path).mult,
+      bossBonus: heroStats(s).bossBonus, party: [...s.social.party], result: null,
+    };
     s.stats.fieldBossRuns += 1;
     c.events.push({ type: 'fieldBoss', action: 'enter', sec: w.sec });
   },
@@ -473,7 +483,11 @@ const HANDLERS = {
     const band = powerBand(cp);
     if (tier > band) throw new ActionError(`전투력 ${band}단계예요. ${tier}단계 레이드는 전투력을 더 올려야 열려요.`);
     if (s.raid.tickets < 1) throw new ActionError('레이드 입장권이 없어요. 매일 1개씩 채워져요.');
-    s.raid.session = { tier, startedAt: c.now, cp, skillMult: jobSkill(s.job.path).mult, party: [...s.social.party] };
+    // 레이드 장소까지 걸어간 뒤(travelSec) 60초 전투가 시작된다
+    s.raid.session = {
+      tier, startedAt: c.now, fightAt: c.now + RAID.travelSec * 1000, cp, skillMult: jobSkill(s.job.path).mult,
+      bossBonus: heroStats(s).bossBonus, party: [...s.social.party],
+    };
     c.events.push({ type: 'raid', action: 'start', tier });
   },
   'raid/finish'(s, p, c) {
@@ -485,7 +499,7 @@ const HANDLERS = {
       c.events.push({ type: 'raidResult', win: false, giveUp: true, tier: ses.tier, boss: boss.name });
       return;
     }
-    const reportSec = (c.now - ses.startedAt) / 1000;
+    const reportSec = Math.max(0, (c.now - (ses.fightAt || ses.startedAt)) / 1000);
     const members = raidMembers(s, ses);
     const res = simulateRaid(boss, members, { seed: `${s.profile.seed}|raid|${ses.startedAt}`, reportSec, taps: p.taps, skills: p.skills });
     if (!res.win) {
@@ -536,6 +550,7 @@ const HANDLERS = {
       const it = findItem(s, p.itemId);
       if (it.locked) throw new ActionError('잠긴 장비는 올릴 수 없어요.');
       if (s.hero.equipment[it.slot] === it.id) throw new ActionError('장착 중인 장비는 올릴 수 없어요.');
+      if (it.potNext) throw new ActionError('검은 큐브 결과를 먼저 골라 주세요.');
       listing = { kind: 'item', item: it };
     } else if (GEMS[p.gem]) {
       const qty = Math.floor(Number(p.qty));
@@ -576,6 +591,96 @@ const HANDLERS = {
       s.auction.mailbox = s.auction.mailbox.filter((x) => x.id !== m.id);
     }
     c.events.push({ type: 'auctionClaim', ...got });
+  },
+
+
+  /* 장비 성장: 강화 · 돌파 · 각성 · 잠재능력(큐브) */
+  'item/enhance'(s, p, c) {
+    const it = findItem(s, p.id);
+    const e = enhOf(it);
+    const cap = enhanceCap(it);
+    if (e.lv >= cap) throw new ActionError(e.breaks < ENHANCE.maxBreaks ? `+${cap}이 지금 최대예요. 돌파하면 더 강화할 수 있어요.` : '최대 강화 단계예요.');
+    const rate = enhanceRate(it);
+    payCost(s, enhanceCost(it));
+    const rng = forgeRng(s, it, 'enh');
+    let result;
+    if (rng.next() < rate) {
+      e.lv += 1;
+      e.fails = 0;
+      result = 'success';
+    } else {
+      e.fails += 1;
+      if (e.lv >= ENHANCE.dropFrom && rng.chance(ENHANCE.dropChance)) {
+        e.lv -= 1;
+        result = 'drop';
+      } else result = 'fail';
+    }
+    it.enh = e;
+    if (result === 'success' && e.lv >= 10) pushLog(s, c.now, { kind: 'forge', text: `${it.name} +${e.lv} 강화 성공!`, rarity: it.rarity });
+    c.events.push({ type: 'forge', action: 'enhance', result, id: it.id, lv: e.lv, rate, fails: e.fails });
+  },
+  'item/breakthrough'(s, p, c) {
+    const it = findItem(s, p.id);
+    const e = enhOf(it);
+    if (e.breaks >= ENHANCE.maxBreaks) throw new ActionError(`돌파는 ${ENHANCE.maxBreaks}번까지예요.`);
+    if (e.lv < enhanceCap(it)) throw new ActionError(`+${enhanceCap(it)}까지 강화해야 돌파할 수 있어요.`);
+    const mat = findItem(s, p.materialId);
+    const equipped = new Set(Object.values(s.hero.equipment).filter(Boolean));
+    if (!canBeMaterial(it, mat, equipped)) throw new ActionError('재료는 같은 부위, 같거나 높은 등급의 다른 장비여야 해요 (장착·잠금 제외).');
+    payCost(s, breakCost(it));
+    s.inventory = s.inventory.filter((x) => x.id !== mat.id);
+    e.breaks += 1;
+    it.enh = e;
+    pushLog(s, c.now, { kind: 'forge', text: `${it.name} ${e.breaks}차 돌파! (최대 +${enhanceCap(it)})`, rarity: it.rarity });
+    c.events.push({ type: 'forge', action: 'breakthrough', result: 'success', id: it.id, breaks: e.breaks, cap: enhanceCap(it), material: mat.name });
+  },
+  'item/awaken'(s, p, c) {
+    const it = findItem(s, p.id);
+    if (!canAwakenRarity(it)) throw new ActionError('영웅·전설 장비만 각성할 수 있어요.');
+    const e = enhOf(it);
+    if (e.awaken >= AWAKEN_MAX) throw new ActionError('이미 최대 각성이에요.');
+    if (e.breaks < e.awaken + 1) throw new ActionError(`${e.awaken + 1}단계 각성은 돌파 ${e.awaken + 1}회가 필요해요.`);
+    payCost(s, awakenCost(it));
+    e.awaken += 1;
+    it.enh = e;
+    // 2단계 각성: 잠재능력 4번째 줄이 열린다
+    if (it.pot && it.pot.lines.length < potLineCount(it)) {
+      const extra = rollPotLines(forgeRng(s, it, 'awk'), it, it.pot.grade);
+      it.pot.lines.push(extra[extra.length - 1]);
+    }
+    pushLog(s, c.now, { kind: 'forge', text: `${it.name} ${e.awaken}단계 각성!`, rarity: it.rarity });
+    c.events.push({ type: 'forge', action: 'awaken', result: 'success', id: it.id, awaken: e.awaken });
+  },
+  'item/potential'(s, p, c) {
+    const it = findItem(s, p.id);
+    if (it.pot) throw new ActionError('이미 잠재능력이 열려 있어요. 큐브로 다시 설정할 수 있어요.');
+    payCost(s, potUnlockCost(it));
+    const rng = forgeRng(s, it, 'pot');
+    const grade = rollUnlockGrade(rng, it);
+    it.pot = { grade, lines: rollPotLines(rng, it, grade) };
+    c.events.push({ type: 'forge', action: 'potential', result: 'success', id: it.id, grade });
+  },
+  'item/cube'(s, p, c) {
+    const it = findItem(s, p.id);
+    if (!it.pot) throw new ActionError('먼저 잠재능력을 열어 주세요.');
+    if (it.potNext) throw new ActionError('검은 큐브 결과를 먼저 골라 주세요.');
+    const kind = CUBES[p.kind] ? p.kind : 'red';
+    payCost(s, cubeCost(it, kind));
+    const next = rollCube(forgeRng(s, it, `cube-${kind}`), it, kind);
+    const up = POT_GRADES[next.grade].rank > POT_GRADES[it.pot.grade].rank;
+    const before = structuredClone(it.pot);
+    if (CUBES[kind].choose) it.potNext = next;
+    else it.pot = next;
+    if (up) pushLog(s, c.now, { kind: 'forge', text: `${it.name} 잠재능력 ${POT_GRADES[next.grade].label} 등급 상승!`, rarity: it.rarity });
+    c.events.push({ type: 'forge', action: 'cube', kind, result: up ? 'up' : 'success', id: it.id, grade: next.grade, before, after: next, pending: CUBES[kind].choose });
+  },
+  'item/cubeChoose'(s, p, c) {
+    const it = findItem(s, p.id);
+    if (!it.potNext) throw new ActionError('고를 큐브 결과가 없어요.');
+    const keepAfter = p.keep === 'after';
+    if (keepAfter) it.pot = it.potNext;
+    delete it.potNext;
+    c.events.push({ type: 'forge', action: 'choose', result: 'success', id: it.id, keep: keepAfter ? 'after' : 'before' });
   },
 
   /* 직업: 전직(레벨 10/30/60 + 골드·보석), 초기화 */
@@ -689,7 +794,7 @@ function rollQuestReward(s, { questId, occurrence, difficulty, streak, now }) {
   const streakBonus = Math.min(0.5, Math.max(0, streak - 1) * 0.03);
   const xp = Math.max(1, Math.round(d.xp * (1 + streakBonus) * rng.range(0.9, 1.1)));
   const goldBase = rng.int(d.gold[0], d.gold[1]);
-  const gold = Math.max(1, Math.round(goldBase * (1 + (s.hero.level - 1) * 0.05) * (1 + streakBonus * 0.5)));
+  const gold = Math.max(1, Math.round(goldBase * (1 + (s.hero.level - 1) * 0.05) * (1 + streakBonus * 0.5) * (1 + (stats.goldBonus || 0))));
   let item = null;
   if (rng.chance(Math.min(0.75, d.drop + stats.dropBonus))) {
     const rarity = rollRarity(rng, s.pity);
@@ -832,7 +937,10 @@ export function fieldBossRoomFor(s, fb = s.fieldBoss) {
   for (const slot of SLOT_ORDER) gear[slot] = st.gear[slot] ? { rarity: st.gear[slot].rarity } : null;
   return fieldBossRoom({
     day: fb.day,
-    me: { name: s.profile.name, cp: fb.cp, level: st.level, gear, guild: s.social.guild, skillMult: fb.skillMult, job: currentJob(s.job.path) ? currentJob(s.job.path).id : null },
+    me: {
+      name: s.profile.name, cp: fb.cp, level: st.level, gear, guild: s.social.guild, skillMult: fb.skillMult,
+      bossBonus: fb.bossBonus || 0, job: currentJob(s.job.path) ? currentJob(s.job.path).id : null,
+    },
     party: playersById(fb.party || [], fb.day),
   });
 }
@@ -870,7 +978,7 @@ function settleFieldBoss(s, c, p) {
 function raidMembers(s, ses) {
   const day = s.raid.day;
   return [
-    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, skillMult: ses.skillMult },
+    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0 },
     ...playersById(ses.party || [], day).map((p) => ({ id: p.id, name: p.name, cp: p.cp })),
   ];
 }
@@ -905,6 +1013,24 @@ function grantRaidChest(s, c, tier) {
   return { items, gold, gems, xp };
 }
 
+
+/* ── 장비 성장 ─────────────────────────────── */
+
+/** 강화·큐브 결과용 난수 (저장된 횟수로 이어지는 결정적 난수) */
+function forgeRng(s, it, what) {
+  s.forge.n = (s.forge.n || 0) + 1;
+  return createRng(`${s.profile.seed}|forge|${what}|${it.id}|${s.forge.n}`);
+}
+
+/** 골드·보석 비용을 확인하고 낸다 */
+function payCost(s, cost) {
+  if (s.hero.gold < cost.gold) throw new ActionError(`골드가 부족해요. (${(cost.gold - s.hero.gold).toLocaleString('ko-KR')}G 더 필요)`);
+  for (const [g, n] of Object.entries(cost.gems || {})) {
+    if ((s.gems[g] || 0) < n) throw new ActionError(`${GEMS[g].label}이(가) ${n - (s.gems[g] || 0)}개 더 필요해요.`);
+  }
+  s.hero.gold -= cost.gold;
+  for (const [g, n] of Object.entries(cost.gems || {})) s.gems[g] -= n;
+}
 
 /* ── 경매장 ─────────────────────────────── */
 

@@ -126,6 +126,8 @@ export const FIELD_BOSS = {
   partyMax: 4,
   skillCooldownSec: 15,
   tapsPerSecMax: 5,
+  /** 보스 맵까지 걸어가는 시간 (그만큼 늦게 합류) */
+  travelSec: 4,
 };
 /** 필드 보스 딜 순위별 보상 (gold 는 전투력 단계마다 +15%) */
 export const FIELD_BOSS_REWARDS = [
@@ -139,7 +141,7 @@ export const FIELD_BOSS_REWARDS = [
 export const POWER_BANDS = [0, 300, 600, 1000, 1500, 2100, 2800, 3600, 4500, 5500];
 
 /** 레이드: 입장권 하루 1개(최대 10개), 전투 60초, 파티 4명까지. 토벌에 성공할 때만 입장권을 쓴다 */
-export const RAID = { ticketMax: 10, startTickets: 3, durationSec: 60, partyMax: 4, skillCooldownSec: 15, tapsPerSecMax: 5 };
+export const RAID = { ticketMax: 10, startTickets: 3, durationSec: 60, partyMax: 4, skillCooldownSec: 15, tapsPerSecMax: 5, travelSec: 4 };
 export const RAID_BOSSES = [
   { tier: 1,  name: '끈적끈적 왕슬라임',   set: '끈적이',     color: 'green',  horns: false, crown: true },
   { tier: 2,  name: '독버섯 슬라임',       set: '독버섯',     color: 'poison', horns: false, crown: false },

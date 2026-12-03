@@ -2,6 +2,7 @@
 import { SLOTS, SLOT_ORDER, RARITIES, PITY } from '../../../core/constants.js';
 import { heroStats, combatPower } from '../../../core/progression.js';
 import { WEAPON_LABELS } from '../../../core/jobs.js';
+import { enhOf, POT_GRADES } from '../../../core/forge.js';
 import { openJobs, jobReady, jobLabel } from '../jobs-ui.js';
 import { itemScore, sellPrice } from '../../../core/items.js';
 import { itemIcon, slotIcon, uiIcon } from '../../shared/sprite-canvas.js';
@@ -17,7 +18,7 @@ const SORTS = {
 export const bagView = {
   signature(ctx) {
     const { state, ui } = ctx;
-    return JSON.stringify([state.inventory.length, state.inventory.map((i) => [i.id, i.locked]), state.hero.equipment, state.hero.level, state.pity, ui.invFilter, ui.invSort, state.job, state.hero.gold > 0]);
+    return JSON.stringify([state.inventory.length, state.inventory.map((i) => [i.id, i.locked, i.enh, i.pot && i.pot.grade]), state.hero.equipment, state.hero.level, state.pity, ui.invFilter, ui.invSort, state.job, state.hero.gold > 0]);
   },
 
   render(ctx) {
@@ -43,6 +44,8 @@ export const bagView = {
         ${equippedIds.has(it.id) ? '<span class="tag">E</span>' : ''}
         ${it.locked ? `<span class="lk">${uiIcon('lock', 1)}</span>` : ''}
         ${it.raid ? '<span class="raid-tag">R</span>' : ''}
+        ${enhOf(it).lv ? `<span class="enh-tag">+${enhOf(it).lv}</span>` : ''}
+        ${it.pot ? `<span class="pot-dot" style="background:${POT_GRADES[it.pot.grade].color}"></span>` : ''}
       </div>`).join('');
 
     return `

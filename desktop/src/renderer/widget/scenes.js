@@ -139,6 +139,60 @@ class Stage {
   }
 }
 
+/** 도착 전 장면: 스크롤되는 길 위를 용사(와 파티원)가 달려간다 */
+function drawTravel(st, runners, arriveAt) {
+  const { ctx, W, H, S } = st;
+  ctx.imageSmoothingEnabled = false;
+  const night = new Date().getHours() >= 19 || new Date().getHours() < 6;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, night ? '#151a3a' : '#7fc6ff');
+  g.addColorStop(1, night ? '#3b3a6b' : '#d8f1ff');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  const ground = H - 10 * S;
+  const scroll = st.t * 40 * S;
+  ctx.fillStyle = 'rgba(40,30,70,0.35)';
+  for (let i = -1; i < W / (30 * S) + 2; i++) {
+    const mx = ((i * 30 * S - scroll * 0.25) % (W + 60 * S) + W + 60 * S) % (W + 60 * S) - 30 * S;
+    ctx.beginPath();
+    ctx.moveTo(mx, ground);
+    ctx.lineTo(mx + 15 * S, ground - 18 * S - (i % 2) * 5 * S);
+    ctx.lineTo(mx + 30 * S, ground);
+    ctx.fill();
+  }
+  for (let i = 0; i < W / (26 * S) + 3; i++) {
+    const tx = ((i * 26 * S - scroll * 0.6) % (W + 52 * S) + W + 52 * S) % (W + 52 * S) - 26 * S;
+    ctx.fillStyle = '#3b281c';
+    ctx.fillRect(tx + 3 * S, ground - 7 * S, 2 * S, 7 * S);
+    ctx.fillStyle = '#2f8f48';
+    ctx.fillRect(tx, ground - 14 * S, 8 * S, 8 * S);
+  }
+  ctx.fillStyle = '#4f8a3f';
+  ctx.fillRect(0, ground, W, H - ground);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  for (let x = -((scroll) % (10 * S)); x < W; x += 10 * S) ctx.fillRect(x, ground + 3 * S, 4 * S, S);
+  const step = Math.floor(st.t * 12) % 2;
+  runners.forEach((r, i) => {
+    const sc = r.scale || S;
+    const spr = heroSprite(step ? 'walk0' : 'walk1', r.raw ? r.gear : r.gear, sc);
+    const x = r.raw ? r.x : W * 0.42 - i * 22 * S;
+    ctx.drawImage(spr, Math.round(x), Math.round(ground - 24 * sc));
+    if (Math.floor(st.t * 14 + i) % 3 === 0) st.parts.push({ x: x + 10 * sc, y: ground - S, vx: -30 * st.dpr, vy: -10 * st.dpr, color: 'rgba(240,240,248,0.8)', t: 0, life: 0.4 });
+  });
+  st.drawFx();
+  const left = Math.max(0, Math.ceil((arriveAt - Date.now()) / 1000));
+  const px = Math.round(12 * Math.max(1, Math.round(st.dpr)));
+  ctx.font = `${px}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.lineWidth = Math.max(2, Math.round(px / 4));
+  ctx.strokeStyle = '#1a1423';
+  const msg = `이동 중… ${left}초`;
+  ctx.strokeText(msg, W / 2, 8 * S);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(msg, W / 2, 8 * S);
+}
+
 /* ── 보스전 (필드 보스·레이드) ─────────────────────────────── */
 
 export class BossScene extends Stage {
@@ -159,6 +213,7 @@ export class BossScene extends Stage {
     }));
     this.bossHurt = 0;
     this.bossDead = false;
+    this.arriveAt = opts.arriveAt || 0;
     this.layout();
   }
 
@@ -239,6 +294,11 @@ export class BossScene extends Stage {
 
   render() {
     const { ctx, S } = this;
+    // 도착 전: 보스 맵으로 걸어가는 길
+    if (Date.now() < this.arriveAt) {
+      drawTravel(this, this.allies.filter((a) => a.front), this.arriveAt);
+      return;
+    }
     ctx.save();
     if (this.shake) ctx.translate(Math.round(rand(-1, 1) * this.shake * 3 * S), Math.round(rand(-1, 1) * this.shake * 2 * S));
     ctx.imageSmoothingEnabled = false;
@@ -286,6 +346,7 @@ export class HuntScene extends Stage {
     this.gemKeys = opts.gems;
     this.theme = opts.theme;
     this.active = opts.active;
+    this.arriveAt = opts.arriveAt || 0;
     this.mobs = [];
     this.flying = [];
     this.spawnT = 0.4;
@@ -307,6 +368,7 @@ export class HuntScene extends Stage {
 
   update(dt) {
     const { S, W } = this;
+    if (Date.now() < this.arriveAt) return;
     if (this.active) {
       this.spawnT -= dt;
       if (this.spawnT <= 0 && this.mobs.length < 3) {
@@ -352,6 +414,10 @@ export class HuntScene extends Stage {
 
   render() {
     const { ctx, S } = this;
+    if (Date.now() < this.arriveAt) {
+      drawTravel(this, [{ gear: this.gear, x: this.heroX, y: this.heroY, scale: S, isMe: true, raw: true }], this.arriveAt);
+      return;
+    }
     ctx.imageSmoothingEnabled = false;
     this.background(this.theme);
     const tick = Math.floor(this.t * 10);
