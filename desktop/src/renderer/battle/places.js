@@ -1,59 +1,11 @@
 // 사냥 화면의 장소 그림: 여관(2층 객실 · 1층 식당), 던전 가는 길, 던전 · 보스 무대.
 // 좌표는 도트 단위이고 r = { x0, w, top, H } (H = 바닥선, 용사 발이 닿는 줄).
 import { spriteCanvas } from '../shared/sprite-canvas.js';
+import { KEEPER, KEEPER_WALK, KEEPER_PAL, SOUP, SOUP_PAL, MEAT, MEAT_PAL, TRAY, TRAY_PAL } from '../../shared/sprites.js';
 
 const O = '#1a1423';
 
 /* ── 스프라이트 ─────────────────────────────── */
-
-const KEEPER = [
-  '....oooooo....',
-  '...owwwwwwo...',
-  '..owwwwwwwwo..',
-  '..owwwwwwwwo..',
-  '...oooooooo...',
-  '...osssssso...',
-  '...ossssseo...',
-  '...ossssssso..',
-  '....oshhsso...',
-  '.....oooo.....',
-  '...oaaaaaao...',
-  '..oaawwwwaao..',
-  '.osaawwwwaaso.',
-  '.osoawwwwaoso.',
-  '..o.awwwwa.o..',
-  '....awwwwa....',
-  '....aaaaaa....',
-  '....obbobbo...',
-  '....obbobbo...',
-  '....obbobbo...',
-  '....oo..oo....',
-];
-const KEEPER_WALK = [...KEEPER.slice(0, 17), '...obbo.obbo..', '...obbo.obbo..', '..obbo...obbo.', '..oo......oo..'];
-const KEEPER_PAL = { o: O, w: '#ffffff', s: '#ffd6ae', e: O, h: '#5b3b29', a: '#7a5232', b: '#3b3550' };
-
-const SOUP = [
-  'ooooooooo',
-  'oyywyyyyo',
-  '.oyyyyyo.',
-  '.occccco.',
-  '..occco..',
-  '...ooo...',
-];
-const SOUP_PAL = { o: O, y: '#e8a33a', w: '#fff3c4', c: '#d9d2c3' };
-
-const MEAT = [
-  '...oooooo...',
-  '..ommMmmmo..',
-  'woommmmmmoow',
-  'wwommmmmmoww',
-  'woommmmmmoow',
-  '..oooooooo..',
-];
-const MEAT_PAL = { o: O, m: '#b5542a', M: '#e07a40', w: '#f4e9d0' };
-
-const TRAY = ['oooooooooooo', '.oggggggggo.'];
-const TRAY_PAL = { o: O, g: '#b7c0cc' };
 
 export const keeperSprite = (walk, flip) => spriteCanvas(walk ? KEEPER_WALK : KEEPER, KEEPER_PAL, { flip, key: `keeper:${walk ? 1 : 0}` });
 export const soupSprite = () => spriteCanvas(SOUP, SOUP_PAL, { key: 'soup' });

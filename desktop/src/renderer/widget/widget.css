@@ -814,11 +814,26 @@ textarea { resize: vertical; min-height: 54px; }
 .boss-hp .bar { flex: 1; height: 12px; border: 2px solid var(--ink); border-radius: 6px; background: #3a1a22; overflow: hidden; }
 .boss-hp .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff4d6d, #ff8a5c); transition: width 0.2s linear; }
 .boss-hp .pct { min-width: 44px; text-align: right; font-family: var(--font-small); font-size: 10px; }
-.dg-stage { position: relative; height: 190px; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; background: #1b1433; }
-.dg-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: manipulation; cursor: pointer; }
-.dg-battle.day .dg-stage { height: 160px; }
-.tap-hint { position: absolute; left: 8px; bottom: 6px; color: #ffffffaa; font-family: var(--font-small); font-size: 10px; pointer-events: none; animation: fade-hint 4s forwards; }
-@keyframes fade-hint { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+/* 전투 그림은 필드(작업표시줄 위 · 안드로이드 필드화면) 하나에서만. 여기는 누르는 공격 패드 */
+.dg-pad {
+  position: relative; height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; user-select: none; -webkit-user-select: none;
+  touch-action: manipulation; cursor: pointer;
+  background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb, #ff4d6d 30%, transparent), transparent 70%), var(--panel-2);
+}
+.dg-pad b { font-size: 16px; letter-spacing: 1px; }
+.dg-pad span { color: var(--muted); font-family: var(--font-small); font-size: 10px; }
+.dg-pad.hit { animation: pad-hit 0.16s ease-out; }
+.dg-pad.down { background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--gold) 34%, transparent), transparent 70%), var(--panel-2); }
+.dg-pad.down b { color: var(--gold); }
+.dg-pad .pop {
+  position: absolute; top: 34%; transform: translateX(-50%); color: #fff; font-family: var(--font-small); font-weight: 700; font-size: 13px;
+  text-shadow: 1px 0 var(--ink), -1px 0 var(--ink), 0 1px var(--ink), 0 -1px var(--ink); pointer-events: none; animation: pad-pop 0.75s ease-out forwards;
+}
+.dg-pad .pop.big { color: var(--gold); font-size: 18px; }
+@keyframes pad-hit { 0% { transform: scale(0.97); } 100% { transform: scale(1); } }
+@keyframes pad-pop { 0% { opacity: 1; margin-top: 0; } 100% { opacity: 0; margin-top: -30px; } }
+@media (prefers-reduced-motion: reduce) { .dg-pad.hit, .dg-pad .pop { animation-duration: 0.01s; } }
 .dg-me { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .dg-me .mine { flex: 1; }
 .dg-me .mine b { color: var(--gold); }
@@ -833,8 +848,28 @@ textarea { resize: vertical; min-height: 54px; }
 .dg-board li.me, .mini-board li.me { box-shadow: inset 0 0 0 2px var(--accent); }
 .dg-board li.party { box-shadow: inset 2px 0 0 var(--ok); }
 .dd-info { display: flex; flex-direction: column; gap: 6px; }
-.dd-gems { display: flex; align-items: center; gap: 4px; font-size: 13px; }
-.dd-gems b { font-size: 18px; color: var(--gold); margin-left: 4px; }
+/* 결과 값: 처치 · 보석 · 시간 */
+.dd-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.dd-stats .st { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 4px; border: 2px solid var(--ink); border-radius: 8px; background: var(--panel-2); }
+.dd-stats .st b { display: flex; align-items: center; gap: 3px; font-size: 18px; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.dd-stats .st span { color: var(--muted); font-family: var(--font-small); font-size: 10px; }
+.dd-stats .st .ic { display: inline-flex; gap: 1px; }
+/* 시간별 기록 (최근 것이 위) */
+.dg-log-title { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.dg-log-title span { margin-left: auto; font-weight: 400; font-family: var(--font-small); font-size: 10px; }
+.dg-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 196px; overflow-y: auto; }
+.dg-log li { display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 4px; background: var(--panel); font-size: 11px; }
+.dg-log li .t { color: var(--muted); font-family: var(--font-small); font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; }
+.dg-log li .x { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; min-width: 0; }
+.dg-log li .x b { color: var(--gold); }
+.dg-log li .dot { display: inline-block; width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 2px; }
+.dg-log li.now { box-shadow: inset 0 0 0 2px var(--accent); }
+.dg-log li.wait { grid-template-columns: 38px 1fr; color: var(--muted); }
+.dg-log li.boss { box-shadow: inset 2px 0 0 var(--hp); }
+.dg-log li.me { box-shadow: inset 2px 0 0 var(--gold); }
+.dg-log li.gem { box-shadow: inset 2px 0 0 var(--ok); }
+.dg-log li.win { background: color-mix(in srgb, var(--gold) 18%, var(--panel)); font-weight: 700; }
+.dg-log li .gem-chip { margin-right: 2px; }
 
 /* ── 결과 창 ─────────────────────────────── */
 .dg-result { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
@@ -1069,3 +1104,7 @@ label.field input { width: 100%; }
 @keyframes fg-glow { 0% { box-shadow: 0 0 0 0 #ffd447; } 30% { box-shadow: 0 0 18px 4px #ffd447; } 100% { box-shadow: 0 0 0 0 transparent; } }
 @keyframes fg-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 @keyframes fg-red { 30% { background: color-mix(in srgb, #b8324a 40%, var(--panel)); } }
+
+/* 대장간 무대 (모루·망치·화덕 불빛) */
+.fg-stage-host { margin-bottom: 6px; }
+.fg-stage { display: block; width: 100%; height: 92px; border: 2px solid var(--ink); border-radius: 8px; image-rendering: pixelated; }

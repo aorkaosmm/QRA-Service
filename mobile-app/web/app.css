@@ -42,6 +42,13 @@ body { -webkit-tap-highlight-color: transparent; }
   touch-action: manipulation;
 }
 #battle-strip #stage { position: absolute; inset: 0; display: block; image-rendering: pixelated; }
+/* 안드로이드: 필드화면(#battle-strip) 자리만 투명하게 비워 두면 그 뒤에 깔린 네이티브 필드가 보인다.
+   라이브 배경화면 · 화면 위 용사 · 용사 위젯과 같은 하나뿐인 필드 */
+html.native-field, html.native-field body, html.native-field #app.frame { background: transparent; }
+html.native-field #app .titlebar { background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 90%, var(--bg)), var(--bg)); }
+html.native-field #app #view { background: var(--bg); }
+html.native-field #battle-strip { background: transparent; }
+html.native-field #battle-strip #stage { display: none; }
 #app .tabs {
   order: 3;
   border-bottom: 0;
@@ -65,7 +72,6 @@ body { -webkit-tap-highlight-color: transparent; }
   background: color-mix(in srgb, var(--bg) 62%, transparent);
   backdrop-filter: blur(2px);
 }
-#app .dg-stage { height: 210px; }
 #app .tabs button.active::after { top: 0; bottom: auto; }
 #app #toasts { bottom: calc(176px + var(--safe-b)); }
 #app .modal-backdrop { padding-top: calc(14px + var(--safe-t)); padding-bottom: calc(14px + var(--safe-b)); }

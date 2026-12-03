@@ -15,16 +15,96 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/** 웹(앱 화면) → 네이티브: 위젯 갱신, 위젯 추가 요청, 라이브 배경화면 설정 화면 열기 */
+/**
+ * 웹(앱 화면) → 네이티브: 하나뿐인 필드(용사 정보 · 던전 활동 · 보상 연출 · 터치 · 사냥 기록),
+ * 위젯 갱신, 위젯 추가 요청, 라이브 배경화면 설정 화면 열기
+ */
 @CapacitorPlugin(name = "WidgetBridge")
 public class WidgetBridgePlugin extends Plugin {
 
     @PluginMethod
     public void refresh(PluginCall call) {
         WidgetUpdater.updateAll(getContext());
-        HeroOverlayService s = HeroOverlayService.instance;
-        if (s != null) s.reload();
         call.resolve();
+    }
+
+    /* ── 하나뿐인 필드 ─────────────────────────────── */
+
+    /** 용사 능력치 · 장비 · 말풍선 · 오늘 남은 동전 */
+    @PluginMethod
+    public void fieldSetup(PluginCall call) {
+        JSObject o = call.getObject("setup", null);
+        if (o != null) {
+            Field.get(getContext()).setup(o);
+            Store.prefs(getContext()).edit().putString(Field.PREF_SETUP, o.toString()).apply();
+        }
+        call.resolve();
+    }
+
+    /** 지금 하는 던전 활동 (없으면 null → 사냥터로 돌아간다) */
+    @PluginMethod
+    public void fieldActivity(PluginCall call) {
+        JSObject a = call.getObject("activity", null);
+        Field.get(getContext()).setActivity(a);
+        Store.prefs(getContext()).edit().putString(Field.PREF_ACTIVITY, a == null ? "null" : a.toString()).apply();
+        call.resolve();
+    }
+
+    /** 앱에서 생긴 일 (보상 · 레벨 업 · 물약 · 결과 · 보스 추가 피해 · 말풍선) */
+    @PluginMethod
+    public void fieldEvent(PluginCall call) {
+        JSObject e = call.getObject("event", null);
+        if (e != null) Field.get(getContext()).event(e);
+        call.resolve();
+    }
+
+    /** 웹 화면에서 필드화면이 차지하는 자리 (CSS 픽셀) */
+    @PluginMethod
+    public void fieldRect(PluginCall call) {
+        MainActivity a = MainActivity.current;
+        if (a != null) {
+            int bg = 0xff17151f;
+            String s = call.getString("bg", null);
+            if (s != null) {
+                try {
+                    bg = android.graphics.Color.parseColor(s.trim());
+                } catch (IllegalArgumentException ignored) {
+                    // 기본 바탕색
+                }
+            }
+            a.setStripCss(call.getDouble("x", 0.0), call.getDouble("y", 0.0), call.getDouble("w", 0.0), call.getDouble("h", 0.0), bg);
+        }
+        call.resolve();
+    }
+
+    /** 필드화면 터치 (필드화면 왼쪽 위 기준 CSS 픽셀) → 무엇을 눌렀는지 */
+    @PluginMethod
+    public void fieldTap(PluginCall call) {
+        MainActivity a = MainActivity.current;
+        if (a == null || a.fieldView == null) {
+            JSObject r = new JSObject();
+            r.put("hit", "");
+            call.resolve(r);
+            return;
+        }
+        float d = getContext().getResources().getDisplayMetrics().density;
+        float x = (float) (call.getDouble("x", 0.0) * d);
+        float y = (float) (call.getDouble("y", 0.0) * d);
+        a.runOnUiThread(() -> {
+            JSObject r = new JSObject();
+            r.put("hit", a.fieldView.tap(x, y));
+            call.resolve(r);
+        });
+    }
+
+    /** 필드 상태(체력 · 장소)와 그동안의 사냥 기록 (가져가면 기록은 비워진다) */
+    @PluginMethod
+    public void fieldTake(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(Field.get(getContext()).take()));
+        } catch (org.json.JSONException e) {
+            call.resolve(new JSObject());
+        }
     }
 
     /** 화면 위 용사: 권한·실행 상태 */
@@ -67,14 +147,6 @@ public class WidgetBridgePlugin extends Plugin {
         r.put("running", on);
         r.put("permission", true);
         call.resolve(r);
-    }
-
-    /** 앱에서 임무 보상 → 화면 위 용사 머리 위 연출 */
-    @PluginMethod
-    public void notifyReward(PluginCall call) {
-        HeroOverlayService s = HeroOverlayService.instance;
-        if (s != null) s.reward(call.getInt("xp", 0), call.getInt("gold", 0), call.getString("rarity", null));
-        call.resolve();
     }
 
     @PluginMethod

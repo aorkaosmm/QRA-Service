@@ -393,11 +393,22 @@ const HANDLERS = {
   },
 
   /* 작업표시줄 전투 결과 보고 */
-  'battle/report'(s, p) {
+  'battle/report'(s, p, c) {
     const kills = clampInt(p.kills, 0, 5000);
     const kings = clampInt(p.kings, 0, 500);
     const faints = clampInt(p.faints, 0, 500);
     const coins = clampInt(p.coins, 0, 5000);
+    // 요일 던전에서 잡은 수: 던전 탭이 이번 사냥 기록(몇 분에 몇 마리)으로 보여 준다
+    const dgKills = clampInt(p.dgKills, 0, 5000);
+    const d = s.dungeon;
+    if (dgKills && d.activeSince) {
+      d.kills = (d.kills || 0) + dgKills;
+      const m = Math.max(0, Math.min(DAY_DUNGEON.dailySec / 60, Math.floor((c.now - d.activeSince) / 60000)));
+      const arr = Array.isArray(d.killMin) ? d.killMin : [];
+      while (arr.length <= m) arr.push(0);
+      arr[m] += dgKills;
+      d.killMin = arr;
+    }
     s.stats.slimesDefeated += kills;
     s.stats.kingsDefeated += kings;
     s.stats.faints += faints;
@@ -449,6 +460,8 @@ const HANDLERS = {
     if (d.activeSince) throw new ActionError('이미 던전에서 사냥 중이에요.');
     if (d.usedSec >= DAY_DUNGEON.dailySec) throw new ActionError('오늘 입장 시간을 모두 썼어요. 내일 다시 열려요.');
     d.activeSince = c.now;
+    d.kills = 0;
+    d.killMin = [];
     const dg = dayDungeonFor(d.day);
     c.events.push({ type: 'dungeon', action: 'enter', name: dg.name });
   },
@@ -876,7 +889,7 @@ function adventureDefaults(today) {
   return {
     gems: Object.fromEntries(GEM_ORDER.map((k) => [k, 0])),
     raid: { tickets: RAID.startTickets, day: today, clears: 0, session: null },
-    dungeon: { day: today, usedSec: 0, activeSince: null, frac: 0, count: 0 },
+    dungeon: { day: today, usedSec: 0, activeSince: null, frac: 0, count: 0, kills: 0, killMin: [] },
     fieldBoss: { day: null, enteredAt: null, enteredSec: 0, cp: 0, party: [], result: null },
     social: { party: [], guild: null },
     auction: { listings: [], mailbox: [], bought: {} },
@@ -892,7 +905,7 @@ function rollover(s, c, type) {
   }
   if (s.dungeon.day !== c.today) {
     if (s.dungeon.activeSince) settleDungeon(s, c, c.now);
-    s.dungeon = { day: c.today, usedSec: 0, activeSince: null, frac: 0, count: 0 };
+    s.dungeon = { day: c.today, usedSec: 0, activeSince: null, frac: 0, count: 0, kills: 0, killMin: [] };
   }
   settleAuction(s, c);
   // 끝난 필드 보스를 화면이 정산하지 못했으면(앱을 닫음 등) 10분 뒤 자동 정산. 화면의 정산 요청은 터치 횟수를 지킨다
@@ -927,7 +940,7 @@ function settleDungeon(s, c, now) {
   addGems(s, got.gems);
   const dg = dayDungeonFor(d.day);
   if (got.whole) pushLog(s, c.now, { kind: 'dungeon', text: `${dg.name}: 보석 ${got.whole}개` });
-  c.events.push({ type: 'dungeonResult', name: dg.name, sec, gems: got.gems, count: got.whole, left: DAY_DUNGEON.dailySec - d.usedSec });
+  c.events.push({ type: 'dungeonResult', name: dg.name, sec, gems: got.gems, count: got.whole, kills: d.kills || 0, left: DAY_DUNGEON.dailySec - d.usedSec });
 }
 
 /** 필드 보스 방을 입장 때 모습(전투력·파티)으로 다시 만든다 */

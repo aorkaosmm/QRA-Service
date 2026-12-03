@@ -355,6 +355,20 @@ function checkReminders(today) {
 
 /* ───────────── IPC ───────────── */
 
+/** 위젯이 보낸 전투 정보 다듬기: { key, extra, ended, practice? } (연습 전투 장소는 크기만 제한) */
+function cleanFight(f) {
+  if (!f || typeof f !== 'object' || typeof f.key !== 'string' || f.key.length > 80) return null;
+  const out = { key: f.key, extra: Number.isFinite(Number(f.extra)) ? Math.max(0, Number(f.extra)) : 0, ended: Boolean(f.ended) };
+  if (f.practice && typeof f.practice === 'object') {
+    try {
+      if (JSON.stringify(f.practice).length < 400000) out.practice = f.practice;
+    } catch {
+      // 무시
+    }
+  }
+  return out;
+}
+
 function registerIpc() {
   ipcMain.handle('rpg:init', () => ({ state, platform: process.platform, version: app.getVersion() }));
 
@@ -374,6 +388,14 @@ function registerIpc() {
     } catch (err) {
       console.error('[battle-report]', err.message);
     }
+  });
+
+  // 위젯 던전 탭의 전투 → 작업표시줄 필드 (터치 · 필살기 피해가 필드 보스 체력에도, 연습 전투도 필드에서)
+  ipcMain.on('rpg:fight', (e, fight) => {
+    if (!widgetWin || BrowserWindow.fromWebContents(e.sender) !== widgetWin) return;
+    if (!battleWin || battleWin.isDestroyed()) return;
+    const f = cleanFight(fight);
+    if (f) battleWin.webContents.send('rpg:fight', f);
   });
 
   ipcMain.on('rpg:set-ignore-mouse', (_e, ignore) => {

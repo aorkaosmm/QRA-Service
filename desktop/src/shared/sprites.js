@@ -716,3 +716,54 @@ export function composeHero(pose, gear = {}) {
 }
 
 export { flipX, flipY, scaleRows, overlayRows };
+
+/* ───────────── 여관: 주인 · 음식 (사냥 화면) ───────────── */
+
+export const KEEPER = [
+  '....oooooo....',
+  '...owwwwwwo...',
+  '..owwwwwwwwo..',
+  '..owwwwwwwwo..',
+  '...oooooooo...',
+  '...osssssso...',
+  '...ossssseo...',
+  '...ossssssso..',
+  '....oshhsso...',
+  '.....oooo.....',
+  '...oaaaaaao...',
+  '..oaawwwwaao..',
+  '.osaawwwwaaso.',
+  '.osoawwwwaoso.',
+  '..o.awwwwa.o..',
+  '....awwwwa....',
+  '....aaaaaa....',
+  '....obbobbo...',
+  '....obbobbo...',
+  '....obbobbo...',
+  '....oo..oo....',
+];
+export const KEEPER_WALK = [...KEEPER.slice(0, 17), '...obbo.obbo..', '...obbo.obbo..', '..obbo...obbo.', '..oo......oo..'];
+export const KEEPER_PAL = { o: INK, w: '#ffffff', s: '#ffd6ae', e: INK, h: '#5b3b29', a: '#7a5232', b: '#3b3550' };
+
+export const SOUP = [
+  'ooooooooo',
+  'oyywyyyyo',
+  '.oyyyyyo.',
+  '.occccco.',
+  '..occco..',
+  '...ooo...',
+];
+export const SOUP_PAL = { o: INK, y: '#e8a33a', w: '#fff3c4', c: '#d9d2c3' };
+
+export const MEAT = [
+  '...oooooo...',
+  '..ommMmmmo..',
+  'woommmmmmoow',
+  'wwommmmmmoww',
+  'woommmmmmoow',
+  '..oooooooo..',
+];
+export const MEAT_PAL = { o: INK, m: '#b5542a', M: '#e07a40', w: '#f4e9d0' };
+
+export const TRAY = ['oooooooooooo', '.oggggggggo.'];
+export const TRAY_PAL = { o: INK, g: '#b7c0cc' };

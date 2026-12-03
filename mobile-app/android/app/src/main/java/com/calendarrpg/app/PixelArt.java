@@ -21,7 +21,13 @@ import java.util.Map;
  */
 final class PixelArt {
     private static JSONObject data;
-    private static final Map<String, Bitmap> cache = new HashMap<>();
+    /** 최근에 쓴 그림부터 남기는 캐시 (필드 하나를 여러 화면이 같이 그려서 넉넉하게) */
+    private static final Map<String, Bitmap> cache = new java.util.LinkedHashMap<String, Bitmap>(256, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Bitmap> e) {
+            return size() > 400;
+        }
+    };
     static final String[] SLOTS = {"helmet", "armor", "cape"};
 
     private PixelArt() {}
@@ -166,7 +172,7 @@ final class PixelArt {
     }
 
     private static void trim() {
-        if (cache.size() > 120) cache.clear();
+        // 오래된 그림은 캐시가 알아서 내보낸다
     }
 
     /** 3×5 도트 숫자·영문 (외곽선 포함). (x, yBottom)은 글자 아래 가운데 */

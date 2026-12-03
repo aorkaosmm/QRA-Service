@@ -3,11 +3,15 @@ package com.calendarrpg.app;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.widget.RemoteViews;
 
 import org.json.JSONObject;
 
-/** 홈 화면 위젯: 용사 (슬라임과 싸우는 반복 장면 + 체력·경험치) */
+/**
+ * 홈 화면 위젯: 용사. 하나뿐인 필드에서 실제로 움직인 장면(용사 주변)을 넘겨 보여 주고,
+ * 체력과 지금 하는 일(사냥 · 여관 · 던전 이동 · 보스전)도 필드와 똑같이 보여 준다.
+ */
 public class HeroWidgetProvider extends AppWidgetProvider {
     static final int[] FRAME_IDS = {
         R.id.wh_f0, R.id.wh_f1, R.id.wh_f2, R.id.wh_f3, R.id.wh_f4, R.id.wh_f5,
@@ -16,37 +20,37 @@ public class HeroWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+        WidgetFrames.forgetWidgets();
         for (int id : ids) manager.updateAppWidget(id, build(context, id));
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] ids) {
+        WidgetFrames.forgetWidgets();
     }
 
     static RemoteViews build(Context c, int widgetId) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_hero);
         v.setOnClickPendingIntent(R.id.wh_root, WidgetUpdater.openApp(c, 4000 + widgetId));
+        Field field = Field.get(c);
+        Bitmap[] frames = WidgetFrames.frames(c);
+        for (int i = 0; i < FRAME_IDS.length; i++) v.setImageViewBitmap(FRAME_IDS[i], frames[i]);
+        // 새 장면은 첫 장부터 (시간 순서대로 이어지도록)
+        v.setDisplayedChild(R.id.wh_flipper, 0);
+        JSONObject status = field.status();
+        int maxHp = Math.max(1, status.optInt("maxHp", 1));
+        v.setProgressBar(R.id.wh_hp, maxHp, Math.min(maxHp, status.optInt("hp", maxHp)), false);
         JSONObject snap = Store.snapshot(c);
         JSONObject hero = snap == null ? null : snap.optJSONObject("hero");
-        JSONObject gear = snap == null ? null : snap.optJSONObject("gear");
-        if (gear == null) {
-            gear = new JSONObject();
-            try { gear.put("weapon", "common"); } catch (Exception ignored) { }
-        }
-        // 슬라임과 싸우는 12장 반복 장면. 칸(약 90dp × 60dp)에 맞는 정수 배율로 그려 번지지 않게
-        float density = c.getResources().getDisplayMetrics().density;
-        int scale = Math.max(2, (int) Math.floor(Math.min(90 * density / BattleLoop.W, 60 * density / BattleLoop.H)));
-        String[] colors = {"green", "blue", "red", "purple", "gold"};
-        String slime = colors[java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) % colors.length];
-        android.graphics.Bitmap[] frames = BattleLoop.frames(c, gear, scale, slime);
-        for (int i = 0; i < FRAME_IDS.length; i++) v.setImageViewBitmap(FRAME_IDS[i], frames[i]);
         if (hero == null) {
             v.setTextViewText(R.id.wh_name, "용사 Lv.1");
-            v.setProgressBar(R.id.wh_hp, 1, 1, false);
             v.setProgressBar(R.id.wh_xp, 1, 0, false);
             v.setTextViewText(R.id.wh_gold, "앱을 열어 모험을 시작하세요");
             return v;
         }
         v.setTextViewText(R.id.wh_name, hero.optString("name", "용사") + "  Lv." + hero.optInt("level", 1));
-        v.setProgressBar(R.id.wh_hp, Math.max(1, hero.optInt("maxHp", 1)), hero.optInt("hp"), false);
         v.setProgressBar(R.id.wh_xp, Math.max(1, hero.optInt("xpNext", 1)), hero.optInt("xp"), false);
-        v.setTextViewText(R.id.wh_gold, hero.optInt("gold") + "G · 슬라임 " + hero.optInt("slimes") + "마리");
+        v.setTextViewText(R.id.wh_gold, field.describe());
         return v;
     }
 }

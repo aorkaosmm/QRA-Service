@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { createInitialState, applyAction, migrate } from '../src/core/engine.js';
 import { combatPower, powerBand, bandProgress } from '../src/core/progression.js';
 import {
-  fieldBossWindow, fieldBossRoom, simulateFieldBoss, raidBoss, simulateRaid, dungeonGems, dayDungeonFor, capInputs,
+  fieldBossWindow, fieldBossRoom, simulateFieldBoss, raidBoss, simulateRaid, dungeonGems, dungeonDrops, dayDungeonFor, capInputs,
 } from '../src/core/adventure.js';
+import { BOSS_MOVE, bossMoveAt, bossSkills, bossSkillTimes } from '../src/core/boss-moves.js';
 import { worldPlayers, powerRanking, onlinePlayers, playerView, GUILDS, chatLine } from '../src/core/world.js';
 import { createRng } from '../src/core/rng.js';
 import { GEM_ORDER, RAID, FIELD_BOSS, POWER_BANDS, DAY_DUNGEON } from '../src/core/constants.js';
@@ -147,6 +148,71 @@ test('요일 던전: 켜 둔 채 날이 바뀌면 어제 몫을 정산', () => {
   assert.equal(s.dungeon.activeSince, null);
   assert.equal(s.gems.sapphire, 60, '어제 남은 1시간 몫');
   assert.ok(r.events.some((e) => e.type === 'dungeonResult'));
+});
+
+test('요일 던전: 보석이 나오는 때(dungeonDrops)는 정산(dungeonGems)과 초 단위까지 같다', () => {
+  for (const [day, band, start] of [['2026-11-27', 1, { count: 0, frac: 0 }], ['2026-11-29', 1, { count: 7, frac: 0.4 }], ['2026-11-27', 6, { count: 3, frac: 0.75 }], ['2026-11-28', 10, { count: 0, frac: 0.999 }]]) {
+    const drops = dungeonDrops(day, band, start, 1800);
+    for (let sec = 0; sec <= 1800; sec++) {
+      const got = dungeonGems(day, sec, band, start);
+      const until = drops.filter((d) => d.sec <= sec);
+      assert.equal(until.length, got.whole, `${day} 단계${band} ${sec}초`);
+      const colors = {};
+      for (const d of until) colors[d.gem] = (colors[d.gem] || 0) + 1;
+      assert.deepEqual(colors, got.gems);
+    }
+    // 시간 순서, 마지막도 사냥 시간 안
+    for (let i = 1; i < drops.length; i++) assert.ok(drops[i].sec > drops[i - 1].sec);
+    assert.ok(drops[drops.length - 1].sec <= 1800);
+  }
+});
+
+test('요일 던전: 사냥한 슬라임 수가 분 단위로 쌓이고, 나갈 때 결과에 들어간다', () => {
+  let s = fresh();
+  s = act(s, 'dungeon/enter', {}).state;
+  assert.equal(s.dungeon.kills, 0);
+  assert.deepEqual(s.dungeon.killMin, []);
+  s = act(s, 'battle/report', { kills: 3, dgKills: 3 }, NOW + 20 * 1000).state;
+  s = act(s, 'battle/report', { kills: 2, dgKills: 2 }, NOW + 59 * 1000).state;
+  s = act(s, 'battle/report', { kills: 4, dgKills: 4 }, NOW + 5 * 60 * 1000 + 10).state;
+  assert.equal(s.dungeon.kills, 9);
+  assert.deepEqual(s.dungeon.killMin, [5, 0, 0, 0, 0, 4]);
+  assert.equal(s.stats.slimesDefeated, 9, '던전에서 잡은 것도 슬라임 처치로');
+  // 던전 밖에서 보낸 dgKills 는 무시
+  const r = act(s, 'dungeon/leave', {}, NOW + 6 * 60 * 1000);
+  s = r.state;
+  assert.equal(r.events.find((e) => e.type === 'dungeonResult').kills, 9);
+  s = act(s, 'battle/report', { kills: 1, dgKills: 1 }, NOW + 7 * 60 * 1000).state;
+  assert.equal(s.dungeon.kills, 9);
+  // 다시 들어가면 새로 센다
+  s = act(s, 'dungeon/enter', {}, NOW + 8 * 60 * 1000).state;
+  assert.equal(s.dungeon.kills, 0);
+  assert.deepEqual(s.dungeon.killMin, []);
+});
+
+test('보스 동작 시간표: 3초부터 4초마다 공격, 7초부터 12초마다 스킬 번갈아', () => {
+  const seq = [];
+  for (let sec = 0; sec < 60; sec++) {
+    const m = bossMoveAt(sec);
+    if (m) seq.push(`${sec}${m.kind === 'skill' ? `s${m.idx}` : 'a'}`);
+  }
+  assert.deepEqual(seq, ['3a', '7s0', '11a', '15a', '19s1', '23a', '27a', '31s0', '35a', '39a', '43s1', '47a', '51a', '55s0', '59a']);
+  assert.equal(bossMoveAt(2.5), null);
+  assert.equal(bossMoveAt(-1), null);
+  assert.ok(BOSS_MOVE.skill.hit < BOSS_MOVE.skill.dur && BOSS_MOVE.attack.hit < BOSS_MOVE.attack.dur);
+  // 레이드 10단계 · 필드 보스 모두 서로 다른 고유 스킬 2개
+  const names = new Set();
+  for (const id of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 'field']) {
+    const sk = bossSkills(id);
+    assert.equal(sk.length, 2, `${id}`);
+    for (const k of sk) {
+      assert.ok(k.name && k.fx && k.color, `${id} ${k.name}`);
+      names.add(k.name);
+    }
+  }
+  assert.equal(names.size, 22);
+  assert.deepEqual(bossSkillTimes(3, 0, 40).map((x) => `${x.sec}:${x.skill.name}`), ['7:화염구', '19:용암 분출', '31:화염구']);
+  assert.deepEqual(bossSkillTimes('field', 8, 20).map((x) => x.sec), [19]);
 });
 
 /* ── 필드 보스 ─────────────────────────────── */

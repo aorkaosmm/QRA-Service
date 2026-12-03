@@ -4,7 +4,7 @@ import { uiIcon, shopIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
 import { auctionRender, auctionSignature, auctionBind, auctionActions } from './auction.js';
-import { forgeRender, forgeSignature, forgeActions } from './forge.js';
+import { forgeRender, forgeSignature, forgeActions, forgeBind } from './forge.js';
 
 /** 상점 | 경매장 전환 */
 function modeSwitch(ctx) {
@@ -110,7 +110,10 @@ export const shopView = {
       auctionBind(root, ctx);
       return;
     }
-    if (ctx.ui.shopMode === 'forge') return;
+    if (ctx.ui.shopMode === 'forge') {
+      forgeBind(root, ctx);
+      return;
+    }
     const t = root.querySelector('#reward-title');
     if (t) t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) shopActions['reward-add'](null, ctx); });
   },

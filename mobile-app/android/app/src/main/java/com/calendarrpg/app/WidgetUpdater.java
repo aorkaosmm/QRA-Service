@@ -6,7 +6,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 
-/** 홈 화면 위젯 전부 다시 그리기 */
+/** 홈 화면 위젯 다시 그리기 */
 final class WidgetUpdater {
     private WidgetUpdater() {}
 
@@ -15,8 +15,18 @@ final class WidgetUpdater {
         for (int id : m.getAppWidgetIds(new ComponentName(c, QuestWidgetProvider.class))) {
             m.updateAppWidget(id, QuestWidgetProvider.build(c, id));
         }
+        updateHeroes(c);
+    }
+
+    /** 용사 위젯만 (필드 장면이 바뀔 때) */
+    static void updateHeroes(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
         for (int id : m.getAppWidgetIds(new ComponentName(c, HeroWidgetProvider.class))) {
-            m.updateAppWidget(id, HeroWidgetProvider.build(c, id));
+            try {
+                m.updateAppWidget(id, HeroWidgetProvider.build(c, id));
+            } catch (RuntimeException ignored) {
+                // 홈 화면 앱이 바쁘면 다음 장면 때 다시
+            }
         }
     }
 

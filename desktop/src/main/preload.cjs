@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld('calendarRpg', {
   reportHp: (hp) => ipcRenderer.send('rpg:hp', hp),
   getHp: () => ipcRenderer.invoke('rpg:get-hp'),
   battleReport: (report) => ipcRenderer.send('rpg:battle-report', report),
+  // 위젯 던전 탭의 전투(터치 · 필살기 피해, 연습 전투) → 작업표시줄 필드
+  reportFight: (fight) => ipcRenderer.send('rpg:fight', fight),
+  onFight: subscribe('rpg:fight'),
   setIgnoreMouse: (ignore) => ipcRenderer.send('rpg:set-ignore-mouse', Boolean(ignore)),
   windowCmd: (cmd) => ipcRenderer.send('rpg:window', cmd),
   openWidget: () => ipcRenderer.send('rpg:open-widget'),

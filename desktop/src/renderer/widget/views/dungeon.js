@@ -4,15 +4,15 @@ import {
 } from '../../../core/constants.js';
 import { combatPower, powerBand, bandProgress, heroStats } from '../../../core/progression.js';
 import {
-  fieldBossWindow, fieldBossRoom, damageSeries, dpsOf, TAP_MULT, SKILL_MULT, raidBoss, simulateRaid,
-  simulateFieldBoss, dayDungeonFor, gemRate,
+  fieldBossWindow, fieldBossRoom, damageSeries, scaleSeries, dpsOf, TAP_MULT, SKILL_MULT, raidBoss, simulateRaid,
+  simulateFieldBoss, dayDungeonFor, gemRate, dungeonDrops,
 } from '../../../core/adventure.js';
+import { bossSkills, bossSkillTimes } from '../../../core/boss-moves.js';
 import { playersById, onlinePlayers, guildMembers, guildById, GUILDS } from '../../../core/world.js';
 import { fieldBossRoomFor } from '../../../core/engine.js';
 import { uiIcon, gemIcon, heroImg, raidChestIcon, itemIcon } from '../../shared/sprite-canvas.js';
 import { esc, toast, openModal, confirmDialog } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
-import { BossScene, HuntScene } from '../scenes.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const pad = (n) => String(n).padStart(2, '0');
@@ -33,7 +33,59 @@ function myGear(state) {
 
 const gemList = (gems) => GEM_ORDER.filter((k) => gems[k]).map((k) => `<span class="gem-chip">${gemIcon(k, 1)}${GEMS[k].label} +${gems[k]}</span>`).join('');
 
-/** 현재 실행 중인 전투(캔버스·타이머). 다시 그릴 때 정리한다 */
+/**
+ * 던전 탭에는 전투 그림을 띄우지 않는다. 이동 · 전투 모습은 필드(Windows 는 작업표시줄 위, 안드로이드는
+ * 아래 필드화면 · 배경화면 · 위젯)에서 보이고, 여기는 결과 값(체력 · 피해 · 처치 수 · 보석)과 시간별 기록만.
+ */
+const fieldWhere = (ctx) => (ctx.api && (ctx.api.nativeField || ctx.api.isWeb) ? '아래 필드화면' : '작업표시줄 위 필드');
+const gemSummary = (list) => {
+  const n = {};
+  for (const x of list) n[x.gem] = (n[x.gem] || 0) + 1;
+  return GEM_ORDER.filter((k) => n[k]).map((k) => `<span class="gem-chip">${gemIcon(k, 1)}${GEMS[k].label} +${n[k]}</span>`).join('');
+};
+/** 시간별 기록 줄: [{ t(표시 시각, 없으면 '지금'), cls, html }] → 최근 것이 위 */
+const logRows = (rows, max = 14) => rows.slice(0, max).map((r) => `<li class="${r.cls || ''}"><span class="t">${r.t == null ? '지금' : clock(r.t)}</span><span class="x">${r.html}</span></li>`).join('');
+
+/** 필드화면 대신 쓰는 공격 패드: 누르면 공격, 내 공격 피해 숫자만 가볍게 띄운다 */
+function padScene(pad, onTap) {
+  const down = (e) => {
+    e.preventDefault();
+    onTap();
+  };
+  if (pad && onTap) pad.addEventListener('pointerdown', down);
+  return {
+    start() {},
+    stop() { if (pad && onTap) pad.removeEventListener('pointerdown', down); },
+    hit(d, { input = false, big = false } = {}) {
+      if (!pad || !input) return;
+      const pop = document.createElement('span');
+      pop.className = `pop${big ? ' big' : ''}`;
+      pop.textContent = fmt(d);
+      // 가운데 글자를 가리지 않게 양옆에서
+      pop.style.left = `${Math.random() < 0.5 ? 10 + Math.random() * 18 : 72 + Math.random() * 18}%`;
+      pad.appendChild(pop);
+      pad.classList.remove('hit');
+      void pad.offsetWidth;
+      pad.classList.add('hit');
+      setTimeout(() => pop.remove(), 750);
+    },
+    defeat() {
+      if (!pad) return;
+      pad.classList.add('down');
+      const b = pad.querySelector('b');
+      if (b) b.textContent = '보스 토벌!';
+    },
+  };
+}
+
+/** 연습 전투를 그만두면 필드의 용사도 돌아온다 */
+function endPractice(ctx, key) {
+  const f = window.__calendarRpgFight;
+  if (f && f.key === key) f.ended = true;
+  if (ctx.api && ctx.api.reportFight) ctx.api.reportFight({ key, extra: 0, ended: true });
+}
+
+/** 현재 실행 중인 전투(타이머). 다시 그릴 때 정리한다 */
 let live = null;
 let hubTimer = null;
 /** 같은 전투를 두 번 정산하지 않도록 */
@@ -57,7 +109,8 @@ function ui(ctx) {
 
 function inputFor(ctx, key) {
   const d = ui(ctx);
-  if (!d.inputs[key]) d.inputs = { [key]: { taps: 0, skills: 0, lastSkill: 0, tapTimes: [] } };
+  // extraBySec: 몇 초에 터치 · 필살기로 얼마나 깎았는지 (기록의 '보스 체력 50%' 시각), skillLog: 필살기 기록
+  if (!d.inputs[key]) d.inputs = { [key]: { taps: 0, skills: 0, lastSkill: 0, tapTimes: [], extraBySec: {}, skillLog: [] } };
   return d.inputs[key];
 }
 
@@ -179,7 +232,7 @@ function hub(ctx) {
 
 /* ── 전투 화면 공통 ─────────────────────────────── */
 
-function battleShell({ title, timerId, sub = '', board = true, skill = true, back = '← 던전', giveUp = false }) {
+function battleShell({ title, timerId, sub = '', board = true, skill = true, back = '← 던전', giveUp = false, where = '필드' }) {
   return `
     <div class="dg-battle">
       <div class="dg-bar">
@@ -188,12 +241,14 @@ function battleShell({ title, timerId, sub = '', board = true, skill = true, bac
         <span class="timer" id="${timerId}">-:--</span>
       </div>
       <div class="boss-hp"><span class="nm" id="dg-boss-name"></span><div class="bar"><i id="dg-hp"></i></div><span class="pct" id="dg-hp-pct"></span></div>
-      <div class="dg-stage"><canvas id="dg-canvas"></canvas><div class="tap-hint">화면을 누르면 공격!</div></div>
+      <div class="dg-pad" id="dg-pad"><b>눌러서 공격!</b><span>전투 모습은 ${where}에서 보여요</span></div>
       <div class="dg-me">
         <div class="mine">내 피해 <b id="dg-mydmg">0</b>${sub}</div>
         ${giveUp ? '<button class="btn ghost small" data-act="raid-giveup">포기</button>' : ''}
         ${skill ? '<button class="btn gold" data-act="dg-skill" id="dg-skill">필살기</button>' : ''}
       </div>
+      <div class="dg-log-title">전투 기록</div>
+      <ol class="dg-log" id="dg-log"></ol>
       ${board ? '<ol class="dg-board" id="dg-board"></ol>' : ''}
     </div>`;
 }
@@ -207,29 +262,54 @@ function prefixOf(arr) {
 }
 
 /**
- * 보스전 실시간 진행 (필드 보스·레이드 공통)
+ * 보스전 실시간 진행 (필드 보스·레이드 공통). 그림은 필드에서, 여기는 결과 값과 시간별 기록.
  * members: [{ id, name, cp, gear, isMe, party }], seriesSeed, fromSec(내가 들어온 초), T, startAt(전투 0초 시각)
+ * bossId: 레이드 단계(1~10) 또는 'field' — 보스의 고유 스킬 2개 (필드와 같은 시각에 쓴다)
  */
-function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, hp, boss, theme, rules, onEnd, rankLabel, skillName = '필살기', travel = true }) {
+function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, hp, boss, bossId, theme, rules, onEnd, rankLabel, skillName = '필살기', travel = true, practice = false }) {
   const inp = inputFor(ctx, key);
-  const series = members.map((m) => damageSeries(`${seriesSeed}|${m.id}`, m.cp, T, m.isMe ? fromSec : 0));
-  const prefix = series.map(prefixOf);
   const meIdx = members.findIndex((m) => m.isMe);
+  // 보스 피해 옵션은 내 자동 공격과 터치 · 필살기에 모두 곱한다 (전투 결과 계산과 같게)
+  const bossMult = 1 + (members[meIdx].bossBonus || 0);
+  const series = members.map((m, i) => scaleSeries(damageSeries(`${seriesSeed}|${m.id}`, m.cp, T, m.isMe ? fromSec : 0), i === meIdx ? bossMult : 1));
+  const prefix = series.map(prefixOf);
   const myDps = dpsOf(members[meIdx].cp);
-  const tapDmg = myDps * TAP_MULT;
-  const skillDmg = myDps * (members[meIdx].skillMult || SKILL_MULT);
-  // 안드로이드 앱에서는 아래 사냥 화면도 이 터치·필살기 피해를 같이 본다
-  window.__calendarRpgFight = { key, inp, tapDmg, skillDmg };
+  const tapDmg = myDps * TAP_MULT * bossMult;
+  const skillDmg = myDps * (members[meIdx].skillMult || SKILL_MULT) * bossMult;
+  // 내 첫 공격 시각: 이때까지 '이동 n초' (필드의 용사도 이때 보스 앞에 도착해 첫 공격)
   const arriveAt = travel ? startAt + fromSec * 1000 : 0;
+  const skills = bossSkills(bossId);
+  // 필드도 이 터치 · 필살기 피해를 같이 본다. 연습은 상태에 없는 전투라 장소 정보도 넘긴다
+  const fight = { key, inp, tapDmg, skillDmg, tap: () => tap(), ended: false, practice: null };
+  if (practice) {
+    fight.practice = {
+      kind: 'fieldBoss', key, name: '필드 보스 연습', gate: 'arena', theme: { ...theme, accent: '#ffd447' },
+      boss: { name: boss.name, color: boss.color, crown: boss.crown, horns: boss.horns, skills }, hp, T, startAt, fromSec, arriveAt: startAt + fromSec * 1000,
+      series, allies: members.filter((m) => m.party && !m.isMe).slice(0, 3),
+    };
+  }
+  window.__calendarRpgFight = fight;
+  // Windows: 위젯 창과 작업표시줄 필드는 다른 창이라 따로 알려 준다
+  let practiceSent = false;
+  const pushFight = () => {
+    if (!ctx.api || !ctx.api.reportFight) return;
+    const msg = { key, extra: inp.taps * tapDmg + inp.skills * skillDmg, ended: fight.ended };
+    if (fight.practice && !practiceSent) { msg.practice = fight.practice; practiceSent = true; }
+    ctx.api.reportFight(msg);
+  };
+  pushFight();
   const dmgAt = (i, t) => {
     const k = Math.max(0, Math.min(T, Math.floor(t)));
     let v = prefix[i][k] + (k < T ? series[i][k] * Math.max(0, Math.min(1, t - k)) : 0);
     if (i === meIdx) v += inp.taps * tapDmg + inp.skills * skillDmg;
     return v;
   };
-  const canvas = el.querySelector('#dg-canvas');
   let ended = false;
   const nowSec = () => (Date.now() - startAt) / 1000;
+  const addExtra = (t, d) => {
+    const k = Math.max(0, Math.min(T, Math.floor(t)));
+    inp.extraBySec[k] = (inp.extraBySec[k] || 0) + d;
+  };
   const tap = () => {
     const t = nowSec();
     if (ended || t < fromSec || t >= T) return;
@@ -238,16 +318,12 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
     if (inp.tapTimes.length >= rules.tapsPerSecMax) return;
     inp.tapTimes.push(now);
     inp.taps += 1;
-    scene.hit(tapDmg, { mine: true });
+    addExtra(t, tapDmg);
+    scene.hit(tapDmg, { mine: true, input: true });
     sfx('hit');
+    pushFight();
   };
-  const scene = new BossScene(canvas, {
-    boss,
-    theme,
-    arriveAt,
-    allies: members.map((m) => ({ id: m.id, gear: m.gear || {}, isMe: m.isMe, front: Boolean(m.party || m.isMe) })),
-    onTap: tap,
-  });
+  const scene = padScene(el.querySelector('#dg-pad'), tap);
   scene.start();
   const skillBtn = el.querySelector('#dg-skill');
   const skill = () => {
@@ -256,12 +332,63 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
     if (Date.now() - inp.lastSkill < rules.skillCooldownSec * 1000) return;
     inp.lastSkill = Date.now();
     inp.skills += 1;
-    scene.hit(skillDmg, { mine: true, big: true });
+    addExtra(t, skillDmg);
+    inp.skillLog.push({ sec: Math.floor(t), dmg: skillDmg });
+    scene.hit(skillDmg, { mine: true, big: true, input: true });
     sfx('levelup');
+    pushFight();
   };
   if (skillBtn) skillBtn.addEventListener('click', skill);
   el.querySelector('#dg-boss-name').textContent = boss.name;
-  let lastSec = -1;
+  const logEl = el.querySelector('#dg-log');
+  let logSig = '';
+  /** 초마다 모두의 피해 합(자동 공격 + 내 터치 · 필살기) → 체력 75 · 50 · 25% · 토벌 시각 */
+  const renderLog = (t, left) => {
+    if (!logEl) return;
+    const rows = [];
+    if (t < fromSec) {
+      rows.push({ t: null, cls: 'wait', html: `보스에게 가는 중… <b>${Math.max(1, Math.ceil(fromSec - t))}초</b> 뒤 첫 공격` });
+    } else {
+      const now = Math.min(T, Math.floor(t));
+      const marks = [0.75, 0.5, 0.25, 0];
+      let mi = 0;
+      let extra = 0;
+      let killedSec = null;
+      // 늦게 합류했으면 그전에 지난 표시는 따로 적지 않고 '몇 %에서 합류'로
+      const mark = (sec, remain) => {
+        while (mi < marks.length && remain <= hp * marks[mi]) {
+          if (marks[mi] === 0) killedSec = Math.max(sec, fromSec);
+          else if (sec >= fromSec) rows.push({ t: sec, cls: 'hp', html: `보스 체력 ${Math.round(marks[mi] * 100)}%` });
+          mi += 1;
+        }
+      };
+      // 다 지난 초는 그 초 끝의 체력, 지금 초는 지금 체력
+      for (let sec = 0; sec < now && mi < marks.length; sec++) {
+        extra += inp.extraBySec[sec] || 0;
+        let total = extra;
+        for (let i = 0; i < prefix.length; i++) total += prefix[i][sec + 1];
+        mark(sec, hp - total);
+      }
+      if (t < T) mark(now, left);
+      let before = 0;
+      for (let i = 0; i < prefix.length; i++) before += prefix[i][Math.min(T, Math.max(0, Math.floor(fromSec)))];
+      const joinPct = Math.round(Math.max(0, hp - before) / hp * 100);
+      rows.push({ t: fromSec, cls: 'start', html: fromSec > 0 && joinPct < 100 ? `전투 합류! 보스 체력 ${joinPct}%에서 시작` : '전투 시작! 용사가 공격해요' });
+      for (const x of bossSkillTimes(bossId, fromSec, killedSec != null ? killedSec : now + 1)) {
+        const col = x.skill.color === 'rainbow' ? 'linear-gradient(90deg,#ff4d6d,#ffd447,#4aa8ff)' : x.skill.color;
+        rows.push({ t: x.sec, cls: 'boss', html: `<i class="dot" style="background:${col}"></i>보스의 「${esc(x.skill.name)}」!` });
+      }
+      for (const u of inp.skillLog) rows.push({ t: u.sec, cls: 'me', html: `${esc(skillName)}! <b>+${fmt(u.dmg)}</b>` });
+      if (killedSec != null) rows.push({ t: killedSec, cls: 'win', html: '보스 토벌!' });
+      else if (t >= T) rows.push({ t: T, cls: 'end', html: '시간 종료' });
+      const rank = { win: 0, end: 0, me: 1, boss: 2, hp: 3, start: 9 };
+      rows.sort((a, b) => b.t - a.t || (rank[a.cls] ?? 5) - (rank[b.cls] ?? 5));
+    }
+    const html = logRows(rows);
+    if (html === logSig) return;
+    logSig = html;
+    logEl.innerHTML = html;
+  };
   const tick = () => {
     const t = nowSec();
     const tt = Math.max(0, Math.min(T, t));
@@ -296,15 +423,11 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
         return `<li class="${x.m.isMe ? 'me' : ''} ${x.m.party && !x.m.isMe ? 'party' : ''}"><span class="r">${r}</span><span class="n">${esc(x.m.isMe ? `${x.m.name} (나)` : x.m.name)}</span><span class="d">${fmt(x.d)}</span><span class="p">${((x.d / hp) * 100).toFixed(1)}%</span></li>`;
       }).join('');
     }
-    // 1초마다 다른 용사들의 피해 숫자
-    const sec = Math.floor(tt);
-    if (sec !== lastSec && sec < T && !ended) {
-      lastSec = sec;
-      const hits = members.map((m, i) => ({ i, d: series[i][sec] })).filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 2);
-      for (const h of hits) scene.hit(h.d, { mine: h.i === meIdx });
-    }
+    renderLog(t, left);
     if (!ended && (left <= 0 || t >= T)) {
       ended = true;
+      fight.ended = true;
+      pushFight();
       if (left <= 0) scene.defeat();
       onEnd({ killed: left <= 0, inp, t: tt, myRank, rankLabel });
     }
@@ -329,7 +452,7 @@ function fieldBossBattle(el, ctx, practice) {
     const st = heroStats(s);
     room = fieldBossRoom({
       day: ctx.today,
-      me: { name: s.profile.name, cp: combatPower(s), level: st.level, gear: myGear(s), skillMult: st.skill.mult },
+      me: { name: s.profile.name, cp: combatPower(s), level: st.level, gear: myGear(s), skillMult: st.skill.mult, bossBonus: st.bossBonus || 0 },
       party: playersById(s.social.party, ctx.today),
       practice: true,
     });
@@ -352,10 +475,11 @@ function fieldBossBattle(el, ctx, practice) {
     startAt,
     hp: room.hp,
     boss: { name: FIELD_BOSS.name, color: 'gold', crown: true, horns: false },
+    bossId: 'field',
     theme: FB_THEME,
     skillName: heroStats(s).skill.name,
     rules: { ...FIELD_BOSS, timerId: 'dg-timer' },
-    travel: !practice,
+    practice,
     onEnd: ({ inp, t }) => {
       setTimeout(async () => {
         stopLive();
@@ -428,7 +552,7 @@ function raidBattle(el, ctx) {
   const ses = s.raid.session;
   const boss = raidBoss(ses.tier);
   const members = [
-    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, party: true, gear: myGear(s), skillMult: ses.skillMult },
+    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, party: true, gear: myGear(s), skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0 },
     ...playersById(ses.party || [], s.raid.day).map((p) => ({ ...p, party: true })),
   ];
   runBossFight(el, ctx, {
@@ -440,6 +564,7 @@ function raidBattle(el, ctx) {
     startAt: ses.fightAt || ses.startedAt,
     hp: boss.hp,
     boss: { name: `${ses.tier}단계 · ${boss.name}`, color: boss.color, crown: boss.crown, horns: boss.horns },
+    bossId: ses.tier,
     theme: RAID_THEMES[boss.color] || RAID_THEMES.green,
     skillName: heroStats(s).skill.name,
     rules: { ...RAID, timerId: 'dg-timer' },
@@ -505,35 +630,76 @@ function showRaidResult(ctx, ev) {
 
 /* ── 요일 던전 ─────────────────────────────── */
 
+/** 요일 던전: 몇 마리 잡았는지 · 보석을 언제 얼마나 얻었는지 시간별로 (사냥 모습은 필드에서) */
 function dayBattle(el, ctx) {
-  const s = ctx.state;
-  const d = s.dungeon;
-  const dg = dayDungeonFor(d.day);
-  const band = powerBand(combatPower(s));
-  const rate = gemRate(band);
-  const canvas = el.querySelector('#dg-canvas');
-  const scene = new HuntScene(canvas, {
-    gear: myGear(s), monster: dg.monster, gems: dg.gems, theme: { sky: dg.sky, ground: dg.ground }, active: Boolean(d.activeSince),
-    arriveAt: d.activeSince ? d.activeSince + 4000 : 0,
-  });
-  scene.start();
   let leaving = false;
+  let logSig = '';
   const tick = () => {
+    const s = ctx.state;
+    const d = s.dungeon;
+    const dg = dayDungeonFor(d.day);
     const st = dayStatus(ctx);
     el.querySelector('#dd-left').textContent = `남은 ${clock(st.left)}`;
-    const elapsed = d.activeSince ? Math.max(0, (Date.now() - d.activeSince) / 1000) : 0;
-    const expected = Math.floor((Math.min(elapsed, DAY_DUNGEON.dailySec - d.usedSec) / 60) * rate + d.frac + 1e-9);
-    el.querySelector('#dd-count').textContent = `+${expected}`;
     const bar = el.querySelector('#dd-bar');
     if (bar) bar.style.width = `${((st.used / DAY_DUNGEON.dailySec) * 100).toFixed(2)}%`;
-    if (st.active && st.left <= 0 && !leaving) {
-      leaving = true;
-      leave(ctx);
+    const set = (sel, v) => { const n = el.querySelector(sel); if (n) n.innerHTML = v; };
+    const rows = [];
+    if (!d.activeSince) {
+      set('#dd-kills', fmt(d.kills || 0));
+      set('#dd-kills-l', '지난 사냥 처치');
+      set('#dd-count', `${d.count}`);
+      set('#dd-count-l', '오늘 받은 보석');
+      set('#dd-time', clock(d.usedSec));
+      set('#dd-time-l', '오늘 사냥');
+      rows.push({ t: null, cls: 'wait', html: st.left > 0 ? '입장하면 용사가 던전으로 걸어가 사냥을 시작해요. 잡은 수와 얻은 보석이 시간별로 쌓여요.' : '오늘 사냥 시간을 모두 썼어요. 내일 다시 열려요.' });
+    } else {
+      const elapsed = Math.max(0, (Date.now() - d.activeSince) / 1000);
+      const leftSec = Math.max(0, DAY_DUNGEON.dailySec - d.usedSec);
+      const e = Math.min(elapsed, leftSec);
+      const drops = dungeonDrops(d.day, powerBand(combatPower(s)), { count: d.count, frac: d.frac }, leftSec);
+      const got = drops.filter((x) => x.sec <= e);
+      const kills = d.kills || 0;
+      set('#dd-kills', fmt(kills));
+      set('#dd-kills-l', '처치');
+      set('#dd-count', `+${got.length}`);
+      set('#dd-count-l', '얻은 보석');
+      // 기록 시각 · 보석 계산과 같은 기준 (입장한 때부터, 걸어가는 4초 포함)
+      set('#dd-time', clock(e));
+      set('#dd-time-l', '사냥 시간');
+      const km = Array.isArray(d.killMin) ? d.killMin : [];
+      const mins = Math.floor(e / 60);
+      if (e < leftSec) {
+        const next = drops.find((x) => x.sec > e);
+        rows.push({ t: null, cls: 'now', html: elapsed < 4 ? `${esc(dg.name)}${josaRo(dg.name)} 걸어가는 중… <b>${Math.ceil(4 - elapsed)}초</b>` : `처치 <b>${km[mins] || 0}</b>마리${next ? ` · 다음 보석까지 ${clock(next.sec - e)}` : ''}` });
+      }
+      for (let m = mins - 1; m >= 0; m--) {
+        const gs = got.filter((x) => x.sec > m * 60 && x.sec <= (m + 1) * 60);
+        rows.push({ t: (m + 1) * 60, cls: gs.length ? 'gem' : '', html: `처치 <b>${km[m] || 0}</b>마리${gs.length ? ` · ${gemSummary(gs)}` : ''}` });
+      }
+      if (elapsed >= 4) rows.push({ t: 4, cls: 'start', html: `${esc(dg.name)} 도착 · 사냥 시작` });
+      rows.push({ t: 0, cls: 'start', html: '출발!' });
+      if (st.active && st.left <= 0 && !leaving) {
+        leaving = true;
+        leave(ctx);
+      }
+    }
+    const html = logRows(rows, 70);
+    if (html !== logSig) {
+      logSig = html;
+      const logEl = el.querySelector('#dd-log');
+      if (logEl) logEl.innerHTML = html;
     }
   };
   const timer = setInterval(tick, 500);
   tick();
-  live = { key: `day:${d.day}`, stop() { clearInterval(timer); scene.stop(); } };
+  live = { key: `day:${ctx.state.dungeon.day}`, stop() { clearInterval(timer); } };
+}
+
+function josaRo(word) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return '로';
+  const jong = code % 28;
+  return jong === 0 || jong === 8 ? '로' : '으로';
 }
 
 async function leave(ctx) {
@@ -544,7 +710,8 @@ async function leave(ctx) {
   const ev = res.ok && res.events.find((e) => e.type === 'dungeonResult');
   if (ev) {
     if (ev.count) sfx('coin');
-    toast(ev.count ? `${esc(ev.name)}: ${gemList(ev.gems)} (${Math.max(1, Math.floor(ev.sec / 60))}분 사냥)` : `${esc(ev.name)}: 1분 이상 사냥하면 보석이 나와요`, { life: 3600 });
+    const kills = ev.kills ? ` · 처치 ${fmt(ev.kills)}마리` : '';
+    toast(ev.count ? `${esc(ev.name)}: ${gemList(ev.gems)}${kills} (${Math.max(1, Math.floor(ev.sec / 60))}분 사냥)` : `${esc(ev.name)}: 1분 이상 사냥하면 보석이 나와요${kills}`, { life: 3600 });
   }
 }
 
@@ -560,10 +727,15 @@ function dayShell(ctx) {
         <b class="title">${esc(dg.name)}</b>
         <span class="timer" id="dd-left">-:--</span>
       </div>
-      <div class="dg-stage"><canvas id="dg-canvas"></canvas></div>
       <div class="time-bar"><i id="dd-bar"></i></div>
+      <div class="dd-stats">
+        <div class="st"><b id="dd-kills">0</b><span id="dd-kills-l">처치</span></div>
+        <div class="st gems"><b><span class="ic">${dg.gems.slice(0, 3).map((k) => gemIcon(k, 1)).join('')}</span><span id="dd-count">+0</span></b><span id="dd-count-l">얻은 보석</span></div>
+        <div class="st"><b id="dd-time">0:00</b><span id="dd-time-l">사냥 시간</span></div>
+      </div>
+      <div class="dg-log-title">시간별 기록${active ? `<span>사냥 모습은 ${fieldWhere(ctx)}에서 보여요</span>` : ''}</div>
+      <ol class="dg-log" id="dd-log"></ol>
       <div class="dd-info">
-        <div class="dd-gems">${dg.gems.map((k) => gemIcon(k, 2)).join('')}<b id="dd-count">+0</b><span class="muted">획득 예정</span></div>
         <div class="muted small">1분마다 보석 ${gemRate(band).toFixed(1)}개 (전투력 ${band}단계) · 앱을 닫아도 사냥은 계속돼요 · 하루 최대 1시간</div>
         <div class="dg-btns">${active ? '<button class="btn primary block" data-act="day-leave">나가서 보석 받기</button>' : '<button class="btn primary block" data-act="day-enter">입장</button>'}</div>
       </div>
@@ -659,10 +831,11 @@ export const dungeonView = {
     // 끝난 세션이면 허브로
     if (d.mode === 'fieldBoss' && (!s.fieldBoss.enteredAt || s.fieldBoss.result)) d.mode = null;
     if (d.mode === 'raid' && !s.raid.session) d.mode = null;
+    const where = fieldWhere(ctx);
     if (d.mode === 'fieldBoss' || d.mode === 'practice') {
-      return battleShell({ title: d.mode === 'practice' ? '필드 보스 연습' : '필드 보스', timerId: 'dg-timer', sub: ' · <b id="dg-myrank">-</b>위 / 20' });
+      return battleShell({ title: d.mode === 'practice' ? '필드 보스 연습' : '필드 보스', timerId: 'dg-timer', sub: ' · <b id="dg-myrank">-</b>위 / 20', where });
     }
-    if (d.mode === 'raid') return battleShell({ title: `레이드 ${s.raid.session.tier}단계`, timerId: 'dg-timer', giveUp: true });
+    if (d.mode === 'raid') return battleShell({ title: `레이드 ${s.raid.session.tier}단계`, timerId: 'dg-timer', giveUp: true, where });
     if (d.mode === 'day') return dayShell(ctx);
     return hub(ctx);
   },
@@ -721,8 +894,10 @@ export const dungeonView = {
 
   actions: {
     'dg-back': (el, ctx) => {
-      // 전투는 계속된다(필드 보스·요일 던전은 자동, 레이드는 60초 뒤 정산)
-      ui(ctx).mode = null;
+      // 전투는 계속된다(필드 보스·요일 던전은 자동, 레이드는 60초 뒤 정산). 연습 전투만 그만둔다
+      const d = ui(ctx);
+      if (d.mode === 'practice') endPractice(ctx, `fbp:${d.practiceStart}`);
+      d.mode = null;
       ctx.rerender(true);
     },
     'fb-enter': async (el, ctx) => {
@@ -739,7 +914,9 @@ export const dungeonView = {
     },
     'fb-practice': (el, ctx) => {
       const d = ui(ctx);
-      d.practiceStart = Date.now();
+      if (d.practiceStart) endPractice(ctx, `fbp:${d.practiceStart}`);
+      // 진짜 전투처럼 필드의 용사가 걸어가서(이동 4초) 0초에 첫 공격
+      d.practiceStart = Date.now() + FIELD_BOSS.travelSec * 1000;
       d.mode = 'practice';
       ctx.rerender(true);
     },

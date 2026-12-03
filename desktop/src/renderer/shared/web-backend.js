@@ -12,7 +12,7 @@ export function createWebBackend({ storage = safeStorage() } = {}) {
   } catch {
     state = createInitialState();
   }
-  const subs = { state: new Set(), events: new Set(), layout: new Set(), hp: new Set() };
+  const subs = { state: new Set(), events: new Set(), layout: new Set(), hp: new Set(), fight: new Set() };
   let lastHp = null;
   const emit = (ch, payload) => subs[ch].forEach((cb) => {
     try { cb(payload); } catch (err) { console.error(err); }
@@ -50,6 +50,8 @@ export function createWebBackend({ storage = safeStorage() } = {}) {
     reportHp: (hp) => { lastHp = hp; emit('hp', hp); },
     getHp: async () => lastHp,
     battleReport: (report) => run('battle/report', report, { silent: true }),
+    reportFight: (fight) => emit('fight', fight),
+    onFight: sub('fight'),
     setIgnoreMouse: () => {},
     windowCmd: () => {},
     openWidget: () => {},

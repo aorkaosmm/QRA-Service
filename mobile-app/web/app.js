@@ -1,7 +1,9 @@
 // Calendar RPG 안드로이드 앱 진입점.
 // 데스크톱과 같은 게임 엔진·화면을 쓰고, 저장은 안드로이드 기본 저장소(SharedPreferences)에 한다.
-// 홈 화면 위젯·라이브 배경화면은 'widget_snapshot'을 읽고, 위젯에서 체크한 것은 'widget_pending'에 쌓였다가
+// 홈 화면 위젯은 'widget_snapshot'을 읽고, 위젯에서 체크한 것은 'widget_pending'에 쌓였다가
 // 앱을 열 때 엔진으로 처리된다(보상도 이때 지급).
+// 필드화면은 하나뿐: 앱 아래 띠 · 라이브 배경화면 · 화면 위 용사 · 용사 위젯이 모두 네이티브의 같은 필드를 그린다
+// (field-sync.js 가 용사 정보 · 활동 · 보상을 넘기고 사냥 기록을 받아 온다).
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { App } from '@capacitor/app';
@@ -14,6 +16,7 @@ import {
 } from '../../desktop/src/core/selectors.js';
 import { WEEKDAYS_KO, SLOT_ORDER } from '../../desktop/src/core/constants.js';
 import { toast } from '../../desktop/src/renderer/widget/ui.js';
+import { startFieldSync } from './field-sync.js';
 
 const SAVE_KEY = 'calendar_rpg_save';
 const SNAPSHOT_KEY = 'widget_snapshot';
@@ -175,6 +178,9 @@ function scheduleNotifications(state) {
     },
   };
   const api = createWebBackend({ storage });
+  // 안드로이드 앱: 필드는 네이티브가 움직이고, 웹 화면은 필드화면 자리를 투명하게 비워 둔다
+  api.nativeField = native;
+  if (native) document.documentElement.classList.add('native-field');
   window.calendarRpg = api;
   // 화면 위 용사(다른 앱 위에 표시) 상태
   let overlay = { permission: false, running: false, wanted: false };
@@ -186,10 +192,10 @@ function scheduleNotifications(state) {
   if (native) {
     api.platformTitle = '안드로이드 홈 화면';
     api.platformSettings = () => [
-      { id: 'overlay', label: '화면 위 용사', desc: '고양이 키우기 앱처럼, 다른 앱을 쓰는 중에도 화면 아래에서 용사가 슬라임과 싸워요', button: overlay.running ? '끄기' : '켜기' },
-      { id: 'pin-hero', label: '위젯 · 용사', desc: '용사가 슬라임과 싸우는 장면이 반복돼요 + 레벨·체력·경험치', button: '추가' },
+      { id: 'overlay', label: '화면 위 용사', desc: '다른 앱을 쓰는 중에도 화면 아래에서 같은 필드가 이어져요 (앱 · 배경화면이 보일 땐 숨어요)', button: overlay.running ? '끄기' : '켜기' },
+      { id: 'pin-hero', label: '위젯 · 용사', desc: '필드에서 지금 용사가 움직이는 모습 그대로 + 지금 하는 일 · 레벨 · 체력', button: '추가' },
       { id: 'pin-quests', label: '위젯 · 오늘의 임무', desc: '홈 화면에서 바로 체크 (보상은 앱을 열 때 받아요)', button: '추가' },
-      { id: 'wallpaper', label: '라이브 배경화면', desc: '홈 화면 배경에서 내 용사가 슬라임과 싸워요', button: '설정' },
+      { id: 'wallpaper', label: '라이브 배경화면', desc: '앱 아래 필드화면과 같은 필드가 홈 화면 배경에서 그대로 이어져요', button: '설정' },
     ];
     api.runPlatformAction = async (id) => {
       try {
@@ -225,10 +231,16 @@ function scheduleNotifications(state) {
   if (!saved) storage.set(SAVE_KEY, JSON.stringify(state));
   let hp = null;
   api.onState((s) => { state = s; syncWidgets(s, hp); scheduleNotifications(s); });
-  if (api.onHp) api.onHp((v) => { hp = v; syncWidgets(state, hp); });
+  // 안드로이드 위젯은 체력을 필드에서 바로 읽으므로 체력만 바뀌었을 때는 위젯을 다시 그리지 않는다
+  if (api.onHp) api.onHp((v) => { hp = v; if (!native) syncWidgets(state, hp); });
 
   await import('../../desktop/src/renderer/widget/widget.js');
-  await import('../../desktop/src/renderer/battle/battle.js');
+  let field = null;
+  if (native) {
+    field = startFieldSync({ api, bridge: WidgetBridge, getState: () => state, strip: document.getElementById('battle-strip') });
+  } else {
+    await import('../../desktop/src/renderer/battle/battle.js');
+  }
 
   const handlePending = async () => {
     const n = await applyWidgetPending(api, () => state);
@@ -249,22 +261,13 @@ function scheduleNotifications(state) {
       toast("'다른 앱 위에 표시'가 꺼져 있어서 용사를 띄우지 못했어요", { kind: 'error', life: 3500 });
     }
   };
-  // 임무 보상 → 화면 위 용사 머리 위 연출
-  api.onEvents((events) => {
-    if (!native) return;
-    for (const ev of events) {
-      if (ev.type === 'reward' && (ev.xp || ev.gold || ev.item)) {
-        WidgetBridge.notifyReward({ xp: ev.xp || 0, gold: ev.gold || 0, rarity: ev.item ? ev.item.rarity : null }).catch(() => {});
-      }
-    }
-  });
   await handlePending();
   await restoreOverlay();
   scheduleNotifications(state);
 
   if (native) {
-    App.addListener('resume', () => { handlePending(); restoreOverlay(); });
-    App.addListener('pause', () => syncWidgets(state, hp, { now: true }));
+    App.addListener('resume', () => { handlePending(); restoreOverlay(); if (field) { field.sendRect(); field.take(); } });
+    App.addListener('pause', () => { if (field) field.take(); syncWidgets(state, hp, { now: true }); });
     // 뒤로 가기: 창 닫기 → 캘린더 탭 → 앱 내리기
     App.addListener('backButton', () => {
       const modal = document.querySelector('#modal-root .modal-backdrop');

@@ -26,8 +26,8 @@ import androidx.core.content.ContextCompat;
 
 /**
  * 화면 위 용사: '다른 앱 위에 표시' 권한으로 화면 아래쪽(내비게이션 바 위)에 투명한 띠를 띄우고
- * 그 위에서 용사가 슬라임과 싸운다. PC 작업표시줄 전투와 같은 방식(고양이 키우기 앱 방식).
- * 터치는 아래 앱으로 그대로 통과한다.
+ * 하나뿐인 필드(Field)를 배경 없이 그린다. PC 작업표시줄 전투와 같은 방식(고양이 키우기 앱 방식).
+ * 터치는 아래 앱으로 그대로 통과한다. 앱이나 라이브 배경화면이 보이는 동안은 숨는다 (필드화면은 하나).
  */
 public class HeroOverlayService extends Service {
     static final String ACTION_STOP = "com.calendarrpg.app.OVERLAY_STOP";
@@ -160,18 +160,6 @@ public class HeroOverlayService extends Service {
         return id > 0 ? getResources().getDimensionPixelSize(id) : 0;
     }
 
-    /** 앱에서 임무 보상 → 머리 위 연출 */
-    void reward(int xp, int gold, String rarity) {
-        OverlayView v = view;
-        if (v != null) v.post(() -> v.scene.reward(xp, gold, rarity));
-    }
-
-    /** 장비·레벨이 바뀌었을 때 */
-    void reload() {
-        OverlayView v = view;
-        if (v != null) v.post(v.scene::reloadState);
-    }
-
     @Override
     public void onDestroy() {
         if (view != null && wm != null) {
@@ -194,35 +182,67 @@ public class HeroOverlayService extends Service {
         super.onDestroy();
     }
 
-    /** 투명한 띠에 장면을 1초에 20번 그린다. 화면이 꺼지면 멈춘다. */
+    /**
+     * 투명한 띠에 하나뿐인 필드를 1초에 20번 그린다. 화면이 꺼지면 멈춘다.
+     * 앱 · 라이브 배경화면이 보이면 숨는다 (그동안은 그쪽이 필드를 움직인다).
+     */
     static final class OverlayView extends View {
-        final WallpaperScene scene;
-        private long last;
+        final Field field;
+        final FieldRenderer renderer;
         private boolean running = true;
+        private final Runnable check = new Runnable() {
+            @Override
+            public void run() {
+                updateVisibility();
+                postDelayed(this, 400);
+            }
+        };
 
         OverlayView(Context c) {
             super(c);
-            scene = new WallpaperScene(c, true);
-            scene.reloadState();
+            field = Field.get(c);
+            renderer = new FieldRenderer(c, FieldRenderer.OVERLAY);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            updateVisibility();
+            postDelayed(check, 400);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            removeCallbacks(check);
+            super.onDetachedFromWindow();
+        }
+
+        /** 앱 · 배경화면이 필드를 보여 주는 중이면 숨는다 */
+        void updateVisibility() {
+            int want = Field.overlayShouldHide() ? INVISIBLE : VISIBLE;
+            if (getVisibility() == want) return;
+            setVisibility(want);
+            if (want == VISIBLE) invalidate();
         }
 
         @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            scene.resize(w, h, getResources().getDisplayMetrics().density);
+            renderer.layout(0, 0, w, h, getResources().getDisplayMetrics().density);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
+            if (getVisibility() != VISIBLE) return;
             long now = SystemClock.uptimeMillis();
-            float dt = last == 0 ? 0 : Math.min(0.08f, (now - last) / 1000f);
-            last = now;
-            scene.step(dt);
-            scene.draw(canvas);
+            field.advance(now);
+            renderer.layout(0, 0, getWidth(), getHeight(), getResources().getDisplayMetrics().density);
+            renderer.draw(canvas, field);
+            WidgetFrames.tick(getContext(), field, now, false);
             if (running) postInvalidateDelayed(50);
         }
 
         boolean isAnimating() {
-            return running;
+            return running && getVisibility() == VISIBLE;
         }
 
         void pause() {
@@ -232,8 +252,6 @@ public class HeroOverlayService extends Service {
         void resume() {
             if (running) return;
             running = true;
-            last = 0;
-            scene.reloadState();
             invalidate();
         }
     }

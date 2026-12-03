@@ -206,6 +206,27 @@ export function dungeonGems(day, seconds, band, { count = 0, frac = 0 } = {}) {
   return { gems, whole, frac: raw - whole };
 }
 
+/**
+ * 이번 사냥에서 보석이 나오는 때(입장 후 몇 초)와 색. dungeonGems 와 똑같이 계산해서 정산 결과와 맞는다.
+ * count · frac = 입장할 때의 오늘 받은 보석 수 · 자투리, maxSec = 이번에 사냥할 수 있는 시간
+ * @returns {{ sec: number, gem: string }[]}
+ */
+export function dungeonDrops(day, band, { count = 0, frac = 0 } = {}, maxSec = DAY_DUNGEON.dailySec) {
+  const dg = dayDungeonFor(day);
+  const rate = gemRate(band);
+  const whole = (sec) => Math.floor((Math.max(0, sec) / 60) * rate + frac + 1e-9);
+  const out = [];
+  for (let i = 0; i < 1000; i++) {
+    let sec = Math.max(0, Math.ceil(((i + 1 - frac) * 60) / rate));
+    while (sec > 0 && whole(sec - 1) >= i + 1) sec -= 1;
+    while (whole(sec) < i + 1) sec += 1;
+    if (sec > maxSec) break;
+    const gem = dg.gems.length === 1 ? dg.gems[0] : createRng(`${WORLD_SEED}|dd|${day}|${count + i}`).pick(dg.gems);
+    out.push({ sec, gem });
+  }
+  return out;
+}
+
 /** 보석 n개를 무작위 색으로 */
 export function randomGems(rng, n, colors = GEM_ORDER) {
   const out = {};

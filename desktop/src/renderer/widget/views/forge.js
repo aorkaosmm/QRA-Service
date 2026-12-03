@@ -9,6 +9,13 @@ import { weaponTypeOf } from '../../../core/items.js';
 import { uiIcon, gemIcon, itemIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
+import { ForgeStage } from '../forge-stage.js';
+
+/** 대장간 무대(모루·망치·불빛)는 하나만 만들어 다시 그릴 때마다 옮겨 붙인다 */
+const stage = new ForgeStage();
+const RARITY_GLOW = { common: '#d6dae2', rare: '#4aa8ff', epic: '#c07bff', legendary: '#ffb52e' };
+const glowOf = (it) => (it.pot ? POT_GRADES[it.pot.grade].color : RARITY_GLOW[it.rarity]);
+let busy = false;
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const STAT_LABELS = { atk: '공격', def: '방어', hp: '체력', luck: '행운' };
@@ -191,6 +198,7 @@ export function forgeRender(ctx) {
   const others = s.inventory.filter((x) => !equippedIds.includes(x.id))
     .sort((a, b) => RARITIES[b.rarity].rank - RARITIES[a.rarity].rank || enhOf(b).lv - enhOf(a).lv || b.level - a.level);
   return `
+    <div class="fg-stage-host"></div>
     ${itemCard(ctx, it)}
     <div class="fg-tabs">${TABS.map(([k, label]) => `<button data-act="fg-tab" data-v="${k}" class="${f.tab === k ? 'on' : ''}">${label}</button>`).join('')}</div>
     ${body}
@@ -201,19 +209,36 @@ export function forgeRender(ctx) {
     <p class="muted small rank-note">강화 +10부터 부위 보석(무기 루비 · 투구 토파즈 · 갑옷 에메랄드 · 망토 사파이어)이 들어가요. 실패할 때마다 다음 확률이 5%p 올라요(장인의 기운).</p>`;
 }
 
-export function forgeBind() {}
+export function forgeBind(root, ctx) {
+  stage.attach(root.querySelector('.fg-stage-host'));
+  const it = selected(ctx);
+  if (it) stage.setItem(it, glowOf(it));
+}
 
-async function run(ctx, type, payload, describe) {
-  const res = await ctx.act(type, payload);
-  if (!res.ok) return null;
-  const ev = res.events.find((e) => e.type === 'forge');
-  if (ev) {
-    const f = fg(ctx);
-    f.last = { id: payload.id, result: ev.result, text: describe(ev), at: Date.now() };
-    sfx(ev.result === 'success' || ev.result === 'up' ? (ev.result === 'up' ? 'legendary' : 'levelup') : ev.result === 'drop' ? 'hurt' : 'uncheck');
-    ctx.rerender(true);
+/** 망치질(또는 큐브·재료) 연출 → 엔진 → 결과 빛 */
+async function run(ctx, type, payload, describe, anim = 'enhance') {
+  if (busy) return null;
+  busy = true;
+  try {
+    sfx('hit');
+    await stage.strike(anim);
+    const res = await ctx.act(type, payload);
+    if (!res.ok) return null;
+    const ev = res.events.find((e) => e.type === 'forge');
+    if (ev) {
+      const f = fg(ctx);
+      f.last = { id: payload.id, result: ev.result, text: describe(ev), at: Date.now() };
+      const it = ctx.state.inventory.find((x) => x.id === payload.id);
+      const color = ev.grade ? POT_GRADES[ev.grade].color : it ? glowOf(it) : '#ffd447';
+      const look = anim === 'awaken' ? 'awaken' : anim === 'break' ? 'break' : ev.result;
+      stage.result(look === 'choose' ? 'success' : look, color);
+      sfx(ev.result === 'success' || ev.result === 'up' ? (ev.result === 'up' ? 'legendary' : 'levelup') : ev.result === 'drop' ? 'hurt' : 'uncheck');
+      ctx.rerender(true);
+    }
+    return ev;
+  } finally {
+    busy = false;
   }
-  return ev;
 }
 
 export const forgeActions = {
@@ -225,13 +250,20 @@ export const forgeActions = {
     const f = fg(ctx);
     const mat = ctx.state.inventory.find((x) => x.id === f.mat);
     if (!mat || !(await confirmDialog(`재료 「${esc(mat.name)}」이(가) 사라져요. 돌파할까요?`, { ok: '돌파' }))) return;
-    await run(ctx, 'item/breakthrough', { id: f.id, materialId: f.mat }, (ev) => `${ev.breaks}차 돌파! 최대 +${ev.cap}`);
+    stage.matItem = mat;
+    await run(ctx, 'item/breakthrough', { id: f.id, materialId: f.mat }, (ev) => `${ev.breaks}차 돌파! 최대 +${ev.cap}`, 'break');
     f.mat = null;
   },
-  'fg-awaken': (el, ctx) => run(ctx, 'item/awaken', { id: fg(ctx).id }, (ev) => `${ev.awaken}단계 각성!`),
-  'fg-pot': (el, ctx) => run(ctx, 'item/potential', { id: fg(ctx).id }, (ev) => `${POT_GRADES[ev.grade].label} 잠재능력!`),
-  'fg-cube': (el, ctx) => run(ctx, 'item/cube', { id: fg(ctx).id, kind: el.dataset.kind }, (ev) => (ev.result === 'up' ? `${POT_GRADES[ev.grade].label} 등급 상승!` : ev.pending ? '결과를 골라 주세요' : '재설정')),
-  'fg-choose': (el, ctx) => run(ctx, 'item/cubeChoose', { id: fg(ctx).id, keep: el.dataset.keep }, (ev) => (ev.keep === 'after' ? '새 옵션 적용' : '이전 옵션 유지')),
+  'fg-awaken': (el, ctx) => run(ctx, 'item/awaken', { id: fg(ctx).id }, (ev) => `${ev.awaken}단계 각성!`, 'awaken'),
+  'fg-pot': (el, ctx) => {
+    stage.cubeKind = 'black';
+    return run(ctx, 'item/potential', { id: fg(ctx).id }, (ev) => `${POT_GRADES[ev.grade].label} 잠재능력!`, 'cube');
+  },
+  'fg-cube': (el, ctx) => {
+    stage.cubeKind = el.dataset.kind;
+    return run(ctx, 'item/cube', { id: fg(ctx).id, kind: el.dataset.kind }, (ev) => (ev.result === 'up' ? `${POT_GRADES[ev.grade].label} 등급 상승!` : ev.pending ? '결과를 골라 주세요' : '재설정'), 'cube');
+  },
+  'fg-choose': (el, ctx) => run(ctx, 'item/cubeChoose', { id: fg(ctx).id, keep: el.dataset.keep }, (ev) => (ev.keep === 'after' ? '새 옵션 적용' : '이전 옵션 유지'), 'awaken'),
 };
 
 /** 장비 상세 등에서 대장간으로 */

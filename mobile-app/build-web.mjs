@@ -7,7 +7,11 @@ import * as esbuild from 'esbuild';
 import {
   composeHero, heroPalette, HERO_BASE_PALETTE, GEAR_COLORS, SLIME_FRAMES, SLIME_COLORS,
   FONT_3X5, COIN_FRAMES, COIN_PALETTE, CROWN, CROWN_PALETTE, INK,
+  CHEST_CLOSED, CHEST_OPEN, CHEST_PALETTE, CHEST_GOLD_PALETTE, ITEM_ICONS, WEAPON_ICONS, itemIconPalette,
+  GEM_ROWS, gemPalette, HORN, HORN_PALETTE, MONSTER_COLORS,
+  KEEPER, KEEPER_WALK, KEEPER_PAL, SOUP, SOUP_PAL, MEAT, MEAT_PAL, TRAY, TRAY_PAL,
 } from '../desktop/src/shared/sprites.js';
+import { GEMS } from '../desktop/src/core/constants.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.join(here, '..', 'desktop');
@@ -65,7 +69,7 @@ for (const r of RARITIES) {
   const p = pal(composeHero('idle0', { weapon: { rarity: r } }).palette);
   parts.weapon[r] = Object.fromEntries(['1', '2', '3', '4', '5', '6'].map((k) => [k, p[k]]));
 }
-const poses = ['idle0', 'idle1', 'walk0', 'walk1', 'atk0', 'atk1', 'atk2', 'hurt', 'faint'];
+const poses = ['idle0', 'idle1', 'walk0', 'walk1', 'atk0', 'atk1', 'atk2', 'hurt', 'faint', 'blink'];
 const sprites = {
   hero: {
     w: 32, h: 24, footX: 16,
@@ -76,7 +80,17 @@ const sprites = {
     base,
     parts,
   },
-  slime: { frames: SLIME_FRAMES, colors: Object.fromEntries(Object.entries(SLIME_COLORS).map(([k, v]) => [k, pal(v)])) },
+  slime: { frames: SLIME_FRAMES, colors: Object.fromEntries(Object.entries({ ...SLIME_COLORS, ...MONSTER_COLORS }).map(([k, v]) => [k, pal(v)])) },
+  // 하나의 필드(앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 위젯)가 같이 쓰는 그림
+  chest: { closed: CHEST_CLOSED, open: CHEST_OPEN, palette: pal(CHEST_PALETTE), gold: pal(CHEST_GOLD_PALETTE) },
+  items: {
+    icons: { ...ITEM_ICONS, ...WEAPON_ICONS },
+    palettes: Object.fromEntries(['common', 'rare', 'epic', 'legendary'].map((r) => [r, pal(itemIconPalette(r))])),
+  },
+  gems: { rows: GEM_ROWS, palettes: Object.fromEntries(Object.entries(GEMS).map(([k, g]) => [k, pal(gemPalette(g))])) },
+  horn: { rows: HORN, palette: pal(HORN_PALETTE) },
+  keeper: { idle: KEEPER, walk: KEEPER_WALK, palette: pal(KEEPER_PAL) },
+  food: { soup: SOUP, soupPal: pal(SOUP_PAL), meat: MEAT, meatPal: pal(MEAT_PAL), tray: TRAY, trayPal: pal(TRAY_PAL) },
   crown: { rows: CROWN, palette: pal(CROWN_PALETTE) },
   coin: { frames: COIN_FRAMES, palette: pal(COIN_PALETTE) },
   font: FONT_3X5,
