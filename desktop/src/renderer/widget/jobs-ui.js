@@ -5,7 +5,7 @@ import {
   currentJob, jobBonus, jobSkill, nextJobs, jobCost,
 } from '../../core/jobs.js';
 import { combatPower, heroStats } from '../../core/progression.js';
-import { autoSkillOf, passiveOf, autoDesc, passiveDesc, attackOf, FX_LABELS } from '../../core/skills.js';
+import { autoSkillOf, passiveOf, autoDesc, passiveDesc, attackOf } from '../../core/skills.js';
 import { openItemDetail } from './forms.js';
 import { uiIcon, gemIcon, weaponIcon, itemIcon } from '../shared/sprite-canvas.js';
 import { esc, openModal, confirmDialog, toast } from './ui.js';
@@ -51,7 +51,7 @@ function skillLines(job, a = null) {
   const auto = a || autoSkillOf(job.id);
   const pas = passiveOf(job.id);
   return `
-    ${auto ? `<div class="job-skill auto" style="--sc:${auto.color}"><i></i><b>자동 「${esc(auto.name)}」</b> <span>${esc(autoDesc(auto))} · ${FX_LABELS[auto.fx] || ''}</span></div>` : ''}
+    ${auto ? `<div class="job-skill auto" style="--sc:${auto.color}"><i></i><b>자동 「${esc(auto.name)}」</b> <span>${esc(autoDesc(auto))} · ${esc(auto.label || '')}</span></div>` : ''}
     ${pas ? `<div class="job-skill passive"><i></i><b>패시브 「${esc(pas.name)}」</b> <span>${esc(passiveDesc(pas))}</span></div>` : ''}`;
 }
 

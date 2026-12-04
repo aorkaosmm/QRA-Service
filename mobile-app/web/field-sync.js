@@ -11,9 +11,9 @@ import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../desktop/src/shared/monste
 
 const SLOTS = ['weapon', 'helmet', 'armor', 'cape'];
 
-/** 자동 시전 스킬 → 필드가 그릴 모양 (이름 · 이펙트 · 색 · 재사용 대기 · 배율 · 닿는 거리) */
+/** 자동 시전 스킬 → 필드가 움직일 모양 (이름 · 메커니즘 · 색 · 재사용 대기 · 배율 · 닿는 거리) */
 export const autoForField = (a) => ({
-  job: a.job, name: a.name, fx: a.fx, shape: a.shape, color: a.color, color2: a.color2, n: a.n, cd: a.cd, mult: a.mult, reach: a.reach,
+  job: a.job, name: a.name, mech: a.mech, color: a.color, color2: a.color2, cd: a.cd, mult: a.mult, reach: a.reach,
 });
 
 /** 몬스터 대표 색 · 밝은 색 (터질 때 조각, battle.js 의 mobMain · mobLight) */
