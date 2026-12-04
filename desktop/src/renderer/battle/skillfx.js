@@ -1137,7 +1137,8 @@ STEP.proj = (e, fx, dt, w) => {
   }
   // 맞히기
   if (e.hit === 'first') {
-    const list = touching(w, e.x, e.y, e.r, e.useY);
+    // 이미 맞힌 적(갈라진 화살의 처음 과녁)은 건너뛴다
+    const list = touching(w, e.x, e.y, e.r, e.useY).filter((f) => !e.hits.has(f.id));
     if (list.length) {
       const f = list[0];
       w.hitOne(f.id, e.m, fx, e.E);
@@ -1178,7 +1179,7 @@ function impact(e, fx, w, f) {
       const d = fx.dir;
       for (let i = 0; i < 4; i++) {
         const ang = (i - 1.5) * 0.2;
-        shot(fx, 'line', 0, { x: e.x + d * 2, y: e.y, vx: d * Math.cos(ang) * 190, vy: Math.sin(ang) * 190, life: 0.25, look: 'goldarrow', hit: 'first', m: fx.mult * 0.25, hits: new Set([f.id]), skip: f.id });
+        shot(fx, 'line', 0, { x: e.x + d * 2, y: e.y, vx: d * Math.cos(ang) * 190, vy: Math.sin(ang) * 190, life: 0.25, look: 'goldarrow', hit: 'first', m: fx.mult * 0.25, hits: new Set([f.id]) });
       }
       boom(fx, 'spark', e.x, e.y, 6, 0.25);
       return false;
@@ -1273,7 +1274,7 @@ function land(e, fx, w) {
       blast(fx, w, e.x, 10, e.m * 0.5, NONE, 'smoke', 3);
       for (let i = 0; i < 8; i++) {
         const ang = 0.25 + (i / 7) * (Math.PI - 0.5);
-        shot(fx, 'line', 0, { x: e.x, y: 3, vx: Math.cos(ang) * R(80, 120), vy: Math.sin(ang) * R(60, 110), life: 0.5, look: 'shrapnel', hit: 'first', m: e.m * 0.08, grav: true });
+        shot(fx, 'line', 0, { x: e.x, y: 3, vx: Math.cos(ang) * R(80, 120), vy: Math.sin(ang) * R(60, 110), life: 0.5, look: 'shrapnel', hit: 'first', m: e.m * 0.08 });
       }
       return false;
     }

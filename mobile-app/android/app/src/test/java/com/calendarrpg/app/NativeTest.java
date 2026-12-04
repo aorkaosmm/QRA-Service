@@ -920,6 +920,7 @@ public class NativeTest {
         s.entered = true;
         s.face = x > f.hero.x ? -1 : 1;
         s.hopT = 0.6f;
+        s.uid = ++f.mobUid;
         f.slimes.add(s);
         return s;
     }
@@ -960,47 +961,125 @@ public class NativeTest {
         void glow(float x, float y, float r, int color, float a) { if (a > 0.01f && r > 0) glow++; }
     }
 
+    /** 스킬 점검용 세계 (필드 · 보스전과 같은 닿는 폭): 적 둘이 용사 쪽으로 걸어온다, 보스전은 보스 하나 */
+    private static final class TestWorld implements SkillFx.World {
+        final boolean boss;
+        final float[] xs;
+        final float[] hp;
+        int hits;
+
+        TestWorld(boolean boss, float t0) {
+            this.boss = boss;
+            xs = boss ? new float[]{t0} : new float[]{t0, t0 + 6};
+            hp = boss ? new float[]{1} : new float[]{100, 100};
+        }
+
+        private int id(int i) { return boss ? -1 : i + 1; }
+
+        private SkillFx.Foe view(int i) { return new SkillFx.Foe(id(i), xs[i], 0, boss ? 3 : 1, boss ? 1 : hp[i] / 100f, 100); }
+
+        void walk(float hx, float dt) {
+            if (boss) return;
+            for (int i = 0; i < xs.length; i++) if (hp[i] > 0 && Math.abs(xs[i] - hx) > 10) xs[i] += Math.signum(hx - xs[i]) * 10 * dt;
+        }
+
+        private void dmg(int i, float m) {
+            hits++;
+            if (!boss) hp[i] -= m * 10;
+        }
+
+        @Override
+        public java.util.List<SkillFx.Foe> foes(float x, float r) {
+            java.util.List<SkillFx.Foe> out = new java.util.ArrayList<>();
+            for (int i = 0; i < xs.length; i++) if (hp[i] > 0 && (boss || Math.abs(xs[i] - x) <= r + 2)) out.add(view(i));
+            out.sort((p, q) -> Float.compare(Math.abs(p.x - x), Math.abs(q.x - x)));
+            return out;
+        }
+
+        @Override
+        public SkillFx.Foe foe(int id) {
+            for (int i = 0; i < xs.length; i++) if (id(i) == id && hp[i] > 0) return view(i);
+            return null;
+        }
+
+        @Override
+        public void hit(float x0, float x1, float m, SkillFx.Fx f, java.util.List<SkillFx.St> E) {
+            float half = boss ? 12 : 7;
+            for (int i = 0; i < xs.length; i++) if (hp[i] > 0 && xs[i] + half >= x0 && xs[i] - half <= x1) dmg(i, m);
+        }
+
+        @Override
+        public void hitOne(int id, float m, SkillFx.Fx f, java.util.List<SkillFx.St> E) {
+            for (int i = 0; i < xs.length; i++) if (id(i) == id && hp[i] > 0) dmg(i, m);
+        }
+
+        @Override
+        public void pull(float x0, float x1, float cx, float speed, float dt) { }
+
+        @Override
+        public void move(float x0, float x1, float dx) { }
+
+        @Override
+        public void wall(float x0, float x1) { }
+
+        @Override
+        public void taunt(float x) { }
+
+        @Override
+        public void heal(float frac) { }
+
+        @Override
+        public void buff(String kind, float dur) { }
+
+        @Override
+        public void shake(float n) { }
+
+        @Override
+        public float[] bounds() { return new float[]{4, Field.W - 4}; }
+
+        @Override
+        public void burst(float x, float y, int color, int n) { }
+    }
+
     @Test
     public void everyJobSkillHitsAndGlows() throws Exception {
         JSONObject k = skillsFromApp();
         JSONArray autos = k.getJSONArray("autos");
         assertEquals("84개 직업 스킬", 84, autos.length());
-        java.util.Set<String> fxs = new java.util.HashSet<>();
+        java.util.Set<String> mechs = new java.util.HashSet<>();
         for (int i = 0; i < autos.length(); i++) {
             SkillFx.Auto a = SkillFx.Auto.parse(autos.getJSONObject(i));
-            fxs.add(a.fx);
-            // 필드처럼: 닿는 거리 안에 적 둘이 있을 때 시전
+            assertTrue(a.job + " 메커니즘 " + a.mech, SkillFx.hasMech(a.mech));
+            mechs.add(a.mech);
+            // 필드처럼: 닿는 거리 안에 적 둘이 있을 때 시전 (적은 용사 쪽으로 걸어오고, 돌진하면 용사가 따라 움직인다)
             final float t0 = 100 + Math.min(a.reach * 0.6f, 40);
-            final float[] near = {t0, t0 + 6};
             for (boolean boss : new boolean[]{false, true}) {
-                final int[] hits = {0};
-                SkillFx.World w = new SkillFx.World() {
-                    @Override
-                    public int hit(float x0, float x1, float m, SkillFx.Fx f) {
-                        if (x1 < t0 - 4 || x0 > t0 + 10) return 0;
-                        hits[0]++;
-                        return 1;
-                    }
-
-                    @Override
-                    public float[] near(float x, float range) { return near.clone(); }
-
-                    @Override
-                    public boolean any(float x0, float x1) { return x1 >= t0 - 4 && x0 <= t0 + 10; }
-
-                    @Override
-                    public void burst(float x, float y, int color, int n) { }
-                };
-                SkillFx.Fx fx = SkillFx.castFx(a, 100, 1, t0, near.clone(), 11, boss);
+                TestWorld w = new TestWorld(boss, t0);
+                SkillFx.Fx fx = SkillFx.castFx(a, 100, 1, t0, new float[]{t0, t0 + 6}, 11, boss);
                 CountPainter g = new CountPainter();
-                for (int t = 0; t < 240 && SkillFx.stepFx(fx, 1 / 30f, w, 100); t++) SkillFx.drawFx(fx, g);
-                String what = a.job + " 「" + a.name + "」 " + a.fx + "/" + a.shape + (boss ? " (보스전)" : "");
-                assertTrue(what + ": 피해", hits[0] > 0);
+                float hx = 100;
+                float moved = 0;
+                boolean ended = false;
+                for (int t = 0; t < 600; t++) {
+                    w.walk(hx, 1 / 30f);
+                    if (!SkillFx.stepFx(fx, 1 / 30f, w, hx)) { ended = true; break; }
+                    if (fx.mv != null) {
+                        // 돌진 · 순간이동(옆으로), 도약(위로), 회전(제자리에서 돈다)
+                        if (!fx.mv.hold) hx = fx.mv.x;
+                        moved = Math.max(moved, Math.max(Math.abs(fx.mv.x - 100), fx.mv.y));
+                        if (fx.mv.face != 1) moved = Math.max(moved, 1);
+                    }
+                    SkillFx.drawFx(fx, g);
+                }
+                String what = a.job + " 「" + a.name + "」 " + a.mech + (boss ? " (보스전)" : "");
+                assertTrue(what + ": 끝난다", ended);
+                assertTrue(what + ": 피해", w.hits > 0);
                 assertTrue(what + ": 그림", g.px > 10);
                 assertTrue(what + ": 광원", g.glow > 0);
+                if (SkillFx.movesHero(a.mech)) assertTrue(what + ": 용사가 움직인다 (" + moved + ")", moved >= 1);
             }
         }
-        assertEquals("이펙트 14가지", 14, fxs.size());
+        assertEquals("스킬마다 다른 메커니즘 84가지", 84, mechs.size());
         // 원거리 기본 공격 3가지도 빛난다
         JSONObject ats = k.getJSONObject("attacks");
         for (String wt : new String[]{"staff", "gun", "bow"}) {
@@ -1092,6 +1171,81 @@ public class NativeTest {
     }
 
     @Test
+    public void warriorDashMovesTheHeroIntoTheMonster() throws Exception {
+        JSONObject auto = autoOf("warrior");
+        assertEquals("돌진 메커니즘", "dash", auto.getString("mech"));
+        Field f = Field.get(ctx);
+        f.setup(setupWith("{\"autos\":[" + auto + "]}"));
+        f.advance(up);
+        f.hero.x = 60;
+        Field.Slime s = dummy(f, 95, 100_000);
+        assertTrue("돌진 시전", runUntil(f, 3000, () -> !f.skillFx.isEmpty()));
+        float x0 = f.hero.x;
+        float[] far = {0};
+        boolean[] dashing = {false};
+        boolean[] safe = {false};
+        runUntil(f, 1200, () -> {
+            far[0] = Math.max(far[0], Math.abs(f.hero.x - x0));
+            if (f.hero.mvLock > 0 && !f.hero.mvHold) {
+                dashing[0] = true;
+                safe[0] |= f.heroDodging();
+            }
+            return false;
+        });
+        assertTrue("용사가 직접 달려 나간다 (" + far[0] + ")", far[0] > 12);
+        assertTrue("돌진 중", dashing[0]);
+        assertTrue("돌진 중에는 부딪혀도 다치지 않는다", safe[0]);
+        assertTrue("돌진 피해", s.hp < s.maxHp);
+        assertTrue("돌진이 끝나면 다시 걷는다", runUntil(f, 2000, () -> f.hero.mvLock <= 0));
+    }
+
+    @Test
+    public void skillStatusEffectsHoldBurnPushAndExecute() throws Exception {
+        Field f = field();
+        // 용사는 멀리 (기본 공격이 닿지 않게)
+        f.hero.x = 10;
+        SkillFx.Fx fx = new SkillFx.Fx();
+        fx.ox = 10;
+        fx.dir = 1;
+        fx.c = 0xffffffff;
+        // 기절: 그 자리에서 멈춘다
+        Field.Slime a = dummy(f, 150, 100_000);
+        f.fieldWorld.hitOne(a.uid, 0.1f, fx, SkillFx.E(SkillFx.st("stun", 2)));
+        assertTrue("기절", a.st.stun > 0);
+        float ax = a.x;
+        run(f, 1000);
+        assertEquals("기절하면 움직이지 않는다", ax, a.x, 0.5f);
+        // 빙결: 풀리면서 깨지는 피해
+        Field.Slime b = dummy(f, 175, 100_000);
+        f.fieldWorld.hitOne(b.uid, 0.1f, fx, SkillFx.E(SkillFx.st("freeze", 0.5f, 0, 2)));
+        assertTrue("빙결", b.st.freeze > 0);
+        float hb = b.hp;
+        run(f, 800);
+        assertTrue("얼음이 깨지며 피해", b.hp < hb - 10);
+        // 화상: 0.5초마다 지속 피해
+        Field.Slime c = dummy(f, 200, 100_000);
+        f.fieldWorld.hitOne(c.uid, 0.1f, fx, SkillFx.E(SkillFx.st("burn", 2, 0, 0.5f)));
+        float hc = c.hp;
+        run(f, 1200);
+        assertTrue("화상 지속 피해", c.hp < hc - 5);
+        // 개구리: 개구리 그림으로 (그리기)
+        f.fieldWorld.hitOne(a.uid, 0.1f, fx, SkillFx.E(SkillFx.st("frog", 3)));
+        assertTrue("개구리", a.st.frog > 0);
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "field-status.png");
+        // 밀치기: 시전한 쪽에서 멀어진다
+        f.fieldWorld.hitOne(c.uid, 0.1f, fx, SkillFx.E(SkillFx.PUSH(120, 10)));
+        assertTrue("밀려난다", c.vx > 0);
+        // 처형: 체력이 적게 남은 적은 한 번에
+        Field.Slime d = dummy(f, 120, 100);
+        d.hp = 20;
+        f.fieldWorld.hitOne(d.uid, 0.1f, fx, SkillFx.E(SkillFx.st("exec", 0, 0.3f)));
+        assertTrue("처형", d.dead);
+        boolean label = false;
+        for (Field.Lbl l : f.labels) label |= "처형!".equals(l.text);
+        assertTrue("처형! 글자", label);
+    }
+
+    @Test
     public void passivesDodgeRegenAndLeech() throws Exception {
         Field f = Field.get(ctx);
         f.setup(setupWith("{\"passive\":{\"dodge\":1,\"regen\":0.02,\"leech\":0.5}}"));
@@ -1144,9 +1298,11 @@ public class NativeTest {
         assertEquals("파티원 셋 모두", 3, allyFx);
         JSONArray c0 = a.getJSONArray("casts").getJSONArray(0);
         String myNum = String.format(Locale.ROOT, "%,d", c0.getInt(2));
-        boolean num = false;
-        for (Field.Txt t : f.texts) num |= myNum.equals(t.text);
-        assertTrue("스킬 피해 숫자 " + myNum, num);
+        // 스킬 피해 숫자: 스킬이 처음 맞힐 때 (늦어도 1.5초 뒤)
+        assertTrue("스킬 피해 숫자 " + myNum, runUntil(f, 1700, () -> {
+            for (Field.Txt t : f.texts) if (myNum.equals(t.text)) return true;
+            return false;
+        }));
         boolean named = false;
         for (Field.Lbl l : f.labels) named |= a.getJSONObject("castSkills").getJSONObject(c0.getString(3)).getString("name").equals(l.text);
         assertTrue("내 스킬 이름", named);

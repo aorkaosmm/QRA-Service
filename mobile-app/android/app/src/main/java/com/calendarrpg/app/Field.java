@@ -55,15 +55,26 @@ final class Field {
         return 0xffe8dcc8;
     }
 
-    /** 몸 주변을 치는 스킬: 전사(근접)가 쓰면 밀쳐낸다 (battle.js 의 MELEE_FX) */
-    static boolean meleeFx(String fx) {
-        return "slash".equals(fx) || "whirl".equals(fx) || "quake".equals(fx) || "aura".equals(fx) || "nova".equals(fx);
-    }
-
     /* ── 상태 ─────────────────────────────── */
 
-    static final class Hero {
-        float x = W * 0.5f, y, vx, vy, t, anim, invuln, atkCd, hitFlash, chew, buff, lastHit = -99, wanderX = -1, wanderT = 2, hp;
+    /**
+     * 스킬로 움직이는 쪽 (용사 · 파티원): 돌진 · 도약 · 순간이동 중에는 스킬이 정한 자리 · 높이 · 자세 · 방향 · 투명도 (battle.js 의 applyMotion).
+     * mvLock = 남은 잠금(초), mvHold = 제자리 동작(자세만), mvFrame = 마지막으로 움직인 프레임
+     */
+    static class Mover {
+        float x, mvLock, mvY, fxAlpha = 1;
+        boolean mvHold;
+        String fxPose = "idle0";
+        int fxFace = 1;
+        long mvFrame = -1;
+    }
+
+    static final class Hero extends Mover {
+        Hero() { x = W * 0.5f; }
+
+        float y, vx, vy, t, anim, invuln, atkCd, hitFlash, chew, buff, lastHit = -99, wanderX = -1, wanderT = 2, hp;
+        /** 돌진 · 도약이 막 끝난 참(부딪혀도 안 다침) · 과열 탄창(불붙은 탄) 남은 시간 */
+        float graceT, fireT;
         /** 원거리: 너무 붙으면 잠깐 물러서기 · 스킬 시전 빛 · 공격 동작 길이(공격 속도) · 회복 숫자 모으기 */
         float kite, castT, atkDur = 0.36f, healAcc, healShown = -99;
         int face = -1, castColor = Color.WHITE;
@@ -92,6 +103,9 @@ final class Field {
         boolean walking, crown, horns, summoned;
         BossSkill skill;
         BossCast cast;
+        /** 스킬이 알아보는 번호 · 상태 이상 (battle.js 의 uid · freshStatus) */
+        int uid;
+        final SkillFx.Status st = new SkillFx.Status();
     }
 
     /** 원거리 몬스터 투사체 모양 (field-stages.js 의 MONSTER_PROJ) */
@@ -306,11 +320,11 @@ final class Field {
         boolean walk, carry;
     }
 
-    static final class Ally {
+    static final class Ally extends Mover {
         JSONObject gear;
         /** 무기 계열 (원거리면 뒤에서 쏜다) */
         String wt = "sword";
-        float x, tx, delay, phase, atkT, swing, hit;
+        float tx, delay, phase, atkT, swing, hit;
         boolean walk;
     }
 
@@ -454,6 +468,11 @@ final class Field {
     final List<MobShot> mobShots = new ArrayList<>();
     final List<Hazard> hazards = new ArrayList<>();
     final List<Slime> summonQ = new ArrayList<>();
+    /** 스킬이 세운 벽 [x0, x1] (몬스터 · 몬스터 투사체를 막는다, 프레임마다 다시) · 미끼(눈사람) 자리 · 몬스터 번호 · 프레임 번호 */
+    final List<float[]> walls = new ArrayList<>();
+    float tauntX, tauntT = -99;
+    int mobUid;
+    long frame;
     String bubble;
     float bubbleT, bubbleLife;
     float time, spawnT = 2.5f, shake, flash, fade, chatterT = 40;
@@ -687,6 +706,7 @@ final class Field {
         m.phase = rand(0, 6.28f);
         m.hopT = rand(0.2f, 0.8f);
         m.onGround = !fly;
+        m.uid = ++mobUid;
         return m;
     }
 
@@ -794,10 +814,20 @@ final class Field {
         damageSlime(s, roll, dir, true, 0);
     }
 
-    /** 적에게 피해. knock = 밀쳐내기(전사의 근접 공격 · 전사 스킬만), color = 스킬 피해 숫자 색 (0 이면 흰색) */
     void damageSlime(Slime s, float[] roll, int dir, boolean knock, int color) {
+        damageSlime(s, roll, dir, knock, color, true);
+    }
+
+    /**
+     * 적에게 피해. knock = 밀쳐내기(전사의 근접 공격), color = 스킬 피해 숫자 색 (0 이면 흰색), share = 영혼 결속으로 나눠 주기.
+     * 약화(vuln) 중이면 더 아프다
+     */
+    void damageSlime(Slime s, float[] roll, int dir, boolean knock, int color, boolean share) {
         boolean c = roll[1] > 0;
-        int dmg = "metal".equals(s.kind) ? (c ? 2 : 1) : Math.max(1, Math.round(roll[0] - s.def * 0.5f));
+        SkillFx.Status st = s.st;
+        float amount = roll[0];
+        if (st.vuln > 0) amount *= 1 + st.vulnV;
+        int dmg = "metal".equals(s.kind) ? (c ? 2 : 1) : Math.max(1, Math.round(amount - s.def * 0.5f));
         s.hp -= dmg;
         s.flash = 0.12f;
         s.lastHurt = time;
@@ -816,7 +846,15 @@ final class Field {
             burst(s.x, s.y + 6 * s.size, Color.WHITE, 6, 60, 60, 0.35f, 1);
         }
         if (leech > 0 && !"metal".equals(s.kind)) healHero(dmg * leech);
-        if (s.hp <= 0) killSlime(s);
+        // 영혼 결속: 묶인 다른 적도 나눠 받는다 (나눠 받은 피해는 다시 나누지 않는다)
+        if (share && st.link > 0) {
+            for (int i = 0; i < slimes.size(); i++) {
+                Slime o = slimes.get(i);
+                if (o == s || o.dead || !(o.st.link > 0) || o.st.linkG != st.linkG) continue;
+                damageSlime(o, new float[]{dmg * st.linkV + o.def * 0.5f, 0}, dir, false, 0xff7fe3ff, false);
+            }
+        }
+        if (s.hp <= 0 && !s.dead) killSlime(s);
     }
 
     /** 체력 회복 (흡혈 · 처치 회복): 조금씩 모아서 숫자로 */
@@ -836,6 +874,20 @@ final class Field {
     private void killSlime(Slime s) {
         s.dead = true;
         s.deadT = 0;
+        // 현상금 표식: 쓰러지면 터지면서 주변 적에게 피해, 동전을 더 떨어뜨린다
+        boolean bounty = s.st.mark > 0;
+        if (bounty) {
+            s.st.mark = 0;
+            burst(s.x, s.y + 6, 0xffffd447, 14, 80, 90, 0.5f, 1);
+            addHitFx("magic", s.x, s.y + 6, 0xffffd447, 0.35f);
+            shake = Math.max(shake, 2);
+            for (int i = 0; i < slimes.size(); i++) {
+                Slime o = slimes.get(i);
+                if (o == s || o.dead || Math.abs(o.x - s.x) > 16) continue;
+                int d = (int) Math.signum(o.x - s.x);
+                damageSlime(o, new float[]{atk * s.st.markM, 0}, d != 0 ? d : 1, false, 0xffffd447);
+            }
+        }
         if (onKill > 0) healHero(maxHp * onKill);
         burst(s.x, s.y + 5 * s.size, mobMain(s), 10 * s.size, 70 * s.size, 110, 0.7f, s.size);
         burst(s.x, s.y + 5 * s.size, mobLight(s), 5 * s.size, 60, 90, 0.5f, 1);
@@ -851,7 +903,8 @@ final class Field {
         int n = isBoss ? randi(20, 28) : "king".equals(s.kind) ? randi(10, 14) : "metal".equals(s.kind) ? randi(5, 8) : "gold".equals(s.kind) ? randi(4, 6) : randi(1, 2);
         // 동전 한 닢 값은 단계가 오를수록 오른다
         int value = stage != null ? stage.coin : 1;
-        for (int i = 0; i < n; i++) {
+        int extra = bounty ? randi(2, 3) : 0;
+        for (int i = 0; i < n + extra; i++) {
             Coin c = new Coin();
             c.x = s.x; c.y = s.y + 6; c.vx = rand(-45, 45); c.vy = rand(90, 150); c.f = randi(0, 1); c.value = value;
             coins.add(c);
@@ -987,7 +1040,12 @@ final class Field {
 
     /** 보스 스킬 · 투사체에 맞을 수 있는 때 (사냥터에서 깨어 있고 무적이 아닐 때). dot = 지속 피해는 무적과 상관없이 */
     boolean canHurtHero(boolean dot) {
-        return "field".equals(scene) && seq == null && !"faint".equals(hero.state) && (dot || hero.invuln <= 0);
+        return "field".equals(scene) && seq == null && !"faint".equals(hero.state) && !heroDodging() && (dot || hero.invuln <= 0);
+    }
+
+    /** 용사가 스킬로 움직이는 중(돌진 · 도약)이거나 막 끝난 참: 이때는 몬스터에 부딪혀도 다치지 않는다 */
+    boolean heroDodging() {
+        return (hero.mvLock > 0 && !hero.mvHold) || hero.graceT > 0;
     }
 
     private void updateHero(float dt) {
@@ -1000,6 +1058,7 @@ final class Field {
         h.chew = Math.max(0, h.chew - dt);
         h.kite = Math.max(0, h.kite - dt);
         h.castT = Math.max(0, h.castT - dt);
+        h.graceT = Math.max(0, h.graceT - dt);
         h.vy -= GRAVITY * dt;
         h.y += h.vy * dt;
         if (h.y <= 0) { h.y = 0; h.vy = 0; }
@@ -1012,6 +1071,18 @@ final class Field {
         // 패시브 · 장비의 초당 체력 회복 (여관 · 쓰러짐 제외)
         if (regen > 0 && !"faint".equals(h.state) && !"sleep".equals(h.state) && !"inn".equals(scene) && h.hp < maxHp) {
             h.hp = Math.min(maxHp, h.hp + maxHp * regen * dt);
+        }
+        // 스킬로 움직이는 중(돌진 · 도약 · 순간이동): 스킬이 정한 자리에 있다
+        if (h.mvLock > 0) {
+            h.mvLock = Math.max(0, h.mvLock - dt);
+            // 돌진 · 도약이 끝난 직후 잠깐은 부딪혀도 다치지 않는다 (착지하자마자 튕겨 나가지 않게)
+            if (h.mvLock == 0 && !h.mvHold) h.graceT = 0.5f;
+            h.y = h.mvY;
+            h.vx = 0;
+            h.vy = 0;
+            if ("attack".equals(h.state) || "hurt".equals(h.state)) setState("idle");
+            if (bossScene() && seq == null) bossStep(dt);
+            return;
         }
         if ("faint".equals(h.state) && seq == null) { if (h.t > 2.2f) startInn(); return; }
         if (seq != null) { stepSeq(dt); return; }
@@ -1156,6 +1227,7 @@ final class Field {
         SkillFx.Shot s = SkillFx.makeShot(attack, hx, hy, h.face, tx, ty, projColor(attack.proj), shotGlow);
         s.roll = boss ? null : rollHeroDamage(attack.mult);
         s.boss = boss;
+        s.fire = h.fireT > 0;
         shots.add(s);
         if ("bullet".equals(attack.proj)) addHitFx("muzzle", hx + h.face, hy, 0xfffff3a8, 0.08f);
     }
@@ -1182,57 +1254,376 @@ final class Field {
         return out;
     }
 
-    /** 스킬 피해를 받는 쪽: 필드는 슬라임 */
+    /* ── 스킬이 닿는 세계 (SkillFx.World): 필드는 몬스터, 보스전은 보스(피해 숫자는 전투 시간표가 정한다) ── */
+
+    static float mobHalf(Slime s) { return 3 + s.size * 4; }
+
+    static SkillFx.Foe mobView(Slime s) { return new SkillFx.Foe(s.uid, s.x, s.y, s.size, s.hp / s.maxHp, s.maxHp); }
+
+    Slime liveMob(int id) {
+        for (Slime s : slimes) if (s.uid == id && !s.dead && s.entered) return s;
+        return null;
+    }
+
+    /** 왕은 효과가 짧게, 보스는 아주 짧게 */
+    static float statusK(Slime s) { return "boss".equals(s.kind) ? 0.3f : "king".equals(s.kind) ? 0.6f : 1; }
+
+    static float moveK(Slime s) { return "boss".equals(s.kind) ? 0.15f : "king".equals(s.kind) ? 0.5f : 1; }
+
+    /** 스킬 한 번 맞기: 피해(치명 · 처형) → 효과 */
+    void skillHit(Slime s, float m, SkillFx.Fx fx, List<SkillFx.St> E) {
+        float[] roll = rollHeroDamage(m);
+        boolean crit = false;
+        SkillFx.St ex = null;
+        SkillFx.St origin = null;
+        for (SkillFx.St e : E) {
+            if ("crit".equals(e.k)) crit = true;
+            if (ex == null && "exec".equals(e.k)) ex = e;
+            if (origin == null && !Float.isNaN(e.x) && !Float.isInfinite(e.x)) origin = e;
+        }
+        if (crit && roll[1] == 0) roll = new float[]{roll[0] * critMult, 1};
+        if (ex != null && !"boss".equals(s.kind) && !"metal".equals(s.kind) && s.hp / s.maxHp <= ex.v) {
+            // 처형: 체력이 적게 남은 적은 한 번에
+            roll = new float[]{s.hp + s.def * 0.5f + 1, 1};
+            addLabel("처형!", s.x, s.y + 14 * s.size + 6, fx.c, 0.9f, 0.8f);
+        }
+        float ox = origin != null ? origin.x : fx.ox;
+        int d = (int) Math.signum(s.x - ox);
+        damageSlime(s, roll, d != 0 ? d : fx.dir, false, fx.c);
+        if (!s.dead && !E.isEmpty()) applyEffects(s, E, fx, ox);
+    }
+
+    /** 상태 이상 걸기 (왕 · 보스는 짧게, 보스는 일부를 기절로 바꾼다) */
+    private void applyEffects(Slime s, List<SkillFx.St> E, SkillFx.Fx fx, float ox) {
+        SkillFx.Status st = s.st;
+        float k = statusK(s);
+        boolean isBoss = "boss".equals(s.kind);
+        for (SkillFx.St e : E) {
+            float t = e.t * k;
+            switch (e.k) {
+                case "slow": st.slowV = st.slow > 0 ? Math.max(st.slowV, e.v) : e.v; st.slow = Math.max(st.slow, t); break;
+                case "stun": st.stun = Math.max(st.stun, t); break;
+                case "root":
+                    if (isBoss) { st.slow = Math.max(st.slow, t); st.slowV = Math.max(st.slowV, 0.5f); }
+                    else { st.root = Math.max(st.root, t); st.rootLook = e.look.isEmpty() ? "vine" : e.look; }
+                    break;
+                case "freeze":
+                    if (isBoss) st.stun = Math.max(st.stun, 0.5f);
+                    else { st.freeze = Math.max(st.freeze, t); st.freezeM = Math.max(st.freezeM, e.m); }
+                    break;
+                case "burn":
+                    st.burn = Math.max(st.burn, e.t); // 지속 피해 시간은 줄이지 않는다
+                    st.burnM = Math.max(st.burnM, e.m);
+                    if (e.v > 0) st.burnSpread = Math.max(st.burnSpread, e.v);
+                    break;
+                case "bleed": st.bleed = Math.max(st.bleed, e.t); st.bleedM = Math.max(st.bleedM, e.m); break;
+                case "poison":
+                    st.poison = Math.max(st.poison, e.t);
+                    st.poisonM = Math.max(st.poisonM, e.m);
+                    st.poisonN = Math.min(e.v > 0 ? (int) e.v : 5, st.poisonN + 1);
+                    break;
+                case "fear":
+                    if (isBoss) st.stun = Math.max(st.stun, 0.4f);
+                    else { st.fear = Math.max(st.fear, t); st.fearX = ox; }
+                    break;
+                case "vuln": st.vulnV = st.vuln > 0 ? Math.max(st.vulnV, e.v) : e.v; st.vuln = Math.max(st.vuln, e.t); break;
+                case "frog":
+                    if (isBoss) st.stun = Math.max(st.stun, 0.4f);
+                    else { st.frog = Math.max(st.frog, t); s.aimT = 0; burst(s.x, s.y + 5, 0xffd8c8ff, 8, 40, 50, 0.4f, 1); }
+                    break;
+                case "lift":
+                    if (isBoss) st.stun = Math.max(st.stun, 0.4f);
+                    else { st.lift = Math.max(st.lift, e.t); st.liftM = Math.max(st.liftM, e.m); s.aimT = 0; }
+                    break;
+                case "link": st.link = Math.max(st.link, e.t); st.linkV = e.v; st.linkG = e.x; break;
+                case "mark": st.mark = Math.max(st.mark, e.t); st.markM = Math.max(st.markM, e.m); break;
+                case "push": {
+                    if (isBoss || s.cast != null) break;
+                    int d = (int) Math.signum(s.x - (!Float.isNaN(e.x) ? e.x : ox));
+                    if (d == 0) d = fx.dir;
+                    boolean big = s.size > 1;
+                    s.vx = d * e.v * (big ? 0.5f : 1);
+                    if (!(st.lift > 0) && !"fly".equals(s.move)) { s.vy = Math.max(s.vy, big ? 30 : 50); s.onGround = false; }
+                    s.stagger = Math.max(s.stagger, 0.3f);
+                    break;
+                }
+                case "up":
+                    if (isBoss || s.cast != null || st.lift > 0) break;
+                    s.vy = e.v * (s.size > 1 ? 0.55f : 1);
+                    s.onGround = false;
+                    s.stagger = Math.max(s.stagger, 0.35f);
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (st.stun > 0 || st.freeze > 0) s.aimT = 0;
+    }
+
+    /** 지속 피해 한 번 (나눠 주지 않는다) */
+    private void dot(Slime s, float m, int color) {
+        damageSlime(s, new float[]{atk * m + s.def * 0.5f, 0}, 0, false, color, false);
+    }
+
+    /** 상태 이상 진행: 시간 줄이기 · 지속 피해(0.5초마다) · 얼음 깨짐 · 부양 끝 내리꽂기 · 들불 번짐 */
+    private void stepStatus(Slime s, float dt) {
+        SkillFx.Status st = s.st;
+        boolean wasFrozen = st.freeze > 0;
+        boolean wasLifted = st.lift > 0;
+        if (st.slow > 0) st.slow = Math.max(0, st.slow - dt);
+        if (st.stun > 0) st.stun = Math.max(0, st.stun - dt);
+        if (st.root > 0) st.root = Math.max(0, st.root - dt);
+        if (st.freeze > 0) st.freeze = Math.max(0, st.freeze - dt);
+        if (st.fear > 0) st.fear = Math.max(0, st.fear - dt);
+        if (st.vuln > 0) st.vuln = Math.max(0, st.vuln - dt);
+        if (st.frog > 0) st.frog = Math.max(0, st.frog - dt);
+        if (st.lift > 0) st.lift = Math.max(0, st.lift - dt);
+        if (st.link > 0) st.link = Math.max(0, st.link - dt);
+        if (st.mark > 0) st.mark = Math.max(0, st.mark - dt);
+        if (wasFrozen && st.freeze <= 0 && st.freezeM > 0) {
+            // 얼음이 깨지며 추가 피해
+            float m = st.freezeM;
+            st.freezeM = 0;
+            burst(s.x, s.y + 5 * s.size, 0xffbfe8ff, 12, 60, 70, 0.45f, 1);
+            damageSlime(s, new float[]{atk * m + s.def * 0.5f, 0}, 0, false, 0xffbfe8ff);
+            if (s.dead) return;
+        }
+        if (wasLifted && st.lift <= 0) {
+            // 공중에 띄웠다가 내리꽂는다
+            float m = st.liftM;
+            st.liftM = 0;
+            s.vy = "fly".equals(s.move) ? 0 : -260;
+            shake = Math.max(shake, 2);
+            addHitFx("magic", s.x, s.y, 0xffbfe8ff, 0.3f);
+            if (m > 0) damageSlime(s, new float[]{atk * m + s.def * 0.5f, 0}, 0, false, 0xffbfe8ff);
+            if (s.dead) return;
+        }
+        if (st.burn > 0) {
+            st.burn = Math.max(0, st.burn - dt);
+            st.burnTick += dt;
+            if (st.burnTick >= 0.5f) {
+                st.burnTick -= 0.5f;
+                dot(s, st.burnM, 0xffff9f43);
+                if (s.dead) return;
+            }
+            if (st.burn <= 0) { st.burnTick = 0; st.burnSpread = 0; }
+        }
+        if (st.bleed > 0) {
+            st.bleed = Math.max(0, st.bleed - dt);
+            st.bleedTick += dt;
+            if (st.bleedTick >= 0.5f) {
+                st.bleedTick -= 0.5f;
+                dot(s, st.bleedM, 0xffff4d6d);
+                if (s.dead) return;
+            }
+            if (st.bleed <= 0) st.bleedTick = 0;
+        }
+        if (st.poison > 0) {
+            st.poison = Math.max(0, st.poison - dt);
+            st.poisonTick += dt;
+            if (st.poisonTick >= 0.5f) {
+                st.poisonTick -= 0.5f;
+                dot(s, st.poisonM * st.poisonN, 0xff9be15d);
+                if (s.dead) return;
+            }
+            if (st.poison <= 0) { st.poisonTick = 0; st.poisonN = 0; }
+        }
+        // 들불: 불붙은 적에게서 가까운 적에게 옮겨 붙는다
+        if (st.burn > 0 && st.burnSpread > 0) {
+            st.spreadT += dt;
+            if (st.spreadT >= 0.6f) {
+                st.spreadT = 0;
+                Slime o = null;
+                float bd = Float.MAX_VALUE;
+                for (Slime m : slimes) {
+                    if (m == s || m.dead || !m.entered || m.st.burn > 0 || Math.abs(m.x - s.x) > 14) continue;
+                    float d = Math.abs(m.x - s.x);
+                    if (d < bd) { bd = d; o = m; }
+                }
+                if (o != null) {
+                    st.burnSpread -= 1;
+                    o.st.burn = 2.5f;
+                    o.st.burnM = st.burnM;
+                    o.st.burnSpread = st.burnSpread;
+                    addHitFx("magic", o.x, o.y + 5, 0xffff9f43, 0.3f);
+                }
+            }
+        }
+    }
+
     final SkillFx.World fieldWorld = new SkillFx.World() {
         @Override
-        public int hit(float x0, float x1, float m, SkillFx.Fx f) {
-            int n = 0;
-            for (Slime s : slimes) {
+        public List<SkillFx.Foe> foes(float x, float range) {
+            ArrayList<Slime> in = new ArrayList<>();
+            for (Slime s : slimes) if (!s.dead && s.entered && Math.abs(s.x - x) <= range + 2 * s.size) in.add(s);
+            java.util.Collections.sort(in, (a, b) -> Float.compare(Math.abs(a.x - x), Math.abs(b.x - x)));
+            ArrayList<SkillFx.Foe> out = new ArrayList<>(in.size());
+            for (Slime s : in) out.add(mobView(s));
+            return out;
+        }
+
+        @Override
+        public SkillFx.Foe foe(int id) {
+            Slime s = liveMob(id);
+            return s != null ? mobView(s) : null;
+        }
+
+        @Override
+        public void hit(float x0, float x1, float m, SkillFx.Fx fx, List<SkillFx.St> E) {
+            for (Slime s : new ArrayList<>(slimes)) {
                 if (s.dead || !s.entered) continue;
-                float half = 3 + s.size * 4;
+                float half = mobHalf(s);
                 if (s.x + half < x0 || s.x - half > x1) continue;
-                boolean knock = attack.knock && meleeFx(f.fx);
-                int d = (int) Math.signum(s.x - f.x);
-                damageSlime(s, rollHeroDamage(m), d != 0 ? d : f.dir, knock, f.c);
-                n++;
+                skillHit(s, m, fx, E);
             }
-            return n;
         }
 
         @Override
-        public float[] near(float x, float range) { return targetsNear(x, range); }
+        public void hitOne(int id, float m, SkillFx.Fx fx, List<SkillFx.St> E) {
+            Slime s = liveMob(id);
+            if (s != null) skillHit(s, m, fx, E);
+        }
+
+        /** 끌어당기기 (speed < 0 이면 밀어내기) */
+        @Override
+        public void pull(float x0, float x1, float cx, float speed, float dt) {
+            for (Slime s : slimes) {
+                if (s.dead || !s.entered || s.x < x0 || s.x > x1 || s.cast != null) continue;
+                float d = cx - s.x;
+                float step = Math.abs(speed) * dt * moveK(s);
+                if (speed > 0) s.x += Math.signum(d) * Math.min(Math.abs(d), step);
+                else { float sg = Math.signum(d); s.x += -(sg != 0 ? sg : 1) * step; }
+            }
+        }
+
+        /** 함께 밀고 가기 (방패 돌진 · 굴러가는 포탄 · 회오리) */
+        @Override
+        public void move(float x0, float x1, float dx) {
+            float[] b = Field.this.bounds();
+            for (Slime s : slimes) {
+                if (s.dead || !s.entered || s.x < x0 || s.x > x1 || "boss".equals(s.kind)) continue;
+                s.x = clamp(s.x + dx * moveK(s), b[0], b[1]);
+            }
+        }
 
         @Override
-        public boolean any(float x0, float x1) {
-            if (bossScene()) return true;
-            for (Slime s : slimes) if (!s.dead && s.entered && s.x >= x0 - 4 && s.x <= x1 + 4) return true;
-            return false;
-        }
+        public void wall(float x0, float x1) { walls.add(new float[]{x0, x1}); }
+
+        @Override
+        public void taunt(float x) { tauntX = x; tauntT = time; }
+
+        @Override
+        public void heal(float frac) { healHero(maxHp * frac); }
+
+        @Override
+        public void buff(String kind, float dur) { if ("fire".equals(kind)) hero.fireT = dur; }
+
+        @Override
+        public void shake(float n) { Field.this.shake = Math.max(Field.this.shake, n); }
+
+        @Override
+        public float[] bounds() { return Field.this.bounds(); }
 
         @Override
         public void burst(float x, float y, int color, int n) { Field.this.burst(x, y, color, n, 60, 80, 0.5f, 1); }
     };
 
-    /** 보스전: 보스가 번쩍 (피해 숫자는 전투 시간표가 정한다) */
+    /** 보스전의 보스 (피해 · 효과는 보여 주기만: 숫자는 전투 시간표) */
+    SkillFx.Foe bossFoe() {
+        Place p = place;
+        if (p == null || !p.boss || p.dead) return null;
+        return new SkillFx.Foe(-1, p.bossX - 6, 8, 3, p.hp > 0 ? p.left / p.hp : 0, p.hp);
+    }
+
+    private void bossTouch(SkillFx.Fx fx, float x) {
+        Place p = place;
+        p.hurt = 0.12f;
+        burst(clamp(x, p.bossX - 14, p.bossX + 2), 14, fx.c, 4, 45, 60, 0.35f, 1);
+        showBossNum(fx);
+    }
+
     final SkillFx.World bossWorld = new SkillFx.World() {
         @Override
-        public int hit(float x0, float x1, float m, SkillFx.Fx f) {
-            Place p = place;
-            if (p == null || p.dead) return 0;
-            p.hurt = 0.12f;
-            Field.this.burst(clamp(p.bossX - 6, x0, x1), 14, f.c, 4, 45, 60, 0.35f, 1);
-            return 1;
+        public List<SkillFx.Foe> foes(float x, float r) {
+            ArrayList<SkillFx.Foe> l = new ArrayList<>(1);
+            SkillFx.Foe b = bossFoe();
+            if (b != null) l.add(b);
+            return l;
         }
 
         @Override
-        public float[] near(float x, float range) { return place != null && !place.dead ? new float[]{place.bossX - 6} : new float[0]; }
+        public SkillFx.Foe foe(int id) { return id == -1 ? bossFoe() : null; }
 
         @Override
-        public boolean any(float x0, float x1) { return true; }
+        public void hit(float x0, float x1, float m, SkillFx.Fx fx, List<SkillFx.St> E) {
+            SkillFx.Foe b = bossFoe();
+            if (b == null || x1 < b.x - 12 || x0 > b.x + 12) return;
+            bossTouch(fx, (x0 + x1) / 2);
+        }
+
+        @Override
+        public void hitOne(int id, float m, SkillFx.Fx fx, List<SkillFx.St> E) {
+            SkillFx.Foe b = id == -1 ? bossFoe() : null;
+            if (b != null) bossTouch(fx, b.x);
+        }
+
+        @Override
+        public void pull(float x0, float x1, float cx, float speed, float dt) { }
+
+        @Override
+        public void move(float x0, float x1, float dx) { }
+
+        @Override
+        public void wall(float x0, float x1) { }
+
+        @Override
+        public void taunt(float x) { }
+
+        @Override
+        public void heal(float frac) { }
+
+        @Override
+        public void buff(String kind, float dur) { }
+
+        @Override
+        public void shake(float n) { Field.this.shake = Math.max(Field.this.shake, Math.min(n, 3)); }
+
+        @Override
+        public float[] bounds() { return Field.this.bounds(); }
 
         @Override
         public void burst(float x, float y, int color, int n) { Field.this.burst(x, y, color, n, 60, 80, 0.5f, 1); }
     };
+
+    /** 보스전 스킬 피해 숫자: 처음 맞힐 때 (안 맞히면 1.5초 뒤) */
+    void showBossNum(SkillFx.Fx fx) {
+        if (fx.bossText == null || fx.bossNumShown) return;
+        fx.bossNumShown = true;
+        addText(fx.bossText, fx.bossNumX, fx.bossNumY, fx.bossNumColor, Math.round(fx.bossNumScale), 8, 1.3f, fx.bossNumDelay);
+    }
+
+    /** 스킬이 움직인 시전한 쪽(용사 · 파티원)을 그 자리에 놓는다 */
+    private void applyMotion(SkillFx.Fx f) {
+        SkillFx.Mv mv = f.mv;
+        if (mv == null) return;
+        Mover o = f.owner instanceof Mover ? (Mover) f.owner : hero;
+        // 같은 프레임에 둘이면 움직이는 쪽이 이긴다 (제자리 동작은 양보)
+        if (o.mvFrame == frame && mv.hold && !o.mvHold) return;
+        float[] b = bounds();
+        o.mvFrame = frame;
+        o.mvLock = 0.08f;
+        o.mvHold = mv.hold;
+        o.x = clamp(mv.x, b[0] - 4, b[1] + 4);
+        o.mvY = Math.max(0, mv.y);
+        o.fxPose = mv.pose;
+        o.fxAlpha = mv.a;
+        o.fxFace = mv.face;
+        if (o == hero) {
+            hero.y = o.mvY;
+            hero.vx = 0;
+            hero.vy = 0;
+        }
+    }
 
     /** 스킬 하나 시전 (필드 · 요일 던전) */
     private void castAuto(SkillFx.Auto a, float[] near, boolean echoCast) {
@@ -1242,7 +1633,9 @@ final class Field {
         h.face = dir;
         h.castT = 0.35f;
         h.castColor = a.color;
-        skillFx.add(SkillFx.castFx(a, h.x, dir, near[0], near, h.y + 11, false));
+        SkillFx.Fx f = SkillFx.castFx(a, h.x, dir, near[0], near, h.y + 11, false);
+        f.owner = h;
+        skillFx.add(f);
         addLabel(echoCast ? a.name + " ×2" : a.name, h.x, h.y + 36, a.color, 1.3f, 0.9f, 5, true);
         sparkle(h.x, 6, a.color, 6);
         if (!echoCast && rnd.nextFloat() < multicast) {
@@ -1275,10 +1668,13 @@ final class Field {
         if (autos.isEmpty() || "faint".equals(h.state) || "sleep".equals(h.state) || seq != null) return;
         if (!"field".equals(scene) && !("dungeon".equals(scene) && place != null && !place.boss)) return;
         if (h.autoT == null || h.autoT.length != autos.size()) resetAutos();
+        // 돌진 · 도약하는 중에는 다른 돌진 · 도약 스킬을 잠깐 미룬다 (몸은 하나)
+        boolean moving = h.mvLock > 0 && !h.mvHold;
         for (int i = 0; i < autos.size(); i++) {
             SkillFx.Auto a = autos.get(i);
             h.autoT[i] -= dt;
             if (h.autoT[i] > 0) continue;
+            if (moving && SkillFx.movesHero(a.mech)) { h.autoT[i] = 0.1f; continue; }
             float[] near = targetsNear(h.x, a.reach);
             if (near.length == 0) { h.autoT[i] = 0; continue; }
             castAuto(a, near, false);
@@ -1286,6 +1682,7 @@ final class Field {
         }
         for (Echo e : new ArrayList<>(echo)) {
             if (e.done || time < e.at) continue;
+            if (h.mvLock > 0 && !h.mvHold && SkillFx.movesHero(e.a.mech)) { e.at = time + 0.1f; continue; }
             e.done = true;
             float[] near = targetsNear(h.x, e.a.reach);
             if (near.length > 0) castAuto(e.a, near, true);
@@ -1297,10 +1694,23 @@ final class Field {
     /** 스킬 이펙트 · 투사체 진행 (스킬 피해는 정해진 때에, 투사체는 맞으면 피해) */
     private void updateSkillFx(float dt) {
         SkillFx.World w = bossScene() ? bossWorld : fieldWorld;
+        frame++;
+        walls.clear();
         for (SkillFx.Fx f : new ArrayList<>(skillFx)) {
-            float follow = f.owner instanceof Ally ? ((Ally) f.owner).x : hero.x;
-            if (!SkillFx.stepFx(f, dt, w, follow)) skillFx.remove(f);
+            boolean alive;
+            try {
+                Mover o = f.owner instanceof Mover ? (Mover) f.owner : hero;
+                alive = !f.broken && SkillFx.stepFx(f, dt, w, o.x);
+                applyMotion(f);
+            } catch (RuntimeException err) {
+                // 스킬 하나가 잘못돼도 필드는 계속 움직인다
+                android.util.Log.e("Field", "skill " + f.mech, err);
+                alive = false;
+            }
+            if (f.bossText != null && !f.bossNumShown && f.t > 1.5f) showBossNum(f);
+            if (!alive) skillFx.remove(f);
         }
+        hero.fireT = Math.max(0, hero.fireT - dt);
         for (SkillFx.Shot sh : shots) {
             if (!SkillFx.stepShot(sh, dt)) { sh.dead = true; continue; }
             if (sh.boss) {
@@ -1316,9 +1726,11 @@ final class Field {
             for (Slime m : slimes) {
                 if (m.dead || !m.entered) continue;
                 if (Math.abs(m.x - sh.x) <= 2 + m.size * 4 && Math.abs(m.y + 5 * m.size - sh.y) <= 7 * m.size) {
-                    damageSlime(m, sh.roll != null ? sh.roll : rollHeroDamage(attack.mult), sh.dir, false, 0);
+                    if (sh.roll == null) sh.roll = rollHeroDamage(attack.mult);
+                    damageSlime(m, sh.roll, sh.dir, false, 0);
                     sh.dead = true;
                     addHitFx(sh.kind, sh.x, sh.y, sh.glow != 0 ? sh.glow : sh.color, 0.25f);
+                    if (sh.fire) fireShotBlast(sh, m);
                     break;
                 }
             }
@@ -1333,7 +1745,21 @@ final class Field {
         }
     }
 
+    /** 과열 탄창: 불붙은 탄이 맞은 자리에서 터진다 (주변 적에게 작은 피해 + 화상) */
+    private void fireShotBlast(SkillFx.Shot sh, Slime hit) {
+        addHitFx("magic", sh.x, sh.y, 0xffff7a3d, 0.3f);
+        burst(sh.x, sh.y, 0xffff9f43, 6, 40, 40, 0.3f, 1);
+        for (int i = 0; i < slimes.size(); i++) {
+            Slime m = slimes.get(i);
+            if (m.dead || !m.entered || Math.abs(m.x - sh.x) > 7 + m.size * 3) continue;
+            if (m != hit) damageSlime(m, new float[]{sh.roll[0] * 0.5f, 0}, sh.dir, false, 0xffff9f43);
+            if (!m.dead) { m.st.burn = Math.max(m.st.burn, 2); m.st.burnM = Math.max(m.st.burnM, 0.04f); }
+        }
+    }
+
     void clearFx() {
+        walls.clear();
+        tauntT = -99;
         skillFx.clear();
         shots.clear();
         hitFx.clear();
@@ -1346,33 +1772,55 @@ final class Field {
         float[] b = bounds();
         Hero h = hero;
         boolean active = "field".equals(scene) && seq == null && !"faint".equals(h.state);
-        for (Slime s : slimes) {
+        // 미끼(눈사람): 가까운 몬스터는 용사 대신 미끼에게로
+        boolean taunt = time - tauntT < 0.2f;
+        // 번호로 돈다: 상태 이상 피해로 목록이 바뀌어도 (battle.js 의 for…of 와 같게) 끝까지
+        for (int i = 0; i < slimes.size(); i++) {
+            Slime s = slimes.get(i);
             s.t += dt;
             s.flash = Math.max(0, s.flash - dt);
             s.stagger = Math.max(0, s.stagger - dt);
             if (s.dead) { s.deadT += dt; continue; }
-            if ("fly".equals(s.move)) flyPhysics(s, dt);
+            SkillFx.Status st = s.st;
+            stepStatus(s, dt);
+            if (s.dead) continue;
+            float prevX = s.x;
+            // 기절 · 얼음 · 부양: 아무것도 못 한다. 개구리: 폴짝폴짝. 공포: 도망. 속박: 제자리 (쏘기는 한다)
+            boolean held = st.stun > 0 || st.freeze > 0 || st.lift > 0;
+            boolean frog = st.frog > 0;
+            if (st.lift > 0) liftPhysics(s, dt);
+            else if ("fly".equals(s.move) && !frog) flyPhysics(s, dt);
             else groundPhysics(s, dt);
             // 큰 몬스터(왕 · 보스)는 몸이 화면 밖으로 나가지 않게 안쪽으로
             float pad = (s.size - 1) * 10;
             if (s.entered) s.x = clamp(s.x, b[0] - 2 + pad, b[1] + 2 - pad);
             else if (s.x > b[0] + pad && s.x < b[1] - pad) s.entered = true;
 
-            // 보스: 스킬을 쓰는 동안은 그 자리에서 (돌진은 스킬이 움직인다)
-            boolean busy = "boss".equals(s.kind) && bossLogic(s, dt, active);
-            if (!busy) {
-                int dir = (int) Math.signum(h.x - s.x);
-                if (dir == 0) dir = 1;
-                if (!s.entered) dir = s.x < (b[0] + b[1]) / 2 ? 1 : -1; // 들어오는 중엔 무조건 안쪽으로
-                else if ("metal".equals(s.kind)) dir = -dir; // 메탈은 도망
-                else if ("faint".equals(h.state)) dir = Math.sin(s.t * 0.9f + s.phase) > 0 ? 1 : -1; // 기절하면 신나서 이리저리
-                // 원거리 몬스터: 사거리 안이면 멈춰 서서 쏜다
-                boolean inRange = "ranged".equals(s.role) && s.entered && !"faint".equals(h.state) && Math.abs(h.x - s.x) <= s.range;
-                if ("ranged".equals(s.role)) rangedLogic(s, dt, inRange && active);
-                moveMob(s, dt, dir, inRange || s.aimT > 0);
+            if (frog) frogHop(s, dt);
+            else if (!held) {
+                // 보스: 스킬을 쓰는 동안은 그 자리에서 (돌진은 스킬이 움직인다)
+                boolean busy = "boss".equals(s.kind) && bossLogic(s, dt, active);
+                if (!busy) {
+                    int dir = (int) Math.signum(h.x - s.x);
+                    if (dir == 0) dir = 1;
+                    if (!s.entered) dir = s.x < (b[0] + b[1]) / 2 ? 1 : -1; // 들어오는 중엔 무조건 안쪽으로
+                    else if ("metal".equals(s.kind)) dir = -dir; // 메탈은 도망
+                    else if (st.fear > 0) { int d = (int) Math.signum(s.x - st.fearX); dir = d != 0 ? d : -dir; } // 공포: 포효한 쪽에서 멀리
+                    else if (taunt && Math.abs(tauntX - s.x) < 90) { int d = (int) Math.signum(tauntX - s.x); if (d != 0) dir = d; }
+                    else if ("faint".equals(h.state)) dir = Math.sin(s.t * 0.9f + s.phase) > 0 ? 1 : -1; // 기절하면 신나서 이리저리
+                    // 원거리 몬스터: 사거리 안이면 멈춰 서서 쏜다 (겁먹으면 쏘지 않는다)
+                    boolean scared = st.fear > 0;
+                    boolean inRange = "ranged".equals(s.role) && s.entered && !"faint".equals(h.state) && !scared && Math.abs(h.x - s.x) <= s.range;
+                    if ("ranged".equals(s.role)) rangedLogic(s, dt, inRange && active);
+                    float speedK = st.root > 0 ? 0 : st.slow > 0 ? Math.max(0.15f, 1 - st.slowV) : 1;
+                    moveMob(s, dt, dir, inRange || s.aimT > 0, speedK);
+                }
             }
+            // 스킬 벽: 넘어오지 못한다
+            if (!walls.isEmpty() && !"boss".equals(s.kind)) wallBlock(s, prevX);
 
-            if (active && h.invuln <= 0 && s.entered
+            boolean calm = held || frog || st.fear > 0;
+            if (active && !calm && h.invuln <= 0 && !heroDodging() && s.entered
                     && Math.abs(s.x - h.x) < 5 + s.size * 6 && Math.abs(s.y - h.y) < 9 * s.size) {
                 hitHero(s);
             }
@@ -1382,6 +1830,37 @@ final class Field {
         if (!summonQ.isEmpty()) {
             slimes.addAll(summonQ);
             summonQ.clear();
+        }
+    }
+
+    /** 부양: 공중에 둥실 떠 있다 (끝나면 내리꽂힌다) */
+    private void liftPhysics(Slime s, float dt) {
+        s.y += (16 - s.y) * Math.min(1, dt * 5);
+        s.vy = 0;
+        s.x += s.vx * dt;
+        s.vx *= (float) Math.exp(-6 * dt);
+        s.onGround = false;
+    }
+
+    /** 개구리: 아무 데로나 폴짝 */
+    private void frogHop(Slime s, float dt) {
+        SkillFx.Status st = s.st;
+        st.frogT -= dt;
+        if (s.onGround && st.frogT <= 0) {
+            s.vx = rand(-28, 28);
+            s.vy = rand(70, 100);
+            s.onGround = false;
+            st.frogT = rand(0.5f, 1.0f);
+        }
+    }
+
+    /** 스킬 벽: 지난 프레임에 있던 쪽으로 되돌린다 */
+    private void wallBlock(Slime s, float prevX) {
+        float half = mobHalf(s);
+        for (float[] w : walls) {
+            float mid = (w[0] + w[1]) / 2;
+            if (prevX <= mid && s.x + half > w[0]) { s.x = Math.min(s.x, w[0] - half); s.vx = Math.min(0, s.vx); }
+            else if (prevX > mid && s.x - half < w[1]) { s.x = Math.max(s.x, w[1] + half); s.vx = Math.max(0, s.vx); }
         }
     }
 
@@ -1420,8 +1899,8 @@ final class Field {
         s.onGround = false;
     }
 
-    /** 움직이기: 통통 체형은 뛰어서, 걷기 · 날기는 일정한 빠르기로. hold = 그 자리에서 (쏘는 중) */
-    private void moveMob(Slime s, float dt, int dir, boolean hold) {
+    /** 움직이기: 통통 체형은 뛰어서, 걷기 · 날기는 일정한 빠르기로. hold = 그 자리에서 (쏘는 중), speedK = 느려짐 (0 = 속박) */
+    private void moveMob(Slime s, float dt, int dir, boolean hold, float speedK) {
         boolean isBoss = "boss".equals(s.kind);
         boolean big = "king".equals(s.kind) || isBoss;
         if ("hop".equals(s.move)) {
@@ -1429,8 +1908,8 @@ final class Field {
             // 밀쳐진 직후에만 잠깐 멈춘다 (원거리 공격은 밀쳐내지 못해 계속 다가온다)
             if (s.onGround && s.hopT <= 0 && s.stagger <= 0) {
                 s.face = dir;
-                if (hold) { s.hopT = rand(0.4f, 0.8f); return; }
-                s.vx = dir * rand(28, 46) * s.speed * (big ? 0.75f : 1);
+                if (hold || speedK <= 0) { s.hopT = rand(0.4f, 0.8f); return; }
+                s.vx = dir * rand(28, 46) * s.speed * (big ? 0.75f : 1) * speedK;
                 s.vy = rand(95, 130) * (big ? 0.9f : 1);
                 s.onGround = false;
                 s.stretch = 0.15f;
@@ -1441,8 +1920,8 @@ final class Field {
         s.walking = false;
         if (s.stagger > 0 || ("walk".equals(s.move) && !s.onGround)) return;
         s.face = dir;
-        if (hold) return;
-        float sp = ("fly".equals(s.move) ? FLY_SPEED : WALK_SPEED) * s.speed * (isBoss ? 0.6f : big ? 0.75f : 1);
+        if (hold || speedK <= 0) return;
+        float sp = ("fly".equals(s.move) ? FLY_SPEED : WALK_SPEED) * s.speed * (isBoss ? 0.6f : big ? 0.75f : 1) * speedK;
         s.x += dir * sp * dt;
         s.walking = true;
     }
@@ -1523,7 +2002,15 @@ final class Field {
                     trimParts();
                 }
             }
-            if ("field".equals(scene) && seq == null && !"faint".equals(h.state) && Math.abs(sh.x - h.x) <= 4 && sh.y >= h.y && sh.y <= h.y + 18) {
+            // 스킬 벽에 막힌다
+            boolean walled = false;
+            for (float[] w : walls) if (sh.x >= w[0] - 1 && sh.x <= w[1] + 1 && sh.y < 17) { walled = true; break; }
+            if (walled) {
+                sh.dead = true;
+                addHitFx("mob", sh.x, sh.y, sh.color, 0.3f);
+                continue;
+            }
+            if ("field".equals(scene) && seq == null && !"faint".equals(h.state) && !heroDodging() && Math.abs(sh.x - h.x) <= 4 && sh.y >= h.y && sh.y <= h.y + 18) {
                 sh.dead = true;
                 addHitFx("mob", sh.x, sh.y, sh.color, 0.3f);
                 if (h.invuln <= 0) hurtHero(sh.atk, 1, sh.x - Math.signum(sh.vx) * 6, false, true, false, 0, null);
@@ -2614,15 +3101,23 @@ final class Field {
             SkillFx.Auto a = c.job == null ? null : p.castSkills.get(c.job);
             if (a == null) continue;
             Ally ally = c.who == 0 ? null : allies.get(c.who - 1);
-            float wx = ally == null ? h.x : ally.x;
-            SkillFx.Fx f = SkillFx.castFx(a, wx, 1, p.bossX - 6, new float[]{p.bossX - 6}, 11, true);
-            f.owner = ally == null ? h : ally;
-            skillFx.add(f);
+            Mover who = ally == null ? h : ally;
+            // 돌진 · 도약 중인 사람은 다음 돌진 · 도약을 건너뛴다 (피해 숫자는 그대로)
+            boolean busy = who.mvLock > 0 && !who.mvHold && SkillFx.movesHero(a.mech);
+            SkillFx.Fx f = SkillFx.castFx(a, who.x, 1, p.bossX - 6, new float[]{p.bossX - 6}, 11, true);
+            f.owner = who;
+            if (!busy) skillFx.add(f);
             // 스킬 피해 숫자: 보스 몸 위에 (내 것은 크게 가운데, 파티원은 작게 왼쪽 아래부터 한 줄씩) — 같은 초에 여럿이 써도 겹치지 않고 보스 이름표를 가리지 않게
-            float first = f.hits.isEmpty() ? 0.2f : f.hits.get(0).at;
-            float delay = (f.hits.isEmpty() ? 0.2f : Math.min(0.6f, first > 0 ? first : 0.2f)) + c.who * 0.12f;
-            float nx = ally == null ? p.bossX - 2 + rand(-3, 3) : p.bossX - 16 + rand(-2, 2);
-            addText(String.format(Locale.ROOT, "%,d", Math.round(c.dmg)), nx, ally == null ? 20 : c.who * 6 - 2, a.color, ally == null ? 2 : 1, 8, 1.3f, delay);
+            // 스킬이 처음 맞힐 때 뜬다
+            boolean me = ally == null;
+            f.bossText = String.format(Locale.ROOT, "%,d", Math.round(c.dmg));
+            f.bossNumX = me ? p.bossX - 2 + rand(-3, 3) : p.bossX - 16 + rand(-2, 2);
+            f.bossNumY = me ? 20 : c.who * 6 - 2;
+            f.bossNumColor = a.color;
+            f.bossNumScale = me ? 2 : 1;
+            f.bossNumDelay = c.who * 0.12f;
+            f.bossNumShown = false;
+            if (busy) showBossNum(f);
             if (ally == null) {
                 h.castT = 0.35f;
                 h.castColor = a.color;
@@ -2675,7 +3170,10 @@ final class Field {
         bossMoves(p, t);
         if (t >= 0) bossCasts(p, t);
         Hero h = hero;
-        if ("attack".equals(h.state)) {
+        // 용사 (스킬로 움직이는 중이면 스킬에 맡긴다)
+        if (h.mvLock > 0) {
+            // 스킬 움직임
+        } else if ("attack".equals(h.state)) {
             float dur = h.atkDur > 0 ? h.atkDur : 0.36f;
             if (!h.hitDone && h.t >= dur / 3) {
                 h.hitDone = true;
@@ -2707,6 +3205,7 @@ final class Field {
         for (Ally a : allies) {
             a.hit = Math.max(0, a.hit - dt);
             a.swing = Math.max(0, a.swing - dt);
+            if (a.mvLock > 0) { a.mvLock = Math.max(0, a.mvLock - dt); continue; }
             if (a.delay > 0) { a.delay -= dt; continue; }
             float d = a.tx - a.x;
             if (Math.abs(d) > 1) {

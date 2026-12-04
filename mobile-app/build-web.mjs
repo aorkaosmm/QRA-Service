@@ -13,6 +13,7 @@ import {
 } from '../desktop/src/shared/sprites.js';
 import { GEMS } from '../desktop/src/core/constants.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../desktop/src/shared/monsters.js';
+import { SKILL_ART } from '../desktop/src/shared/skill-art.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.join(here, '..', 'desktop');
@@ -99,6 +100,8 @@ const sprites = {
   keeper: { idle: KEEPER, walk: KEEPER_WALK, palette: pal(KEEPER_PAL) },
   food: { soup: SOUP, soupPal: pal(SOUP_PAL), meat: MEAT, meatPal: pal(MEAT_PAL), tray: TRAY, trayPal: pal(TRAY_PAL) },
   crown: { rows: CROWN, palette: pal(CROWN_PALETTE) },
+  // 스킬 그림 (소환수 · 던지는 물건 · 개구리): 데스크톱 필드(skillfx.js 의 g.sprite)와 같은 그림
+  skillArt: Object.fromEntries(Object.entries(SKILL_ART).map(([k, a]) => [k, { w: a.w, h: a.h, ax: a.ax, pal: pal(a.pal), frames: a.frames }])),
   coin: { frames: COIN_FRAMES, palette: pal(COIN_PALETTE) },
   font: FONT_3X5,
   ink: argb(INK),

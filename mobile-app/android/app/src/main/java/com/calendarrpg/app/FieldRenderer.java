@@ -58,7 +58,7 @@ final class FieldRenderer {
     private final Paint p = new Paint();
     private final Paint bp = new Paint();
     /** 스킬 이펙트 · 투사체 그리기 (도트 좌표, y = 땅에서 위로) */
-    private final CanvasPainter painter = new CanvasPainter();
+    private final CanvasPainter painter = new CanvasPainter(this);
     /** 보스 자세 계산용 (매 프레임 새로 만들지 않는다) */
     private final Field.Pose bossPose = new Field.Pose();
     private final Paint ko = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -214,7 +214,7 @@ final class FieldRenderer {
         }
 
         // 그림자
-        if (!"sleep".equals(h.state) && !h.sit && !h.hidden) shadow(c, h.x, h.y, "faint".equals(h.state) ? 14 : 10);
+        if (!"sleep".equals(h.state) && !h.sit && !h.hidden && !(h.mvLock > 0 && h.fxAlpha < 0.1f)) shadow(c, h.x, h.y, "faint".equals(h.state) ? 14 : 10);
         for (Field.Slime s : f.slimes) if (!s.dead) shadow(c, s.x, s.y, 12 * s.size);
         if (inField) for (Field.Chest ch : f.chests) shadow(c, ch.x, ch.y, 11);
 
@@ -250,27 +250,39 @@ final class FieldRenderer {
                 boolean bob = ((int) Math.floor((f.time + a.phase) * 2.5f)) % 2 == 1;
                 String pose = a.swing > 0 ? (a.swing > 0.24f ? "atk0" : a.swing > 0.12f ? "atk1" : "atk2") : bob ? "idle1" : "idle0";
                 if (a.walk) pose = ((int) Math.floor((f.time + a.phase) * 14)) % 2 == 1 ? "walk0" : "walk1";
-                Bitmap spr = PixelArt.hero(ctx, pose, a.gear, 1, false);
+                // 스킬로 움직이는 중 (돌진 · 도약)
+                boolean moving = a.mvLock > 0;
+                if (moving && a.fxPose != null) pose = a.fxPose;
+                boolean flip = moving && a.fxFace < 0;
+                float alpha = 0.95f * (moving ? Field.clamp(a.fxAlpha, 0, 1) : 1);
+                if (alpha < 0.02f) continue;
+                Bitmap spr = PixelArt.hero(ctx, pose, a.gear, 1, flip);
                 // 보스 공격에 맞으면 잠깐 하얗게 번쩍
-                if (a.hit > 0.06f) spr = white("aw|" + pose + "|" + PixelArt.gearSig(a.gear) + "|" + PixelArt.weaponType(a.gear), spr);
-                bp.setAlpha(242);
-                c.drawBitmap(spr, Math.round(a.x) - 16, H - 4 - 24, bp);
+                if (a.hit > 0.06f) spr = white("aw|" + pose + "|" + PixelArt.gearSig(a.gear) + "|" + PixelArt.weaponType(a.gear) + "|" + flip, spr);
+                bp.setAlpha(Math.round(255 * alpha));
+                c.drawBitmap(spr, Math.round(a.x) - (flip ? 15 : 16), H - 4 - 24 - Math.round(moving ? a.mvY : 0), bp);
                 bp.setAlpha(255);
             }
         }
 
         // 용사
-        boolean blinkHide = h.invuln > 0 && !"hurt".equals(h.state) && ((int) Math.floor(h.invuln * 14)) % 2 == 0;
+        // (스킬로 움직이는 중이면 스킬이 정한 자세 · 방향 · 투명도)
+        boolean moving = h.mvLock > 0;
+        boolean blinkHide = !moving && h.invuln > 0 && !"hurt".equals(h.state) && ((int) Math.floor(h.invuln * 14)) % 2 == 0;
         int lift = "sleep".equals(h.state) ? 9 : h.sit ? 4 : 0;
-        if (!blinkHide && !h.hidden) {
-            String pose = heroPose(h);
-            int fx = h.face < 0 ? 15 : 16;
-            Bitmap spr = hero(f, pose, h.face < 0, h.hitFlash > 0);
+        float heroA = moving ? Field.clamp(h.fxAlpha, 0, 1) : 1;
+        if (!blinkHide && !h.hidden && heroA > 0.02f) {
+            int face = moving ? (h.fxFace != 0 ? h.fxFace : h.face) : h.face;
+            String pose = moving ? (h.fxPose != null ? h.fxPose : "idle0") : heroPose(h);
+            int fx = face < 0 ? 15 : 16;
+            Bitmap spr = hero(f, pose, face < 0, h.hitFlash > 0);
+            bp.setAlpha(Math.round(255 * heroA));
             c.drawBitmap(spr, Math.round(h.x) - fx, H - 24 - Math.round(h.y) - lift, bp);
+            bp.setAlpha(255);
             if (f.bandage) drawBandage(c, h, fx, lift);
         }
         if ("sleep".equals(h.state) && f.panel != null) drawBlanket(c, f.panel);
-        if (!"faint".equals(h.state) && !"sleep".equals(h.state) && !h.hidden) {
+        if (!"faint".equals(h.state) && !"sleep".equals(h.state) && !h.hidden && heroA > 0.5f) {
             float ratio = h.hp / Math.max(1, f.maxHp);
             drawBar(c, h.x, H - 27 - Math.round(h.y) - lift, 16, ratio, ratio > 0.5f ? 0xff6fdc8c : ratio > 0.25f ? 0xffffd447 : 0xffff4d6d, 1);
         }
@@ -338,11 +350,26 @@ final class FieldRenderer {
     /** 도트 캔버스에 그리는 도구: 사각 도트와 더하기 합성 광원 */
     private static final class CanvasPainter extends SkillFx.Painter {
         Canvas cv;
+        /** 지금 그리는 시전의 필드 · 주인 (용사 · 파티원): 잔상 · 분신 그림에 쓴다 */
+        Field field;
+        Object owner;
+        private final FieldRenderer host;
         private final Paint fill = new Paint();
         private final Paint light = new Paint();
 
-        CanvasPainter() {
+        CanvasPainter(FieldRenderer host) {
+            this.host = host;
             light.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
+        }
+
+        @Override
+        void sprite(String name, String frame, float x, float y, boolean flip, float a) {
+            if (cv != null) host.skillArt(cv, name, frame, x, y, flip, a);
+        }
+
+        @Override
+        void hero(float x, float y, boolean flip, int color, float a, String pose) {
+            if (cv != null && field != null) host.ownerSprite(cv, field, owner != null ? owner : field.hero, x, y, flip, color, a, pose);
         }
 
         @Override
@@ -374,8 +401,21 @@ final class FieldRenderer {
     private void drawSkills(Canvas c, Field f) {
         if (f.shots.isEmpty() && f.skillFx.isEmpty() && f.hitFx.isEmpty() && f.hero.castT <= 0) return;
         painter.cv = c;
+        painter.field = f;
         for (SkillFx.Shot sh : f.shots) SkillFx.drawShot(sh, painter);
-        for (SkillFx.Fx fx : f.skillFx) SkillFx.drawFx(fx, painter);
+        for (SkillFx.Fx fx : f.skillFx) {
+            if (fx.broken) continue;
+            painter.owner = fx.owner != null ? fx.owner : f.hero;
+            try {
+                SkillFx.drawFx(fx, painter);
+            } catch (RuntimeException err) {
+                // 그리다 잘못된 시전은 필드가 다음 프레임에 지운다 (필드는 계속 움직인다)
+                android.util.Log.e("FieldRenderer", "skill draw " + fx.mech, err);
+                fx.broken = true;
+            }
+        }
+        painter.owner = null;
+        bp.setAlpha(255);
         for (SkillFx.HitFx e : f.hitFx) {
             float u = e.t / e.life;
             if ("muzzle".equals(e.kind)) painter.glow(e.x, e.y, 5, e.color, 0.9f * (1 - u));
@@ -420,7 +460,19 @@ final class FieldRenderer {
     }
 
     private void drawMob(Canvas c, Field f, Field.Slime s) {
-        String frame = mobFrame(s);
+        SkillFx.Status st = s.st;
+        if (st.frog > 0 && !s.dead) {
+            // 변이의 저주: 잠깐 개구리
+            painter.cv = c;
+            painter.sprite("frog", s.onGround ? "f0" : "f1", s.x, s.y, s.face < 0, 1);
+            if (s.flash > 0.06f) painter.glow(s.x, s.y + 3, 6, Color.WHITE, 0.6f);
+            if (st.frog < 0.4f || st.frog > 2.7f) painter.glow(s.x, s.y + 4, 10, 0xffd8c8ff, 0.5f);
+            painter.cv = null;
+            if (f.time - s.lastHurt < 4 && s.hp < s.maxHp) drawBar(c, s.x, H - Math.round(s.y) - 10, 10, s.hp / Math.max(1, s.maxHp), 0xffff6d6d, 1);
+            return;
+        }
+        // 얼음 · 기절: 굳은 그림
+        String frame = st.freeze > 0 || st.stun > 0 ? "idle" : mobFrame(s);
         Bitmap spr = mob(s.color, s.arch, frame, s.face < 0, s.flash > 0.06f);
         int w = spr.getWidth() * s.size;
         int hh = spr.getHeight() * s.size;
@@ -447,6 +499,9 @@ final class FieldRenderer {
         }
         bp.setAlpha(255);
         if (s.dead) return;
+        painter.cv = c;
+        SkillFx.drawStatus(s.x, s.y, Math.round(w * 0.7f), Math.round(hh * 0.85f), st, f.time + s.phase, painter);
+        painter.cv = null;
         if ("boss".equals(s.kind)) {
             // 보스 체력바 + 이름 (머리 위)
             int by = y0 - 5;
@@ -1409,13 +1464,48 @@ final class FieldRenderer {
     }
 
     private static Bitmap white(String key, Bitmap srcBmp) {
+        return tinted(key, srcBmp, Color.WHITE);
+    }
+
+    /** 한 색으로 칠한 그림 (번쩍임 · 잔상 · 분신) */
+    private static Bitmap tinted(String key, Bitmap srcBmp, int color) {
         Bitmap b = cached(key);
         if (b != null) return b;
         Bitmap out = Bitmap.createBitmap(srcBmp.getWidth(), srcBmp.getHeight(), Bitmap.Config.ARGB_8888);
         Paint wp = new Paint();
-        wp.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+        wp.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
         new Canvas(out).drawBitmap(srcBmp, 0, 0, wp);
         return keep(key, out);
+    }
+
+    /** 스킬 그림 (sprites.json 의 skillArt = skill-art.js, 데스크톱 필드와 같은 그림). (x, y) = 그림 아래 가운데(발밑) */
+    void skillArt(Canvas c, String name, String frame, float x, float y, boolean flip, float a) {
+        JSONObject all = data().optJSONObject("skillArt");
+        JSONObject art = all == null ? null : all.optJSONObject(name);
+        JSONObject frames = art == null ? null : art.optJSONObject("frames");
+        if (frames == null || frames.length() == 0 || a <= 0.01f) return;
+        String fk = frames.has(frame) ? frame : frames.keys().next();
+        Bitmap spr = rows("sk|" + name + "|" + fk + "|" + flip, frames.optJSONArray(fk), art.optJSONObject("pal"), flip);
+        float w = (float) art.optDouble("w", spr.getWidth());
+        float ax = (float) art.optDouble("ax", w / 2);
+        int h = art.optInt("h", spr.getHeight());
+        bp.setAlpha(Math.round(255 * Math.min(1, a)));
+        c.drawBitmap(spr, Math.round(x - (flip ? w - ax : ax)), H - Math.round(y) - h, bp);
+        bp.setAlpha(255);
+    }
+
+    /** 시전한 쪽(용사 · 파티원) 모습: 잔상 · 분신 (color = ORIGINAL 이면 본래 색, 아니면 한 색) */
+    void ownerSprite(Canvas c, Field f, Object owner, float x, float y, boolean flip, int color, float a, String pose) {
+        if (a <= 0.01f) return;
+        boolean ally = owner instanceof Field.Ally;
+        JSONObject gear = ally ? ((Field.Ally) owner).gear : f.gear;
+        Bitmap spr = PixelArt.hero(ctx, pose, gear, 1, flip);
+        if (color != SkillFx.ORIGINAL) {
+            spr = tinted("ht|" + pose + "|" + PixelArt.gearSig(gear) + "|" + PixelArt.weaponType(gear) + "|" + flip + "|" + color, spr, color);
+        }
+        bp.setAlpha(Math.round(255 * Math.min(1, a)));
+        c.drawBitmap(spr, Math.round(x) - (flip ? 15 : 16), H - 24 - Math.round(y) - (ally ? 4 : 0), bp);
+        bp.setAlpha(255);
     }
 
     private JSONObject data() {
