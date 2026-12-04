@@ -3,14 +3,15 @@
 // 조건 · 비용 없이 정한다. 바꾸는 일은 모두 게임 엔진의 admin/* 동작으로 보내고, 엔진이 관리자 모드인지 다시 확인한다.
 // Windows: 위젯과 따로 뜨는 창(editor/index.html). 안드로이드 · 웹: 앱 위를 덮는 전체 화면(openEditorOverlay).
 import {
-  RARITIES, RARITY_ORDER, SLOTS, SLOT_ORDER, GEMS, GEM_ORDER, PITY, RAID, BATTLE, DAY_DUNGEON, xpToNext,
+  RARITIES, RARITY_ORDER, SLOTS, SLOT_ORDER, GEMS, GEM_ORDER, PITY, RAID, DAY_DUNGEON, xpToNext,
 } from '../../core/constants.js';
 import { isAdmin, ADMIN_LIMITS } from '../../core/engine.js';
+import { FIELD_KILL_TARGET, FIELD_MAX_STAGE, fieldStage, fieldProgress } from '../../core/field-stages.js';
 import { heroStats, combatPower } from '../../core/progression.js';
 import {
   JOBS, CLASS_IDS, WEAPON_TYPES, WEAPON_LABELS, jobPathName, currentJob, jobBonus, jobSkill,
 } from '../../core/jobs.js';
-import { baseItemStats } from '../../core/items.js';
+import { baseItemStats, modLines, itemKindLabel } from '../../core/items.js';
 import {
   ENHANCE, AWAKEN_MAX, POT_GRADES, POT_ORDER, POT_OPTIONS, enhOf, effectiveStats, potLineText, potLineValue, rollPotLines,
 } from '../../core/forge.js';
@@ -30,7 +31,7 @@ const RECORDS = [
   ['fieldBossBest', '필드 보스 최고 순위'], ['raidClears', '레이드 토벌'], ['raidBest', '레이드 최고 단계'], ['auctionSold', '경매 판매'],
   ['auctionBought', '경매 구매'],
 ];
-const SECTIONS = [['hero', '용사'], ['job', '직업'], ['items', '장비'], ['gems', '보석'], ['play', '던전 · 레이드'], ['stats', '기록'], ['raw', '고급']];
+const SECTIONS = [['hero', '용사'], ['job', '직업'], ['items', '장비'], ['gems', '보석'], ['play', '사냥터 · 던전'], ['stats', '기록'], ['raw', '고급']];
 const LEVEL_PRESETS = [1, 10, 30, 60, 100, 200];
 const GOLD_PRESETS = [0, 10000, 1000000];
 const FILTERS = [['all', '전체'], ...SLOT_ORDER.map((k) => [k, SLOTS[k].label]), ['equipped', '장착 중']];
@@ -44,6 +45,8 @@ const FIELDS = {
   'play.tickets': (s) => s.raid.tickets,
   'play.pityE': (s) => s.pity.sinceEpic,
   'play.pityL': (s) => s.pity.sinceLegendary,
+  'play.fstage': (s) => fieldProgress(s).stage.n,
+  'play.fkills': (s) => fieldProgress(s).kills,
   ...Object.fromEntries(GEM_ORDER.map((g) => [`gem.${g}`, (s) => s.gems[g] || 0])),
   ...Object.fromEntries(RECORDS.map(([k]) => [`stat.${k}`, (s) => s.stats[k] || 0])),
 };
@@ -224,7 +227,7 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
 
   function renderPreview() {
     const box = form().querySelector('[data-live="ipreview"]');
-    if (box) box.innerHTML = previewHtml(draft);
+    if (box) box.innerHTML = previewHtml(draft, draft.id ? s.inventory.find((x) => x.id === draft.id) : null);
   }
 
   function setBaseStats() {
@@ -306,7 +309,9 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
     $('[data-live="dgnow"]').textContent = `${Math.floor((d.usedSec || 0) / 60)}분 / ${DAY_DUNGEON.dailySec / 60}분${d.activeSince ? ' · 지금 사냥 중' : ''}`;
     const fb = s.fieldBoss;
     $('[data-live="fbnow"]').textContent = fb.enteredAt ? (fb.result ? `${fb.result.rank}위로 끝남` : '싸우는 중') : '오늘 아직 안 함';
-    $('[data-live="coinnow"]').textContent = `${fmt(s.daily.coins || 0)} / ${BATTLE.coinDailyCap}G`;
+    const fp = fieldProgress(s);
+    $('[data-live="coinnow"]').textContent = `${fmt(s.daily.coins || 0)} / ${fmt(fp.stage.coinCap)}G (${fp.stage.n}단계 한도)`;
+    $('[data-live="fieldnow"]').textContent = `지금 ${fp.stage.n}단계 「${fp.stage.name}」 · ${fmt(fp.kills)} / ${fmt(FIELD_KILL_TARGET)}마리${fp.bossReady ? ' · 보스 등장' : ''} · 보스 처치 ${fmt(fp.clears)}회`;
   }
 
   /* ── 누르기 ── */
@@ -461,6 +466,15 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
     'reset-dungeon': () => run('admin/progress', { resetDungeon: true }, '요일 던전을 오늘 다시 1시간 쓸 수 있어요'),
     'reset-fb': () => run('admin/progress', { resetFieldBoss: true }, '필드 보스 오늘 입장 기록을 지웠어요'),
     'reset-coins': () => run('admin/progress', { resetCoins: true }, '오늘 슬라임 동전 한도를 되돌렸어요'),
+    // 사냥터: 단계 · 지금 단계 처치 수, 보스 바로 부르기 (처치 수를 채운다)
+    'save-field': async () => {
+      const stage = num('[data-f="play.fstage"]');
+      const kills = num('[data-f="play.fkills"]');
+      if (await run('admin/field', { stage, kills }, `사냥터 ${stage}단계 · 처치 ${fmt(kills)}마리로 정했어요`)) clean('play');
+    },
+    'field-boss': async () => {
+      if (await run('admin/field', { boss: true }, '처치 수를 채웠어요 · 필드에 곧 보스가 나와요')) clean('play');
+    },
     'save-pity': async () => {
       if (await run('admin/progress', { pity: { sinceEpic: num('[data-f="play.pityE"]'), sinceLegendary: num('[data-f="play.pityL"]') } }, '천장 횟수를 저장했어요')) clean('play');
     },
@@ -793,14 +807,27 @@ function lineRowHtml(d, i) {
     <input type="number" data-i="lineV${i}" min="1" max="${ADMIN_LIMITS.potValue}" value="${l.k ? esc(l.v) : ''}"></div>`;
 }
 
-function previewHtml(d) {
+const MOD_TAG = { implicit: '기본', prefix: '접두', suffix: '접미', unique: '고유', special: '특수' };
+
+function previewHtml(d, real = null) {
   const it = pseudoItem(d);
   const e = effectiveStats(it);
   const lines = it.pot ? it.pot.lines.map((l) => potLineText(l)).join(' · ') : '';
+  // 옵션(기본 · 접두 · 접미 · 고유)은 만들 때 굴려 정해지고, 편집기에서는 그대로 둔다
+  const mods = real ? modLines(real) : [];
   return `실제 능력치 (강화 · 돌파 · 각성 · 잠재 반영)<br>
     ${STAT_KEYS.map((k) => `${STAT_LABEL[k]} <b>${fmt(e[k])}</b>`).join(' · ')}
     ${it.enh.lv || it.enh.breaks || it.enh.awaken ? `<br>+${it.enh.lv} · 돌파 ${it.enh.breaks} · 각성 ${it.enh.awaken}` : ''}
-    ${lines ? `<br><span style="color:${POT_GRADES[d.potGrade].color}">${POT_GRADES[d.potGrade].label}</span> ${esc(lines)}` : ''}`;
+    ${lines ? `<br><span style="color:${POT_GRADES[d.potGrade].color}">${POT_GRADES[d.potGrade].label}</span> ${esc(lines)}` : ''}
+    ${real ? `<div class="ed-mods"><span>${esc(itemKindLabel(real))} 옵션</span>
+      ${mods.length ? mods.map((m) => `<div class="ed-mod ${m.kind}"><em>${MOD_TAG[m.kind] || ''}${m.tier ? ` T${m.tier}` : ''}</em> ${esc(m.text)}</div>`).join('') : '<div class="ed-mod">옵션 없음</div>'}
+      <span>${reshaped(d, real) ? '부위 · 무기 종류 · 등급이 바뀌어서 저장하면 바탕 · 옵션을 새로 굴려요' : '옵션은 장비를 만들 때 정해져요 (부위 · 무기 종류 · 등급을 바꾸면 새로 굴려요)'}</span></div>` : '<br><span>옵션(접두 · 접미)은 만들 때 등급 · 레벨에 맞게 무작위로 붙어요</span>'}`;
+}
+
+/** 저장하면 엔진이 옵션을 다시 굴리는지 (admin/item 과 같은 조건) */
+function reshaped(d, it) {
+  const wt = (slot, w) => (slot === 'weapon' ? w || 'sword' : null);
+  return d.slot !== it.slot || d.rarity !== it.rarity || wt(d.slot, d.weaponType) !== wt(it.slot, it.weaponType);
 }
 
 function rowHtml(it, equipped, on) {
@@ -823,8 +850,17 @@ function gemsHtml() {
 }
 
 function playHtml() {
-  return `<h2>${uiIcon('dungeon', 1)} 던전 · 레이드 · 필드 보스</h2>
+  const stages = Array.from({ length: FIELD_MAX_STAGE }, (_, i) => i + 1).map((n) => `<option value="${n}">${n}단계 · ${esc(fieldStage(n).name)}</option>`).join('');
+  return `<h2>${uiIcon('dungeon', 1)} 사냥터 · 던전 · 레이드 · 필드 보스</h2>
     <div class="ed-rows">
+      <div class="ed-row"><div><b>사냥터 단계 · 처치 수</b><div class="desc" data-live="fieldnow"></div></div>
+        <div class="ed-pity">
+          <label class="mini">단계 <select data-f="play.fstage">${stages}</select></label>
+          <label class="mini">처치 <input type="number" class="wide" data-f="play.fkills" min="0" max="${FIELD_KILL_TARGET}"></label>
+          <button type="button" class="btn small primary" data-ed="save-field">저장</button>
+        </div></div>
+      <div class="ed-row"><div><b>사냥터 보스</b><div class="desc">처치 수를 ${fmt(FIELD_KILL_TARGET)}마리로 채워서 필드에 단계 보스를 바로 불러요</div></div>
+        <button type="button" class="btn small ghost" data-ed="field-boss">보스 바로 부르기</button></div>
       <div class="ed-row"><div><b>레이드 입장권</b><div class="desc">매일 1개씩 · 평소 최대 ${RAID.ticketMax}개 (여기서는 ${ADMIN_LIMITS.raidTickets}개까지)</div></div>
         <input type="number" data-f="play.tickets" min="0" max="${ADMIN_LIMITS.raidTickets}"><button type="button" class="btn small primary" data-ed="save-tickets">저장</button></div>
       <div class="ed-row"><div><b>진행 중인 레이드</b><div class="desc" data-live="raidnow"></div></div>
@@ -833,7 +869,7 @@ function playHtml() {
         <button type="button" class="btn small ghost" data-ed="reset-dungeon">다시 1시간</button></div>
       <div class="ed-row"><div><b>필드 보스 오늘 입장</b><div class="desc" data-live="fbnow"></div></div>
         <button type="button" class="btn small ghost" data-ed="reset-fb">기록 지우기</button></div>
-      <div class="ed-row"><div><b>슬라임 동전 (오늘)</b><div class="desc" data-live="coinnow"></div></div>
+      <div class="ed-row"><div><b>사냥터 동전 (오늘)</b><div class="desc" data-live="coinnow"></div></div>
         <button type="button" class="btn small ghost" data-ed="reset-coins">한도 되돌리기</button></div>
       <div class="ed-row"><div><b>장비 천장</b><div class="desc">드롭 n번 동안 안 나오면 보장 (영웅 ${PITY.epic}번 · 전설 ${PITY.legendary}번). 지금까지 센 횟수</div></div>
         <div class="ed-pity">

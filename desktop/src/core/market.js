@@ -1,9 +1,9 @@
 // 경매장: 가상 판매자 매물(매시간 바뀜) + 내 매물이 언제 팔리는지 계산.
 // 계정 서버 연결 전이라 사고파는 상대는 가상 플레이어다. 서버가 생기면 이 모듈 자리를 실제 거래소로 바꾼다.
 
-import { GEMS, GEM_ORDER, SLOT_ORDER, RAID_GEAR_MULT, RAID_BOSSES } from './constants.js';
+import { GEMS, GEM_ORDER, SLOT_ORDER, RAID_BOSSES } from './constants.js';
 import { createRng, hashString } from './rng.js';
-import { generateItem } from './items.js';
+import { generateItem, raidItem, itemMods } from './items.js';
 import { WEAPON_TYPES } from './jobs.js';
 import { worldPlayers, WORLD_SEED } from './world.js';
 import { growthValueMult } from './forge.js';
@@ -19,7 +19,6 @@ export const AUCTION = {
 };
 
 const RARITY_BASE = { common: 20, rare: 80, epic: 320, legendary: 1400 };
-const RAID_SLOT = { weapon: { sword: '대검', bow: '장궁', gun: '대포', staff: '지팡이' }, helmet: '투구', armor: '갑주', cape: '망토' };
 const roundPrice = (n) => (n >= 1000 ? Math.round(n / 50) * 50 : n >= 100 ? Math.round(n / 5) * 5 : Math.max(1, Math.round(n)));
 
 /** 매물 묶음 시간대: 매시간 새 매물 */
@@ -36,9 +35,11 @@ export function gemPrice(gem, day) {
   return Math.round(10 * r.range(0.8, 1.3));
 }
 
-/** 장비 시세: 등급 · 레벨 · 레이드 장비 */
+/** 장비 시세: 등급 · 레벨 · 옵션 수 · 유니크 · 세트 · 레이드 장비 */
 export function marketValue(item) {
-  const base = RARITY_BASE[item.rarity] * (1 + item.level * 0.08) * (item.raid ? 1.8 : 1) * growthValueMult(item);
+  const affix = itemMods(item).filter((m) => m.a !== 'i').length;
+  const named = item.uid || item.set ? 1.3 : 1;
+  const base = RARITY_BASE[item.rarity] * (1 + item.level * 0.08) * (item.raid ? 1.8 : 1) * growthValueMult(item) * (1 + 0.06 * affix) * named;
   return roundPrice(Math.max(5, base));
 }
 
@@ -71,12 +72,12 @@ export function botListings(slotKey, level, count = AUCTION.botCount) {
     const rarity = raid ? rng.weighted({ rare: 50, epic: 38, legendary: 12 }) : rng.weighted({ common: 40, rare: 36, epic: 19, legendary: 5 });
     const lv = Math.max(1, Math.min(99, baseLv + rng.int(-4, 6)));
     const slot = rng.pick(SLOT_ORDER);
-    const item = generateItem(rng, { level: lv, rarity, slot, weaponType: slot === 'weapon' ? rng.pick(WEAPON_TYPES) : null, source: 'auction', now: 0 });
+    let item;
     if (raid) {
       const boss = RAID_BOSSES[Math.max(0, Math.min(RAID_BOSSES.length - 1, Math.floor(lv / 6)))];
-      for (const k of ['atk', 'def', 'hp', 'luck']) item[k] = Math.round(item[k] * RAID_GEAR_MULT);
-      item.name = `${boss.set}의 ${slot === 'weapon' ? RAID_SLOT.weapon[item.weaponType] : RAID_SLOT[slot]}`;
-      item.raid = boss.tier;
+      item = raidItem(rng, { tier: boss.tier, level: lv, rarity, slot, source: 'auction', now: 0 });
+    } else {
+      item = generateItem(rng, { level: lv, rarity, slot, weaponType: slot === 'weapon' ? rng.pick(WEAPON_TYPES) : null, source: 'auction', now: 0 });
     }
     item.id = `mk_${hashString(id).toString(36)}`;
     out.push({ id, kind: 'item', item, price: roundPrice(marketValue(item) * rng.range(0.85, 1.35)), seller });

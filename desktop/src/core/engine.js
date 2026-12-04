@@ -4,17 +4,19 @@
 import {
   SAVE_VERSION, CATEGORIES, DIFFICULTIES, RARITIES, SLOTS, SHOP, BATTLE,
   GOLD_CHEST_WEIGHTS, PERFECT_DAY_WEIGHTS, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
-  GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, RAID_GEAR_MULT, SLOT_ORDER, PITY, xpToNext,
+  GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
-import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf, baseItemStats } from './items.js';
+import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf, baseItemStats, raidItem as makeRaidItem, jobWeaponItem } from './items.js';
+import { botKit } from './skills.js';
+import { FIELD_KILL_TARGET, FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, xpPerKill } from './field-stages.js';
 import {
   JOBS, JOB_LEVELS, JOB_RESET_GOLD, WEAPON_LABELS, WEAPON_TYPES, currentJob, classWeapon, jobCost, jobSkill, jobPathName,
 } from './jobs.js';
 import { heroStats, addXp, removeXp, combatPower, powerBand } from './progression.js';
 import {
-  fieldBossWindow, fieldBossRoom, simulateFieldBoss, raidBoss, simulateRaid, raidWeights, RAID_SLOT_NAMES, RAID_WEAPON_NAMES,
+  fieldBossWindow, fieldBossRoom, simulateFieldBoss, raidBoss, simulateRaid, raidWeights,
   dayDungeonFor, dungeonGems, randomGems,
 } from './adventure.js';
 import { findPlayer, playersById, guildById } from './world.js';
@@ -97,8 +99,10 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
       auctionSold: 0, auctionBought: 0,
     },
     daily: { day: today, coins: 0 },
-    job: { path: [], at: null },
+    job: { path: [], at: null, weapons: [] },
     forge: { n: 0 },
+    // 사냥터 단계: 지금 단계 · 이번 단계에서 잡은 수(보스까지) · 가 본 가장 높은 단계 · 보스 처치 횟수 · 모아 둔 처치 경험치(소수)
+    field: { stage: 1, kills: 0, best: 1, clears: 0, xpAcc: 0, total: 0 },
     ...adventureDefaults(today),
     log: [],
     settings: { ...DEFAULT_SETTINGS },
@@ -138,6 +142,7 @@ export function migrate(raw, now = Date.now()) {
     auction: { ...base.auction, ...(raw.auction || {}) },
     job: { ...base.job, ...(raw.job || {}) },
     forge: { ...base.forge, ...(raw.forge || {}) },
+    field: { ...base.field, ...(raw.field || {}) },
     settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
     admin: raw.admin && raw.admin.on && raw.admin.key === ADMIN_KEY_ID ? { on: true, since: Number(raw.admin.since) || now, key: ADMIN_KEY_ID } : null,
     meta: { ...base.meta, ...(raw.meta || {}) },
@@ -149,8 +154,16 @@ export function migrate(raw, now = Date.now()) {
   for (const d of s.dailies) d.history = d.history || {};
   s.social.party = (Array.isArray(s.social.party) ? s.social.party : []).filter((id) => findPlayer(id)).slice(0, RAID.partyMax - 1);
   s.job.path = validJobPath(s.job.path);
+  // 직업 무기를 받은 직업 (예전 저장은 1차 전직 무기를 이미 받았다)
+  s.job.weapons = Array.isArray(raw.job && raw.job.weapons) ? raw.job.weapons.filter((id) => JOBS[id]) : s.job.path.slice(0, 1);
   for (const k of ['listings', 'mailbox']) if (!Array.isArray(s.auction[k])) s.auction[k] = [];
   if (!s.auction.bought || typeof s.auction.bought !== 'object') s.auction.bought = {};
+  s.field.stage = clampInt(s.field.stage, 1, FIELD_MAX_STAGE);
+  s.field.kills = clampInt(s.field.kills, 0, FIELD_KILL_TARGET);
+  s.field.best = Math.max(s.field.stage, clampInt(s.field.best, 1, FIELD_MAX_STAGE));
+  s.field.clears = clampInt(s.field.clears, 0, 1e9);
+  s.field.total = clampInt(s.field.total, 0, 1e12);
+  s.field.xpAcc = Math.max(0, Math.min(1, Number(s.field.xpAcc) || 0));
   if (s.social.guild && !guildById(s.social.guild)) s.social.guild = null;
   if (!s.groups.some((g) => g.id === DEFAULT_GROUP_ID)) s.groups.unshift({ ...DEFAULT_GROUPS[0], createdAt: now });
   const groupIds = new Set(s.groups.map((g) => g.id));
@@ -380,7 +393,7 @@ const HANDLERS = {
     const rarity = rollRarity(rng, s.pity, prod.key === 'goldChest' ? GOLD_CHEST_WEIGHTS : undefined);
     const item = generateItem(rng, { level: s.hero.level, rarity, source: 'shop', now: c.now, weaponPref: classWeapon(s.job.path) });
     pushLog(s, c.now, { kind: 'shop', text: `${prod.label} 개봉 (-${prod.price}G)` });
-    grant(s, c, { item, source: 'shop', title: prod.label });
+    grant(s, c, { item, source: 'shop', title: prod.label, key: prod.key });
   },
   'reward/add'(s, p, c) {
     s.rewards.push({ id: newId('r_'), title: cleanTitle(p.title), cost: cleanCost(p.cost), createdAt: c.now });
@@ -402,14 +415,15 @@ const HANDLERS = {
     c.events.push({ type: 'customReward', title: r.title, cost: r.cost });
   },
 
-  /* 작업표시줄 전투 결과 보고 */
+  /* 작업표시줄(필드) 전투 결과 보고: 사냥터 단계 진행 · 처치 경험치 · 동전 · 장비 드랍 · 단계 보스 */
   'battle/report'(s, p, c) {
-    const kills = clampInt(p.kills, 0, 5000);
-    const kings = clampInt(p.kings, 0, 500);
+    // 안드로이드 필드는 앱이 꺼져 있는 동안(라이브 배경화면) 모아 두었다가 한 번에 보낸다 → 넉넉한 상한
+    const kills = clampInt(p.kills, 0, 20000);
+    const kings = clampInt(p.kings, 0, 2000);
     const faints = clampInt(p.faints, 0, 500);
-    const coins = clampInt(p.coins, 0, 5000);
+    const coins = clampInt(p.coins, 0, 50000);
     // 요일 던전에서 잡은 수: 던전 탭이 이번 사냥 기록(몇 분에 몇 마리)으로 보여 준다
-    const dgKills = clampInt(p.dgKills, 0, 5000);
+    const dgKills = clampInt(p.dgKills, 0, 20000);
     const d = s.dungeon;
     if (dgKills && d.activeSince) {
       d.kills = (d.kills || 0) + dgKills;
@@ -422,10 +436,66 @@ const HANDLERS = {
     s.stats.slimesDefeated += kills;
     s.stats.kingsDefeated += kings;
     s.stats.faints += faints;
-    const gained = Math.min(Math.max(0, BATTLE.coinDailyCap - s.daily.coins), coins);
+
+    // 사냥터: 지금 단계에서 잡은 수만 보스 진행에 센다 (던전에서 잡은 수 · 이미 지나간 단계에서 잡은 수는 빼고)
+    const f = s.field;
+    const st = fieldStage(f.stage);
+    const fk = clampInt(p.fieldKills ?? Math.max(0, kills - dgKills), 0, 20000);
+    const here = p.stage === undefined || p.stage === null || Number(p.stage) === f.stage;
+    if (here && fk) f.kills = Math.min(FIELD_KILL_TARGET, f.kills + fk);
+    const totalBefore = f.total || 0;
+    f.total = totalBefore + fk;
+
+    // 처치 경험치: 단계마다 100마리당 정해진 만큼 (정예는 ELITE_WORTH 마리 몫). 소수는 모아 두었다가 정수만
+    const gain = (fk + Math.min(kings, fk) * (ELITE_WORTH - 1)) * xpPerKill(st) + (f.xpAcc || 0);
+    const whole = Math.floor(gain + 1e-9);
+    f.xpAcc = Math.round((gain - whole) * 1000) / 1000;
+    if (whole > 0) {
+      const levels = [];
+      addXp(s.hero, whole, (lv) => levels.push(lv));
+      c.events.push({ type: 'fieldXp', xp: whole, stage: st.n });
+      for (const lv of levels) onLevelUp(s, c, lv);
+    }
+
+    // 동전: 단계가 오를수록 하루 상한도 오른다
+    const gained = Math.min(Math.max(0, st.coinCap - s.daily.coins), coins);
     s.hero.gold += gained;
     s.daily.coins += gained;
     s.stats.goldEarned += gained;
+
+    // 장비 드랍: 처치마다 단계 확률로, 장비 레벨 · 등급 확률은 단계 표 (한 번 보고에 최대 3개)
+    if (fk > 0) {
+      const items = [];
+      let sold = 0;
+      const wp = classWeapon(s.job.path);
+      for (let i = 0; i < fk && items.length < 3; i++) {
+        const rng = createRng(`${s.profile.seed}|fdrop|${totalBefore + i}`);
+        if (!rng.chance(st.dropChance)) continue;
+        const rarity = rng.weighted(st.weights);
+        const level = Math.max(1, st.itemLevel + rng.int(-2, 2));
+        const item = generateItem(rng, { level, rarity, source: 'field', now: c.now, weaponPref: wp });
+        sold += addItem(s, c, item);
+        items.push(item);
+      }
+      if (items.length) c.events.push({ type: 'fieldLoot', items, sold, stage: st.n });
+    }
+
+    // 단계 보스: 처치 수를 채운 뒤 나타난 보스를 쓰러뜨리면 보상 상자와 함께 다음 단계로
+    if (Number(p.boss) === f.stage && f.kills >= FIELD_KILL_TARGET) {
+      const from = f.stage;
+      const boss = st.boss;
+      const rng = createRng(`${s.profile.seed}|fboss|${from}|${f.clears}`);
+      const rarity = rng.weighted(st.bossWeights);
+      const item = generateItem(rng, { level: st.bossItemLevel, rarity, source: 'fieldStage', now: c.now, weaponPref: classWeapon(s.job.path) });
+      f.clears += 1;
+      f.kills = 0;
+      if (f.stage < FIELD_MAX_STAGE) f.stage += 1;
+      f.best = Math.max(f.best || 1, f.stage);
+      const next = fieldStage(f.stage);
+      pushLog(s, c.now, { kind: 'fieldStage', text: `사냥터 ${from}단계 보스 「${boss.name}」 처치!${f.stage !== from ? ` → ${f.stage}단계 「${next.name}」` : ''}` });
+      grant(s, c, { xp: st.bossXp, gold: st.bossGold, item, source: 'fieldStage', title: `${from}단계 보스 「${boss.name}」 처치 보상`, key: `fstage:${from}:${f.clears}` });
+      c.events.push({ type: 'fieldStage', from, to: f.stage, boss: boss.name, name: next.name, final: from === FIELD_MAX_STAGE });
+    }
   },
 
 
@@ -487,9 +557,11 @@ const HANDLERS = {
     if (w.phase === 'closed') throw new ActionError('오늘 필드 보스는 끝났어요. 내일 오후 9시에 다시 나타나요.');
     if (s.fieldBoss.day === w.day && s.fieldBoss.enteredAt) throw new ActionError('오늘은 이미 입장했어요.');
     const enteredSec = Math.min(FIELD_BOSS.durationSec, w.sec + FIELD_BOSS.travelSec);
+    const st = heroStats(s);
+    // 입장할 때의 전투력 · 스킬 묶음(공격 속도 · 자동 시전)으로 끝까지 싸운다
     s.fieldBoss = {
       day: w.day, enteredAt: c.now, enteredSec, cp: combatPower(s), skillMult: jobSkill(s.job.path).mult,
-      bossBonus: heroStats(s).bossBonus, party: [...s.social.party], result: null,
+      bossBonus: st.bossBonus, kit: st.kit, party: [...s.social.party], result: null,
     };
     s.stats.fieldBossRuns += 1;
     c.events.push({ type: 'fieldBoss', action: 'enter', sec: w.sec });
@@ -507,9 +579,10 @@ const HANDLERS = {
     if (tier > band) throw new ActionError(`전투력 ${band}단계예요. ${tier}단계 레이드는 전투력을 더 올려야 열려요.`);
     if (s.raid.tickets < 1) throw new ActionError('레이드 입장권이 없어요. 매일 1개씩 채워져요.');
     // 레이드 장소까지 걸어간 뒤(travelSec) 60초 전투가 시작된다
+    const st = heroStats(s);
     s.raid.session = {
       tier, startedAt: c.now, fightAt: c.now + RAID.travelSec * 1000, cp, skillMult: jobSkill(s.job.path).mult,
-      bossBonus: heroStats(s).bossBonus, party: [...s.social.party],
+      bossBonus: st.bossBonus, kit: st.kit, party: [...s.social.party],
     };
     c.events.push({ type: 'raid', action: 'start', tier });
   },
@@ -725,11 +798,11 @@ const HANDLERS = {
     s.job.path = [...path, job.id];
     s.job.at = c.now;
     let item = null;
-    if (job.tier === 1) {
-      // 전직 기념 무기(희귀, 계열 무기). 들고 있던 무기가 계열과 다르면 바꿔 든다
+    if (!s.job.weapons.includes(job.id)) {
+      // 전직 기념 직업 무기 (1차 희귀 · 2 · 3차 영웅, 직업마다 한 번). 들고 있던 무기가 계열과 다르면 바꿔 든다
       const rng = createRng(`${s.profile.seed}|job|${job.id}`);
-      item = generateItem(rng, { level: s.hero.level, rarity: 'rare', slot: 'weapon', weaponType: job.weapon, source: 'job', now: c.now });
-      item.name = `${job.name}의 증표 ${WEAPON_LABELS[job.weapon]}`;
+      item = jobWeaponItem(rng, job.id, s.hero.level, { now: c.now });
+      s.job.weapons.push(job.id);
       addItem(s, c, item);
       const held = s.inventory.find((it) => it.id === s.hero.equipment.weapon);
       if (s.inventory.some((it) => it.id === item.id) && (!held || weaponTypeOf(held) !== job.weapon)) s.hero.equipment.weapon = item.id;
@@ -871,6 +944,16 @@ const HANDLERS = {
     s.inventory = s.inventory.filter((it) => !ids.has(it.id));
     c.events.push({ type: 'adminSaved', what: 'itemDelete', count: before - s.inventory.length });
   },
+  /** 사냥터 단계 · 처치 수 (boss: 처치 수를 채워 보스를 바로 부른다) */
+  'admin/field'(s, p, c) {
+    needAdmin(s);
+    const f = s.field;
+    if ('stage' in p) f.stage = clampInt(p.stage, 1, FIELD_MAX_STAGE);
+    f.best = Math.max(f.best || 1, f.stage);
+    if ('kills' in p) f.kills = clampInt(p.kills, 0, FIELD_KILL_TARGET);
+    if (p.boss) f.kills = FIELD_KILL_TARGET;
+    c.events.push({ type: 'adminSaved', what: 'field', stage: f.stage, kills: f.kills });
+  },
   /** 장착 (직업 무기 제한 없이) */
   'admin/equip'(s, p, c) {
     needAdmin(s);
@@ -937,6 +1020,7 @@ function needAdmin(s) {
 
 /** 관리자 편집기의 장비 값 반영 (준 값만) */
 function adminPatchItem(s, it, p, c) {
+  const before = { slot: it.slot, weaponType: it.slot === 'weapon' ? it.weaponType || 'sword' : null, rarity: it.rarity };
   if (SLOTS[p.slot] && p.slot !== it.slot) {
     if (s.hero.equipment[it.slot] === it.id) s.hero.equipment[it.slot] = null;
     it.slot = p.slot;
@@ -944,11 +1028,25 @@ function adminPatchItem(s, it, p, c) {
   if (it.slot === 'weapon') it.weaponType = WEAPON_TYPES.includes(p.weaponType) ? p.weaponType : it.weaponType || 'sword';
   else delete it.weaponType;
   if (RARITIES[p.rarity]) it.rarity = p.rarity;
+  let named = false;
   if ('name' in p) {
     const name = String(p.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 30);
-    if (name) it.name = name;
+    if (name) {
+      it.name = name;
+      named = true;
+    }
   }
   if ('level' in p) it.level = clampInt(p.level, 1, ADMIN_LIMITS.level);
+  // 부위 · 무기 종류 · 등급이 바뀌면 바탕 · 옵션(유니크 · 세트 포함)을 새 모양에 맞게 다시 굴린다 (능력치 · 강화 · 잠재는 아래에서 따로)
+  if (it.slot !== before.slot || (it.weaponType || null) !== before.weaponType || it.rarity !== before.rarity) {
+    const rng = createRng(`${s.profile.seed}|adminreroll|${it.id}|${c.now}`);
+    const fresh = generateItem(rng, { level: it.level, rarity: it.rarity, slot: it.slot, weaponType: it.weaponType || null, source: it.source || 'admin', now: it.createdAt || c.now });
+    for (const k of ['base', 'mods', 'uid', 'set', 'jw']) {
+      if (fresh[k] !== undefined) it[k] = fresh[k];
+      else delete it[k];
+    }
+    if (!named) it.name = fresh.name;
+  }
   for (const k of ['atk', 'def', 'hp', 'luck']) {
     if (k in p && p[k] !== null && p[k] !== '') it[k] = clampInt(p[k], 0, ADMIN_LIMITS.stat);
   }
@@ -1022,7 +1120,7 @@ function rollQuestReward(s, { questId, occurrence, difficulty, streak, now }) {
   const d = DIFFICULTIES[difficulty] || DIFFICULTIES.normal;
   const stats = heroStats(s);
   const streakBonus = Math.min(0.5, Math.max(0, streak - 1) * 0.03);
-  const xp = Math.max(1, Math.round(d.xp * (1 + streakBonus) * rng.range(0.9, 1.1)));
+  const xp = Math.max(1, Math.round(d.xp * (1 + streakBonus) * rng.range(0.9, 1.1) * (1 + (stats.xpBonus || 0))));
   const goldBase = rng.int(d.gold[0], d.gold[1]);
   const gold = Math.max(1, Math.round(goldBase * (1 + (s.hero.level - 1) * 0.05) * (1 + streakBonus * 0.5) * (1 + (stats.goldBonus || 0))));
   let item = null;
@@ -1169,7 +1267,7 @@ export function fieldBossRoomFor(s, fb = s.fieldBoss) {
     day: fb.day,
     me: {
       name: s.profile.name, cp: fb.cp, level: st.level, gear, guild: s.social.guild, skillMult: fb.skillMult,
-      bossBonus: fb.bossBonus || 0, job: currentJob(s.job.path) ? currentJob(s.job.path).id : null,
+      bossBonus: fb.bossBonus || 0, kit: fb.kit || null, job: currentJob(s.job.path) ? currentJob(s.job.path).id : null,
     },
     party: playersById(fb.party || [], fb.day),
   });
@@ -1208,20 +1306,16 @@ function settleFieldBoss(s, c, p) {
 function raidMembers(s, ses) {
   const day = s.raid.day;
   return [
-    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0 },
-    ...playersById(ses.party || [], day).map((p) => ({ id: p.id, name: p.name, cp: p.cp })),
+    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0, kit: ses.kit || null },
+    ...playersById(ses.party || [], day).map((p) => ({ id: p.id, name: p.name, cp: p.cp, kit: botKit(p.jobPath) })),
   ];
 }
 
+/** 레이드 전용 장비 (보스 세트 이름 · 능력치 ×1.35 · 세트 효과) */
 function raidItem(rng, s, tier, now) {
-  const boss = raidBoss(tier);
   const rarity = rollRarity(rng, s.pity, raidWeights(tier));
   const slot = rng.pick(SLOT_ORDER);
-  const item = generateItem(rng, { level: Math.max(s.hero.level, tier * 5), rarity, slot, source: 'raid', now, weaponPref: classWeapon(s.job.path) });
-  for (const k of ['atk', 'def', 'hp', 'luck']) item[k] = Math.round(item[k] * RAID_GEAR_MULT);
-  item.name = `${boss.set}의 ${slot === 'weapon' ? RAID_WEAPON_NAMES[item.weaponType] : RAID_SLOT_NAMES[slot]}`;
-  item.raid = tier;
-  return item;
+  return makeRaidItem(rng, { tier, level: Math.max(s.hero.level, tier * 5), rarity, slot, weaponPref: classWeapon(s.job.path), now });
 }
 
 /** 레이드 보물상자: 레이드 전용 장비 1개(+확률로 1개 더), 골드·보석·경험치, 확률로 황금 상자 장비 */

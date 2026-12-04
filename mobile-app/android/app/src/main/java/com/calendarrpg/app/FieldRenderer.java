@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.Shader;
@@ -56,6 +57,8 @@ final class FieldRenderer {
     final int style;
     private final Paint p = new Paint();
     private final Paint bp = new Paint();
+    /** 스킬 이펙트 · 투사체 그리기 (도트 좌표, y = 땅에서 위로) */
+    private final CanvasPainter painter = new CanvasPainter();
     /** 보스 자세 계산용 (매 프레임 새로 만들지 않는다) */
     private final Field.Pose bossPose = new Field.Pose();
     private final Paint ko = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -238,27 +241,8 @@ final class FieldRenderer {
             }
         }
 
-        // 슬라임
-        for (Field.Slime s : f.slimes) {
-            String frame = s.flash > 0 ? "hurt" : s.squash > 0 ? "squash" : (!s.onGround || s.stretch > 0) ? "stretch" : "idle";
-            Bitmap spr = slime(s.color, frame, s.face < 0, s.flash > 0.06f);
-            int w = spr.getWidth() * s.size;
-            int hh = spr.getHeight() * s.size;
-            if (s.dead) bp.setAlpha(Math.round(255 * Math.max(0, 1 - s.deadT / 0.25f)));
-            int x0 = Math.round(s.x - w / 2f);
-            int y0 = H - hh - Math.round(s.y);
-            dst.set(x0, y0, x0 + w, y0 + hh);
-            c.drawBitmap(spr, null, dst, bp);
-            if ("king".equals(s.kind)) {
-                Bitmap cr = sprite("crown");
-                int topOff = "squash".equals(frame) ? 8 : "stretch".equals(frame) ? 0 : 4;
-                c.drawBitmap(cr, Math.round(s.x - cr.getWidth() / 2f), y0 + topOff - 2, bp);
-            }
-            bp.setAlpha(255);
-            if (!s.dead && f.time - s.lastHurt < 4 && s.hp < s.maxHp) {
-                drawBar(c, s.x, y0 - 3, 10 * s.size, s.hp / s.maxHp, 0xffff6d6d, 1);
-            }
-        }
+        // 몬스터 (단계 몬스터 · 보물 슬라임 · 던전 슬라임 · 단계 보스)
+        for (Field.Slime s : f.slimes) drawMob(c, f, s);
 
         // 함께 싸우는 파티원 (보스전)
         if ("dungeon".equals(f.scene)) {
@@ -292,6 +276,8 @@ final class FieldRenderer {
         }
         placeFront(c, f);
         drawBossFx(c, f);
+        drawSkills(c, f);
+        drawStage(c, f);
 
         // 파티클 (puff = 다리 뒤 구름먼지: 점점 커지며 흐려짐)
         for (Field.Part q : f.parts) {
@@ -331,7 +317,11 @@ final class FieldRenderer {
         if (h.sit) return h.chew > 0 ? "blink" : "idle0";
         if (h.walking && h.run) return ((int) Math.floor(h.anim * 14)) % 2 == 1 ? "walk0" : "walk1";
         switch (h.state) {
-            case "attack": return h.t < 0.12f ? "atk0" : h.t < 0.24f ? "atk1" : "atk2";
+            case "attack": {
+                // 공격 속도가 빠르면 동작도 빠르게 (battle.js 와 같은 비율)
+                float d = h.atkDur > 0 ? h.atkDur : 0.36f;
+                return h.t < d / 3 ? "atk0" : h.t < d * 2 / 3 ? "atk1" : "atk2";
+            }
             case "hurt": return "hurt";
             case "faint": return "faint";
             case "cheer": return "walk1";
@@ -340,6 +330,130 @@ final class FieldRenderer {
                 if (h.walking) return ((int) Math.floor(h.anim * 8)) % 2 == 1 ? "walk0" : "walk1";
                 if (h.anim % 4 < 0.12f) return "blink";
                 return ((int) Math.floor(h.anim * 1.6f)) % 2 == 1 ? "idle1" : "idle0";
+        }
+    }
+
+    /* ── 스킬 이펙트 · 원거리 투사체 (battle.js 의 drawFxAll 과 같은 순서) ─────────────── */
+
+    /** 도트 캔버스에 그리는 도구: 사각 도트와 더하기 합성 광원 */
+    private static final class CanvasPainter extends SkillFx.Painter {
+        Canvas cv;
+        private final Paint fill = new Paint();
+        private final Paint light = new Paint();
+
+        CanvasPainter() {
+            light.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
+        }
+
+        @Override
+        int H() { return H; }
+
+        @Override
+        void px(float x, float y, float w, float h, int color, float a) {
+            if (a <= 0.01f || w <= 0 || h <= 0) return;
+            int hh = Math.max(1, Math.round(h));
+            int x0 = Math.round(x);
+            int y0 = H - Math.round(y) - hh;
+            fill.setColor(color);
+            fill.setAlpha(Math.round(Color.alpha(color) * Math.min(1, a)));
+            cv.drawRect(x0, y0, x0 + Math.max(1, Math.round(w)), y0 + hh, fill);
+        }
+
+        @Override
+        void glow(float x, float y, float r, int color, float a) {
+            if (a <= 0.01f || r <= 0) return;
+            float cx = x + 0.5f;
+            float cy = H - 1 - y + 0.5f;
+            int c0 = (color & 0x00ffffff) | (Math.round(255 * Math.min(1, a)) << 24);
+            light.setShader(new RadialGradient(cx, cy, r, c0, color & 0x00ffffff, Shader.TileMode.CLAMP));
+            cv.drawRect(cx - r, cy - r, cx + r, cy + r, light);
+            light.setShader(null);
+        }
+    }
+
+    private void drawSkills(Canvas c, Field f) {
+        if (f.shots.isEmpty() && f.skillFx.isEmpty() && f.hitFx.isEmpty() && f.hero.castT <= 0) return;
+        painter.cv = c;
+        for (SkillFx.Shot sh : f.shots) SkillFx.drawShot(sh, painter);
+        for (SkillFx.Fx fx : f.skillFx) SkillFx.drawFx(fx, painter);
+        for (SkillFx.HitFx e : f.hitFx) {
+            float u = e.t / e.life;
+            if ("muzzle".equals(e.kind)) painter.glow(e.x, e.y, 5, e.color, 0.9f * (1 - u));
+            else if ("mob".equals(e.kind)) StageFx.drawMobHit(e.x, e.y, e.color, u, painter);
+            else SkillFx.drawShotHit(e.kind, e.x, e.y, e.color, u, painter);
+        }
+        Field.Hero h = f.hero;
+        if (h.castT > 0 && !h.hidden) painter.glow(h.x, h.y + 10, 14, h.castColor, 0.6f * (h.castT / 0.35f));
+        painter.cv = null;
+    }
+
+    /** 단계 몬스터 · 보스 스킬 (예고 · 효과 · 투사체 · 원거리 몬스터 힘 모으기), battle.js 의 drawStageFx */
+    private void drawStage(Canvas c, Field f) {
+        painter.cv = c;
+        for (Field.Slime s : f.slimes) {
+            if (s.dead) continue;
+            if ("boss".equals(s.kind) && s.cast != null && "tele".equals(s.cast.phase) && s.skill != null) StageFx.drawTele(s, s.cast, s.skill, painter, W);
+            if (s.aimT > 0) {
+                float[] m = Field.mobMouth(s);
+                painter.glow(m[0], m[1], 3 + 4 * (1 - s.aimT / Field.AIM_TIME), s.projColor, 0.55f);
+            }
+        }
+        for (Field.Hazard z : f.hazards) StageFx.drawHazard(z, painter, W);
+        for (Field.MobShot sh : f.mobShots) StageFx.drawMobShot(sh, painter);
+        painter.cv = null;
+    }
+
+    /** 몬스터 그림 고르기 (battle.js 의 mobFrame): 통통 뛰는 체형은 납작 · 늘어남, 걷기 · 날기는 두 그림을 번갈아, 쏘거나 스킬을 쓸 때는 공격 그림 */
+    String mobFrame(Field.Slime s) {
+        boolean casting = s.cast != null && s.skill != null
+                && ("tele".equals(s.cast.phase) || (!"charge".equals(s.skill.kind) && s.cast.t < Field.BOSS_RECOVER));
+        if ("hop".equals(s.move)) {
+            if (s.flash > 0 && archHas(s.arch, "hurt")) return "hurt";
+            if (s.aimT > 0 || casting) return "atk";
+            if (s.squash > 0) return "squash";
+            if (!s.onGround || s.stretch > 0) return "stretch";
+            return "idle";
+        }
+        if (s.aimT > 0 || casting) return "atk";
+        if ("fly".equals(s.move)) return ((int) Math.floor((s.t + s.phase) * 7)) % 2 == 1 ? "move" : "idle";
+        return s.walking ? (((int) Math.floor((s.t + s.phase) * 6)) % 2 == 1 ? "move" : "idle") : "idle";
+    }
+
+    private void drawMob(Canvas c, Field f, Field.Slime s) {
+        String frame = mobFrame(s);
+        Bitmap spr = mob(s.color, s.arch, frame, s.face < 0, s.flash > 0.06f);
+        int w = spr.getWidth() * s.size;
+        int hh = spr.getHeight() * s.size;
+        if (s.dead) bp.setAlpha(Math.round(255 * Math.max(0, 1 - s.deadT / 0.25f)));
+        int x0 = Math.round(s.x - w / 2f);
+        int y0 = H - hh - Math.round(s.y);
+        dst.set(x0, y0, x0 + w, y0 + hh);
+        c.drawBitmap(spr, null, dst, bp);
+        // 왕관 · 뿔 (왕 · 보스)
+        if ("king".equals(s.kind) || s.crown || s.horns) {
+            int top = y0 + mobTop(s.arch, frame) * s.size;
+            if (s.horns) {
+                int k = s.size;
+                int hx = Math.round(s.x);
+                dst.set(hx - 6 * k, top - 3 * k, hx - 2 * k, top + 2 * k);
+                c.drawBitmap(horn(false), null, dst, bp);
+                dst.set(hx + 2 * k, top - 3 * k, hx + 6 * k, top + 2 * k);
+                c.drawBitmap(horn(true), null, dst, bp);
+            }
+            if ("king".equals(s.kind) || s.crown) {
+                Bitmap cr = sprite("crown");
+                c.drawBitmap(cr, Math.round(s.x - cr.getWidth() / 2f), top - cr.getHeight() + 2, bp);
+            }
+        }
+        bp.setAlpha(255);
+        if (s.dead) return;
+        if ("boss".equals(s.kind)) {
+            // 보스 체력바 + 이름 (머리 위)
+            int by = y0 - 5;
+            drawBar(c, s.x, by, 30, s.hp / Math.max(1, s.maxHp), s.skill != null ? s.skill.color : 0xffff4d6d, 2);
+            sign(s.name, s.x, H - by + 3, 0xffffe9a8, 9);
+        } else if (f.time - s.lastHurt < 4 && s.hp < s.maxHp) {
+            drawBar(c, s.x, y0 - 3, 10 * s.size, s.hp / Math.max(1, s.maxHp), 0xffff6d6d, 1);
         }
     }
 
@@ -460,9 +574,11 @@ final class FieldRenderer {
             return;
         }
         boolean night = isNight();
-        String key = width + "x" + height + ":" + S + ":" + (ox - left) + ":" + (oy - top) + ":" + night;
+        // 사냥터 단계마다 풀밭 · 언덕 색이 다르다
+        int[] ground = groundPalette(f.stage, night);
+        String key = width + "x" + height + ":" + S + ":" + (ox - left) + ":" + (oy - top) + ":" + night + ":" + java.util.Arrays.toString(ground);
         if (bg == null || !key.equals(bgKey)) {
-            bg = buildBackground(night);
+            bg = buildBackground(night, ground);
             bgKey = key;
         }
         c.drawBitmap(bg, left, top, null);
@@ -488,7 +604,39 @@ final class FieldRenderer {
         return mix(c1, c2, Math.min(1, (hq - H) / 340f));
     }
 
-    private Bitmap buildBackground(boolean night) {
+    /** 먼 언덕 · 가까운 언덕 · 풀 · 밝은 풀 · 어두운 풀 (단계 배경 색, 없으면 원래 사냥터 색) */
+    static int[] groundPalette(Field.StageInfo st, boolean night) {
+        // 0 먼 언덕 · 1 가까운 언덕 · 2 풀밭 · 3 풀 밝은 줄 · 4 풀 그늘 · 5~7 배경화면의 땅 아래 흙 (바탕 · 알갱이 · 윗줄)
+        int[] def = night
+                ? new int[]{0xff2a2142, 0xff1f1934, 0xff2b6d3b, 0xff3f9b55, 0xff22552f, 0xff2b1d14, 0xff3b281c, 0xff1c130d}
+                : new int[]{0xff9cc4e4, 0xff6fae7a, 0xff4f9a45, 0xff7ee07f, 0xff3f7f3a, 0xff5a3d26, 0xff7a5232, 0xff3b281c};
+        if (st == null || st.grass == 0) return def;
+        int[] day = {pick(st.far, def[0]), pick(st.hill, def[1]), st.grass, pick(st.light, def[3]), pick(st.dark, def[4])};
+        int[] g;
+        if (!night) g = day;
+        else if (st.nGrass != 0) g = new int[]{pick(st.nFar, def[0]), pick(st.nHill, def[1]), st.nGrass, pick(st.nLight, def[3]), pick(st.nDark, def[4])};
+        // 밤: 언덕은 밤하늘 실루엣 쪽으로, 풀밭은 어둡게
+        else g = new int[]{mix(day[0], 0xff2a2142, 0.7f), mix(day[1], 0xff1f1934, 0.7f), mix(day[2], 0xff0f0d1f, 0.5f), mix(day[3], 0xff0f0d1f, 0.5f), mix(day[4], 0xff0f0d1f, 0.5f)};
+        // 흙: 1단계는 원래 흙색, 다른 단계는 그 단계 풀 그늘색을 어둡게 (설원은 언 땅, 심연은 보랏빛 땅)
+        int[] out = java.util.Arrays.copyOf(g, 8);
+        if (st.n <= 1) {
+            out[5] = def[5];
+            out[6] = def[6];
+            out[7] = def[7];
+        } else {
+            int shade = night ? 0xff0f0d1f : 0xff1a120c;
+            out[5] = mix(g[4], shade, night ? 0.55f : 0.5f);
+            out[6] = mix(g[4], shade, night ? 0.35f : 0.28f);
+            out[7] = mix(g[4], 0xff000000, night ? 0.75f : 0.6f);
+        }
+        return out;
+    }
+
+    private static int pick(int v, int def) {
+        return v != 0 ? v : def;
+    }
+
+    private Bitmap buildBackground(boolean night, int[] ground) {
         Bitmap b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint q = new Paint();
@@ -549,8 +697,8 @@ final class FieldRenderer {
             }
         }
         // 먼 언덕 · 가까운 언덕 (세계 좌표)
-        int far = night ? 0xff2a2142 : 0xff9cc4e4;
-        int near = night ? 0xff1f1934 : 0xff6fae7a;
+        int far = ground[0];
+        int near = ground[1];
         float hf = 10;
         float hn = 5;
         Random hr = new Random(11);
@@ -575,9 +723,9 @@ final class FieldRenderer {
             c.drawRect(px, grassTop - Math.round(nearH[x - x0]) * S, px + S, grassTop, q);
         }
         // 풀밭: 세계 맨 아래 3줄 (용사 발이 닿는 곳)
-        int grass = night ? 0xff2b6d3b : 0xff4f9a45;
-        int grassLight = night ? 0xff3f9b55 : 0xff7ee07f;
-        int grassDark = night ? 0xff22552f : 0xff3f7f3a;
+        int grass = ground[2];
+        int grassLight = ground[3];
+        int grassDark = ground[4];
         q.setColor(grass);
         c.drawRect(0, grassTop, width, gy, q);
         q.setColor(grassLight);
@@ -593,16 +741,16 @@ final class FieldRenderer {
         }
         // 배경화면: 땅 아래 흙
         if (gy < height) {
-            q.setColor(night ? 0xff2b1d14 : 0xff5a3d26);
+            q.setColor(ground[5]);
             c.drawRect(0, gy, width, height, q);
-            q.setColor(night ? 0xff3b281c : 0xff7a5232);
+            q.setColor(ground[6]);
             Random sr = new Random(5);
             for (int i = 0; i < (width / S) * 3; i++) {
                 int x = sr.nextInt(Math.max(1, width / S)) * S;
                 int y = gy + (2 + sr.nextInt(Math.max(1, (height - gy) / S))) * S;
                 c.drawRect(x, y, x + S, y + S, q);
             }
-            q.setColor(night ? 0xff1c130d : 0xff3b281c);
+            q.setColor(ground[7]);
             c.drawRect(0, gy, width, gy + S, q);
         }
         twinkle = new int[tw.size()];
@@ -1284,6 +1432,73 @@ final class FieldRenderer {
         Bitmap b = PixelArt.slime(ctx, frame, color, 1, flip);
         if (!flash) return b;
         return white("sw|" + color + "|" + frame + "|" + flip, b);
+    }
+
+    /** 체형 그림 묶음 (sprites.json 의 monsters.archs) */
+    private JSONObject arch(String arch) {
+        JSONObject mons = data().optJSONObject("monsters");
+        JSONObject archs = mons == null ? null : mons.optJSONObject("archs");
+        if (archs == null) return null;
+        JSONObject a = archs.optJSONObject(arch);
+        return a != null ? a : archs.optJSONObject("slime");
+    }
+
+    private boolean archHas(String arch, String frame) {
+        JSONObject a = arch(arch);
+        JSONObject fr = a == null ? null : a.optJSONObject("frames");
+        return fr != null && fr.has(frame);
+    }
+
+    /** 몬스터 색 (몬스터마다 정한 색, 없으면 슬라임 색) */
+    private JSONObject mobPal(String key) {
+        JSONObject mons = data().optJSONObject("monsters");
+        JSONObject pals = mons == null ? null : mons.optJSONObject("pals");
+        JSONObject pl = pals == null || key == null ? null : pals.optJSONObject(key);
+        if (pl != null) return pl;
+        JSONObject sl = data().optJSONObject("slime");
+        JSONObject colors = sl == null ? null : sl.optJSONObject("colors");
+        if (colors == null) return null;
+        pl = key == null ? null : colors.optJSONObject(key);
+        return pl != null ? pl : colors.optJSONObject("green");
+    }
+
+    /** 사냥터 몬스터 그림 (체형 그림 × 몬스터 색). flash = 맞았을 때 하얗게 */
+    private Bitmap mob(String key, String arch, String frame, boolean flip, boolean flash) {
+        String ck = "mb|" + key + "|" + arch + "|" + frame + "|" + flip;
+        Bitmap b = cached(ck);
+        if (b == null) {
+            JSONObject a = arch(arch);
+            JSONObject fr = a == null ? null : a.optJSONObject("frames");
+            JSONArray rowsArr = fr == null ? null : fr.optJSONArray(frame);
+            if (rowsArr == null && fr != null) rowsArr = fr.optJSONArray("idle");
+            if (rowsArr == null) return slime(key, frame, flip, flash);
+            b = rows(ck, rowsArr, mobPal(key), flip);
+        }
+        return flash ? white(ck + "|w", b) : b;
+    }
+
+    /** 그림에서 맨 위 칠해진 줄 (왕관 · 뿔 자리) */
+    private final Map<String, Integer> topRows = new java.util.HashMap<>();
+
+    private int mobTop(String arch, String frame) {
+        String k = arch + "|" + frame;
+        Integer v = topRows.get(k);
+        if (v != null) return v;
+        JSONObject a = arch(arch);
+        JSONObject fr = a == null ? null : a.optJSONObject("frames");
+        JSONArray rowsArr = fr == null ? null : fr.optJSONArray(frame);
+        if (rowsArr == null && fr != null) rowsArr = fr.optJSONArray("idle");
+        int i = 0;
+        if (rowsArr != null) {
+            while (i < rowsArr.length() - 1 && rowsArr.optString(i).replace(".", "").isEmpty()) i++;
+        }
+        topRows.put(k, i);
+        return i;
+    }
+
+    private Bitmap horn(boolean flip) {
+        JSONObject h = data().optJSONObject("horn");
+        return rows("horn|" + (flip ? 1 : 0), h == null ? null : h.optJSONArray("rows"), h == null ? null : h.optJSONObject("palette"), flip);
     }
 
     private Bitmap chest(boolean open, boolean gold) {

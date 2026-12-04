@@ -5,6 +5,8 @@ import {
   currentJob, jobBonus, jobSkill, nextJobs, jobCost,
 } from '../../core/jobs.js';
 import { combatPower, heroStats } from '../../core/progression.js';
+import { autoSkillOf, passiveOf, autoDesc, passiveDesc, attackOf, FX_LABELS } from '../../core/skills.js';
+import { openItemDetail } from './forms.js';
 import { uiIcon, gemIcon, weaponIcon, itemIcon } from '../shared/sprite-canvas.js';
 import { esc, openModal, confirmDialog, toast } from './ui.js';
 import { sfx } from '../shared/sfx.js';
@@ -44,6 +46,22 @@ function canAfford(state, job) {
     && Object.entries(c.gems).every(([g, n]) => (state.gems[g] || 0) >= n);
 }
 
+/** 직업의 자동 시전 스킬 · 패시브 (a = 옵션 반영 값이 있으면 그 값으로) */
+function skillLines(job, a = null) {
+  const auto = a || autoSkillOf(job.id);
+  const pas = passiveOf(job.id);
+  return `
+    ${auto ? `<div class="job-skill auto" style="--sc:${auto.color}"><i></i><b>자동 「${esc(auto.name)}」</b> <span>${esc(autoDesc(auto))} · ${FX_LABELS[auto.fx] || ''}</span></div>` : ''}
+    ${pas ? `<div class="job-skill passive"><i></i><b>패시브 「${esc(pas.name)}」</b> <span>${esc(passiveDesc(pas))}</span></div>` : ''}`;
+}
+
+/** 기본 공격 한 줄: 근접(밀쳐내기) · 원거리(사거리) */
+function attackLine(atk) {
+  return atk.kind === 'melee'
+    ? `기본 공격: 근접 베기 · 사거리 ${atk.range} · 적을 밀쳐냄`
+    : `기본 공격: ${esc(atk.label || '원거리')} · 사거리 ${atk.range} · 밀쳐내지 않음`;
+}
+
 function optionCard(state, job) {
   const kids = job.children.map((id) => JOBS[id].name).join(' · ');
   return `
@@ -54,6 +72,8 @@ function optionCard(state, job) {
       <div class="job-opt-body">
         <div>${bonusLine(job.bonus)}</div>
         <div>필살기 「${esc(job.skill.name)}」 ×${job.skill.mult}${job.tier === 1 ? ` · ${WEAPON_LABELS[job.weapon]} 사용` : ''}</div>
+        ${job.tier === 1 ? `<div class="muted small">${attackLine(attackOf(job.weapon))}</div>` : ''}
+        ${skillLines(job)}
         ${kids ? `<div class="muted small">다음 갈래: ${esc(kids)}</div>` : ''}
       </div>
       <div class="job-opt-foot"><span class="job-cost">${costHtml(state, job)}</span>
@@ -80,11 +100,14 @@ export function openJobs(ctx) {
     const sk = jobSkill(path);
     const next = nextJobs(path);
     const tier = path.length;
+    const st = heroStats(s);
     el.querySelector('.job-body').innerHTML = `
       <div class="job-path">${['초보자', ...path.map((id) => JOBS[id].name)].map((n, i) => `<span class="jp ${i === path.length ? 'cur' : ''}"><small>${i ? TIER_LABEL[i] : '시작'}</small>${esc(n)}</span>`).join('<span class="jt-arrow">›</span>')}</div>
       <div class="job-now">
         <div>${cur ? `<b style="color:${cur.color}">${esc(cur.name)}</b> · ${esc(cur.desc)}` : '<b>초보자</b> · 아무 무기나 쓸 수 있어요'}</div>
         <div class="muted small">보너스 ${bonusLine(b) || '없음'} · 필살기 「${esc(sk.name)}」 ×${sk.mult} · 전투력 ${fmt(combatPower(s))}</div>
+        <div class="muted small">${attackLine(st.attack)}</div>
+        ${path.length ? `<div class="job-kit">${path.map((id, i) => skillLines(JOBS[id], st.autos[i])).join('')}</div>` : '<div class="muted small">전직하면 차수마다 자동 시전 스킬 1개와 패시브 1개를 얻어요.</div>'}
       </div>
       ${tier < 3 ? `
         <div class="section-title">${uiIcon('star', 1)} ${tier + 1}차 전직 <span class="muted">레벨 ${JOB_LEVELS[tier]}부터 · 지금 Lv.${s.hero.level}</span></div>
@@ -144,10 +167,15 @@ function celebrate(ctx, ev) {
       <div class="reward-list">
         <div>${uiIcon('star', 2)} 보너스 ${bonusLine(job.bonus)}</div>
         <div>${uiIcon('flame', 2)} 필살기 「${esc(job.skill.name)}」 ×${job.skill.mult}</div>
-        ${ev.item ? `<div class="t-${ev.item.rarity}">${itemIcon(ev.item, 2)} ${esc(ev.item.name)} 획득 · 장착</div>` : ''}
+        <div class="job-kit">${skillLines(job)}</div>
+        ${ev.item ? `<button class="btn small ghost t-${ev.item.rarity}" data-a="weapon">${itemIcon(ev.item, 2)} ${esc(ev.item.name)} 획득 · 장착 (자세히)</button>` : ''}
       </div>
       <div class="muted small">전투력 ${fmt(combatPower(ctx.state))} · 가방의 ${heroStats(ctx.state).job ? WEAPON_LABELS[job.weapon] : '무기'}만 장착할 수 있어요</div>
       <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok" autofocus>확인</button></div>
-    </div>`, (el, close) => el.querySelector('[data-a=ok]').addEventListener('click', close));
+    </div>`, (el, close) => {
+    el.querySelector('[data-a=ok]').addEventListener('click', close);
+    const w = el.querySelector('[data-a=weapon]');
+    if (w) w.addEventListener('click', () => { close(); openItemDetail(ctx, ev.item); });
+  });
   toast(`${uiIcon('star', 1)} ${job.tier}차 전직! <b>${esc(job.name)}</b>`, { kind: 'level', life: 3200 });
 }

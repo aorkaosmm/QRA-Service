@@ -446,7 +446,7 @@ function registerIpc() {
 
   ipcMain.on('rpg:battle-report', (_e, report) => {
     try {
-      dispatch({ type: 'battle/report', payload: report }, { silent: true });
+      dispatch({ type: 'battle/report', payload: report });
     } catch (err) {
       console.error('[battle-report]', err.message);
     }

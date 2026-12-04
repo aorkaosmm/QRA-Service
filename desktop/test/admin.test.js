@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createInitialState, applyAction, migrate, isAdmin, ADMIN_LIMITS } from '../src/core/engine.js';
 import { heroStats, addXp } from '../src/core/progression.js';
 import { baseItemStats, generateItem } from '../src/core/items.js';
+import { baseById } from '../src/core/item-db.js';
 import { createRng } from '../src/core/rng.js';
 import { effectiveStats, enhanceCap, potLineCount } from '../src/core/forge.js';
 import { JOBS } from '../src/core/jobs.js';
@@ -164,6 +165,17 @@ test('장비 만들기: 기준 능력치 · +30(돌파 자동) · 각성 · 잠�
   assert.deepEqual(f.enh, { lv: 12, fails: 0, breaks: 0, awaken: 0 });
   assert.deepEqual(f.pot, { grade: 'unique', lines: [{ k: 'crit', v: 9, g: 'unique' }, { k: 'gold', v: 1, g: 'unique' }] });
   assert.equal(effectiveStats(f).atk > 7, true); // 강화 보너스 반영
+  // 부위 · 등급이 바뀌면 바탕 · 옵션도 망토(영웅)에 맞게 새로 (세트 표시는 사라진다)
+  assert.ok(it.base && baseById(it.base).slot === 'weapon');
+  assert.equal(baseById(f.base).slot, 'cape');
+  assert.equal(f.set, undefined);
+  assert.equal(f.uid, undefined);
+  assert.ok(f.mods.filter((m) => m.a === 'p' || m.a === 's').length >= 3); // 영웅 = 접두 · 접미 3~6개
+  // 부위 · 등급을 그대로 두고 고치면 옵션은 그대로
+  const same = act(fix, 'admin/item', { id: it.id, slot: 'cape', rarity: 'epic', weaponType: 'sword', level: 60 }).state.inventory.find((x) => x.id === it.id);
+  assert.deepEqual(same.mods, f.mods);
+  assert.equal(same.base, f.base);
+  assert.equal(same.name, '고친 망토');
   // 강화 · 잠재 없애기, 레이드 표시 없애기
   const plain = act(fix, 'admin/item', { id: it.id, enh: { lv: 0, breaks: 0, awaken: 0 }, pot: null, raid: 0 }).state.inventory.find((x) => x.id === it.id);
   assert.equal(plain.enh, undefined);
@@ -196,13 +208,14 @@ test('장비 만들기: 능력치를 직접 주면 그 값, 가방이 가득 차
 test('기준 능력치는 드롭 장비 능력치 범위의 가운데 값', () => {
   assert.deepEqual(baseItemStats({ slot: 'weapon', rarity: 'legendary', level: 10 }), { atk: 54, def: 0, hp: 0, luck: 8 });
   assert.deepEqual(baseItemStats({ slot: 'armor', rarity: 'common', level: 1 }), { atk: 0, def: 3, hp: 12, luck: 0 });
-  // 무작위 장비는 기준의 ±15% 안
-  for (let i = 0; i < 200; i++) {
-    const rng = createRng(`base|${i}`);
-    const it = generateItem(rng, { level: 40, rarity: 'epic', slot: 'helmet' });
-    const b = baseItemStats({ slot: 'helmet', rarity: 'epic', level: 40 });
-    assert.ok(Math.abs(it.hp - b.hp) <= b.hp * 0.16 + 2, `${it.hp} vs ${b.hp}`);
+  // 무작위 장비(바탕 · 옵션에 따라 흔들림)의 평균이 기준 근처
+  const b = baseItemStats({ slot: 'helmet', rarity: 'epic', level: 40 });
+  let def = 0;
+  for (let i = 0; i < 300; i++) {
+    const it = generateItem(createRng(`base|${i}`), { level: 40, rarity: 'epic', slot: 'helmet' });
+    def += it.def;
   }
+  assert.ok(Math.abs(def / 300 - b.def) <= b.def * 0.15, `${def / 300} vs ${b.def}`);
 });
 
 test('던전 · 레이드 · 필드 보스 · 동전 · 천장 되돌리기', () => {

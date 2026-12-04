@@ -8,7 +8,7 @@ import { resolveApi } from '../shared/api.js';
 import { uiIcon, drawHero } from '../shared/sprite-canvas.js';
 import { setSoundEnabled, sfx } from '../shared/sfx.js';
 import { esc, toast, floatText, isModalOpen } from './ui.js';
-import { openLoot } from './forms.js';
+import { openChest, chestKindFor } from './chest-open.js';
 import { calendarView } from './views/calendar.js';
 import { todayView } from './views/today.js';
 import { bagView } from './views/bag.js';
@@ -326,11 +326,13 @@ async function main() {
       setTimeout(pumpLoot, 400);
       return;
     }
-    const { item, title } = lootQueue.shift();
+    const { item, title, kind } = lootQueue.shift();
     lootShowing = true;
-    sfx(item.rarity === 'legendary' ? 'legendary' : 'loot');
-    openLoot(ctx, item, {
+    // 상자 개봉 연출 (소리는 상자가 열릴 때)
+    openChest(ctx, {
+      kind,
       title,
+      items: [item],
       onClose: () => {
         lootShowing = false;
         setTimeout(pumpLoot, 150);
@@ -359,8 +361,8 @@ async function main() {
           if (ev.streak >= 3) toast(`${uiIcon('flame', 1)} ${ev.streak}일 연속 달성! 보너스 경험치`, { life: 1800 });
           if (ev.source === 'perfect') toast(`${uiIcon('crown', 1)} 퍼펙트 데이! 오늘의 일일임무를 모두 끝냈어요`, { kind: 'level', life: 3200 });
           if (ev.item) {
-            const title = ev.source === 'perfect' ? '퍼펙트 데이 보너스 상자!' : ev.source === 'shop' ? `${ev.title} 개봉!` : ev.source === 'fieldBoss' || ev.source === 'raid' ? `${ev.title} 보상!` : `「${ev.title}」 완료 보상!`;
-            lootQueue.push({ item: ev.item, title });
+            const title = ev.source === 'perfect' ? '퍼펙트 데이 보너스 상자!' : ev.source === 'shop' ? `${ev.title} 개봉!` : ev.source === 'fieldBoss' || ev.source === 'raid' ? `${ev.title} 보상!` : ev.source === 'fieldStage' ? `${ev.title}!` : `「${ev.title}」 완료 보상!`;
+            lootQueue.push({ item: ev.item, title, kind: chestKindFor(ev.source, ev.key) });
           }
           if (ev.soldOverflow) toast(`가방이 가득 차서 자동 판매 (+${ev.soldOverflow}G)`);
           break;
@@ -377,7 +379,7 @@ async function main() {
           $('hero-lv').parentElement.classList.remove('pulse');
           void $('hero-lv').offsetWidth;
           $('hero-lv').parentElement.classList.add('pulse');
-          if (ev.item) lootQueue.push({ item: ev.item, title: `레벨 ${ev.level} 달성 보상!` });
+          if (ev.item) lootQueue.push({ item: ev.item, title: `레벨 ${ev.level} 달성 보상 상자!`, kind: chestKindFor('levelup') });
           break;
         case 'sold':
           sfx('coin');
@@ -392,6 +394,18 @@ async function main() {
           break;
         case 'auctionExpired':
           toast(`경매장: ${esc(ev.name)} 기간이 끝나 정산함으로 돌아왔어요`, { life: 3000 });
+          break;
+        case 'fieldStage':
+          // 사냥터 단계 보스 처치 → 다음 단계 (보상 상자는 reward 로 따로 열린다)
+          sfx('levelup');
+          toast(ev.final
+            ? `${uiIcon('crown', 1)} 마지막 사냥터의 보스 「${esc(ev.boss)}」를 쓰러뜨렸어요!`
+            : `${uiIcon('crown', 1)} 「${esc(ev.boss)}」 처치! 사냥터 <b>${ev.to}단계 「${esc(ev.name)}」</b> 개방`, { kind: 'level', life: 4200 });
+          break;
+        case 'fieldLoot':
+          // 사냥 중 몬스터가 떨어뜨린 장비 (상자 연출 없이 알림만)
+          for (const it of ev.items || []) toast(`${uiIcon('bag', 1)} 사냥터에서 <span class="t-${it.rarity}">${esc(it.name)}</span> 획득`, { life: 2600 });
+          if (ev.sold) toast(`가방이 가득 차서 자동 판매 (+${ev.sold}G)`);
           break;
         case 'dayChanged':
           ctx.today = ev.day;

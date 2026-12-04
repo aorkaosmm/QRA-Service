@@ -212,6 +212,14 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
         case 'levelUp':
           push('system', null, `레벨 ${ev.level} 달성!`);
           break;
+        case 'fieldStage':
+          push('system', null, ev.final ? `사냥터 마지막 보스 「${ev.boss}」 처치!` : `사냥터 ${ev.from}단계 보스 「${ev.boss}」 처치! ${ev.to}단계 「${ev.name}」로`);
+          break;
+        case 'fieldLoot':
+          for (const it of ev.items || []) {
+            if (it.rarity === 'legendary' || it.rarity === 'epic') push('system', null, `사냥터에서 ${RARITIES[it.rarity].label} 장비 「${it.name}」을(를) 주웠어요!`);
+          }
+          break;
         case 'jobAdvance':
           push('system', null, `${ev.tier}차 전직! ${ev.name}이(가) 되었어요 (필살기 「${ev.skill.name}」)`);
           if (ctx.state.social.guild) setTimeout(() => botSay('guild', { reply: true }), 1500);

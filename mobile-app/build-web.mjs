@@ -12,6 +12,7 @@ import {
   KEEPER, KEEPER_WALK, KEEPER_PAL, SOUP, SOUP_PAL, MEAT, MEAT_PAL, TRAY, TRAY_PAL,
 } from '../desktop/src/shared/sprites.js';
 import { GEMS } from '../desktop/src/core/constants.js';
+import { MONSTER_ARCHS, MONSTER_PALETTES } from '../desktop/src/shared/monsters.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.join(here, '..', 'desktop');
@@ -82,6 +83,11 @@ const sprites = {
     parts,
   },
   slime: { frames: SLIME_FRAMES, colors: Object.fromEntries(Object.entries({ ...SLIME_COLORS, ...MONSTER_COLORS }).map(([k, v]) => [k, pal(v)])) },
+  // 사냥터 단계 몬스터 · 보스: 체형별 그림 묶음(idle · move · atk · squash · stretch · hurt) + 몬스터마다 색 (monsters.js)
+  monsters: {
+    archs: Object.fromEntries(Object.entries(MONSTER_ARCHS).map(([k, a]) => [k, { move: a.move, w: a.w, h: a.h, frames: a.frames }])),
+    pals: Object.fromEntries(Object.entries(MONSTER_PALETTES).map(([k, v]) => [k, pal(v)])),
+  },
   // 하나의 필드(앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 위젯)가 같이 쓰는 그림
   chest: { closed: CHEST_CLOSED, open: CHEST_OPEN, palette: pal(CHEST_PALETTE), gold: pal(CHEST_GOLD_PALETTE) },
   items: {

@@ -8,6 +8,29 @@ import { itemScore, sellPrice } from '../../../core/items.js';
 import { itemIcon, slotIcon, uiIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog } from '../ui.js';
 import { openItemDetail } from '../forms.js';
+import { modText } from '../../../core/mods.js';
+
+const r1 = (v) => Math.round(v * 1000) / 10;
+
+/** 세부 능력치: 기본 공격(사거리) · 전투 옵션 · 원소 피해 · 세트 효과 (장비 옵션 · 패시브 · 세트를 모두 더한 값) */
+function detailHtml(st) {
+  const atk = st.attack;
+  const rows = [
+    ['기본 공격', atk.kind === 'melee' ? `근접 · 사거리 ${atk.range}` : `원거리 · 사거리 ${atk.range}`],
+    ['치명타 피해', `×${st.critMult.toFixed(2)}`],
+  ];
+  const pairs = [['aspd', st.aspd], ['skillDmg', st.skillDmg], ['cdr', st.cdr], ['multicast', st.multicast], ['boss', st.bossBonus], ['range', st.range],
+    ['leech', st.leech], ['regen', st.regen], ['dodge', st.dodge], ['onKill', st.onKill], ['move', st.move], ['gold', st.goldBonus], ['xp', st.xpBonus]];
+  const mods = pairs.filter(([, v]) => v > 0).map(([k, v]) => `<div class="mod-row">${esc(modText(k, r1(v)))}</div>`);
+  for (const k of ['fire', 'cold', 'lightning']) if (st.elem[k] > 0) mods.push(`<div class="mod-row">${esc(modText(k, st.elem[k]))}</div>`);
+  const sets = st.sets.map((x) => `<div class="mod-row set">${esc(x.name)} ${x.count}/${x.total}${x.bonus.filter((b) => b.on).map((b) => ` · ${b.need}세트 ${Object.entries(b.mods).map(([k, v]) => esc(modText(k, v))).join(', ')}`).join('')}</div>`);
+  return `<details class="stat-more">
+    <summary>세부 능력치${st.sets.length ? ' · 세트 효과' : ''}</summary>
+    <div class="stats">${rows.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
+    ${mods.length ? `<div class="mod-list">${mods.join('')}</div>` : '<div class="muted small">장비 옵션 · 패시브가 아직 없어요.</div>'}
+    ${sets.join('')}
+  </details>`;
+}
 
 const SORTS = {
   rarity: { label: '등급순', fn: (a, b) => RARITIES[b.rarity].rank - RARITIES[a.rarity].rank || itemScore(b) - itemScore(a) },
@@ -64,6 +87,7 @@ export const bagView = {
             <div><span>치명타</span><b>${Math.round(st.critChance * 100)}%</b></div>
             <div><span>드롭 보너스</span><b>+${Math.round(st.dropBonus * 100)}%</b></div>
           </div>
+          ${detailHtml(st)}
         </div>
       </div>
       <div class="slots">${slots}</div>

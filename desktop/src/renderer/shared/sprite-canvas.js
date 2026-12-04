@@ -5,6 +5,7 @@ import {
   CHEST_CLOSED, CHEST_OPEN, CHEST_PALETTE, CHEST_GOLD_PALETTE, POTION, POTION_PALETTE,
   GEM_ROWS, gemPalette, HORN, HORN_PALETTE, CHEST_RAID_PALETTE, MONSTER_COLORS, SLIME_FRAMES, SLIME_COLORS, CROWN, CROWN_PALETTE,
 } from '../../shared/sprites.js';
+import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
 import { GEMS, GEM_ORDER } from '../../core/constants.js';
 
 const canvasCache = new Map();
@@ -121,8 +122,16 @@ export function gemIcon(key, scale = 2, cls = '') {
   return img(spriteURL(`gem:${key}`, GEM_ROWS, gemPalette(g)), 10, 10, scale, cls);
 }
 
+const CHEST_PALS = { wood: CHEST_PALETTE, gold: CHEST_GOLD_PALETTE, raid: CHEST_RAID_PALETTE };
+
+/** 보물 상자 아이콘 (나무 · 황금 · 레이드) */
+export function chestIcon(kind = 'wood', scale = 3, open = false) {
+  const pal = CHEST_PALS[kind] || CHEST_PALETTE;
+  return img(spriteURL(`chest:${kind}:${open ? 1 : 0}`, open ? CHEST_OPEN : CHEST_CLOSED, pal), 12, 11, scale);
+}
+
 export function raidChestIcon(scale = 3, open = false) {
-  return img(spriteURL(`chest:raid:${open ? 1 : 0}`, open ? CHEST_OPEN : CHEST_CLOSED, CHEST_RAID_PALETTE), 12, 11, scale);
+  return chestIcon('raid', scale, open);
 }
 
 /** 장비 등급 문자열({ weapon: 'epic' }) 또는 장비 객체 → composeHero 형식 */
@@ -188,4 +197,44 @@ export function bossSprite(color, { crown = false, horns = false, frame = 'idle'
   if (crown) ctx.drawImage(spriteCanvas(CROWN, CROWN_PALETTE, { key: 'crown' }), 5, top - 4);
   canvasCache.set(key, out);
   return out;
+}
+
+/**
+ * 사냥터 몬스터 아이콘 (체형 그림 × 몬스터 색, 필드와 같은 그림). 왕관 · 뿔은 필드처럼 머리 맨 윗줄에 얹는다.
+ * 체형마다 크기가 달라도 18×20 칸 바닥 가운데에 맞춰서, 나란히 놓으면 발끝이 맞는다.
+ */
+const MOB_ICON_W = 18;
+const MOB_ICON_H = 20;
+export function mobIcon(id, arch, scale = 2, { crown = false, horns = false, cls = '' } = {}) {
+  const key = `mobicon:${id}:${arch}:${crown ? 1 : 0}${horns ? 1 : 0}`;
+  let url = urlCache.get(key);
+  if (!url) {
+    const A = MONSTER_ARCHS[arch] || MONSTER_ARCHS.slime;
+    const rows = A.frames.idle;
+    const pal = MONSTER_PALETTES[id] || SLIME_COLORS[id] || MONSTER_COLORS[id] || SLIME_COLORS.green;
+    const c = document.createElement('canvas');
+    c.width = MOB_ICON_W;
+    c.height = MOB_ICON_H;
+    const g = c.getContext('2d');
+    const x0 = Math.floor((MOB_ICON_W - A.w) / 2);
+    const y0 = MOB_ICON_H - A.h;
+    g.drawImage(spriteCanvas(rows, pal, { key: `mb:${id}:${arch}:idle` }), x0, y0);
+    if (crown || horns) {
+      let top = 0;
+      while (top < rows.length - 1 && !/[^.]/.test(rows[top])) top++;
+      const ty = y0 + top;
+      const cx = Math.round(x0 + A.w / 2);
+      if (horns) {
+        g.drawImage(spriteCanvas(HORN, HORN_PALETTE, { key: 'horn' }), cx - 6, ty - 3);
+        g.drawImage(spriteCanvas(HORN, HORN_PALETTE, { flip: true, key: 'horn' }), cx + 2, ty - 3);
+      }
+      if (crown) {
+        const cr = spriteCanvas(CROWN, CROWN_PALETTE, { key: 'crown' });
+        g.drawImage(cr, Math.round(cx - cr.width / 2), ty - cr.height + 2);
+      }
+    }
+    url = c.toDataURL();
+    urlCache.set(key, url);
+  }
+  return img(url, MOB_ICON_W, MOB_ICON_H, scale, cls);
 }

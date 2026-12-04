@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
@@ -440,8 +441,32 @@ public class NativeTest {
         assertEquals(60, f.place.perSec.length);
         assertEquals(60, f.place.top2.length);
         assertEquals(60, f.place.topMine.length);
-        assertEquals("파티원 둘", 2, f.allies.size());
+        assertEquals("파티원 셋", 3, f.allies.size());
         assertEquals("staff", f.allies.get(0).gear.optString("weaponType"));
+        assertEquals("무기 계열", "bow", f.allies.get(1).wt);
+        assertEquals("sword", f.allies.get(2).wt);
+        // 직업 전투 방식: 2차 거너 (원거리 사격 · 자동 시전 2개 · 공격 속도 패시브)
+        JSONObject su = fx.getJSONObject("setup");
+        assertEquals("ranged", f.attack.kind);
+        assertEquals("bullet", f.attack.proj);
+        assertEquals(52, f.attack.range, 0.01);
+        assertFalse("원거리는 밀쳐내지 못함", f.attack.knock);
+        assertEquals(su.getJSONObject("passive").getDouble("aspd"), f.aspd, 1e-6);
+        assertEquals(2, f.autos.size());
+        assertEquals(su.getJSONArray("autos").getJSONObject(0).getString("name"), f.autos.get(0).name);
+        assertEquals("무기 계열 4가지", 4, f.attacks.size());
+        assertTrue("사거리: 전사 < 마법사 < 거너 < 궁수", f.attacks.get("sword").range < f.attacks.get("staff").range
+                && f.attacks.get("staff").range < f.attacks.get("gun").range && f.attacks.get("gun").range < f.attacks.get("bow").range);
+        // 보스전 자동 시전 시각표 (나 · 파티원 셋)
+        JSONArray casts = a.getJSONArray("casts");
+        assertEquals(casts.length(), f.place.casts.length);
+        assertEquals(casts.getJSONArray(1).getInt(1), f.place.casts[1].who);
+        assertEquals(casts.getJSONArray(1).getString(3), f.place.casts[1].job);
+        assertEquals(a.getJSONObject("castSkills").length(), f.place.castSkills.size());
+        // 원거리 용사는 사거리만큼 뒤에, 전사 파티원은 보스 앞, 원거리 파티원은 뒤에
+        assertEquals("거너 자리", f.place.bossX - 30 - 19, f.place.spot, 0.5);
+        assertTrue("전사 파티원이 가장 앞", f.allies.get(2).tx > f.allies.get(0).tx && f.allies.get(2).tx > f.allies.get(1).tx);
+        assertTrue("궁수 파티원이 가장 뒤", f.allies.get(1).tx < f.allies.get(0).tx);
         assertEquals("보스 고유 스킬 둘", 2, f.place.skills.length);
         assertEquals("점액 폭탄", f.place.skills[0].name);
         assertEquals("orb", f.place.skills[0].fx);
@@ -876,5 +901,473 @@ public class NativeTest {
         f.event(new JSONObject().put("type", "result").put("kind", "raid").put("win", true));
         f.setActivity(null);
         film.accept(7000);
+    }
+
+    // ── 직업 전투: 원거리 공격 · 자동 시전 스킬 · 패시브 (battle.js 와 같은 규칙) ───────────────────────────────
+
+    /** 테스트용 슬라임 (잘 안 죽고, 새 슬라임은 안 나오게) */
+    private static Field.Slime dummy(Field f, float x, float hp) {
+        f.spawnMaxAlive = 0;
+        Field.Slime s = new Field.Slime();
+        s.x = x;
+        s.size = 1;
+        s.hp = hp;
+        s.maxHp = hp;
+        s.atk = 1;
+        s.def = 0;
+        s.kind = "normal";
+        s.color = "green";
+        s.entered = true;
+        s.face = x > f.hero.x ? -1 : 1;
+        s.hopT = 0.6f;
+        f.slimes.add(s);
+        return s;
+    }
+
+    private JSONObject setupWith(String extra) throws Exception {
+        JSONObject o = new JSONObject(SETUP);
+        JSONObject x = new JSONObject(extra);
+        java.util.Iterator<String> k = x.keys();
+        while (k.hasNext()) {
+            String key = k.next();
+            o.put(key, x.get(key));
+        }
+        return o;
+    }
+
+    private JSONObject skillsFromApp() throws Exception {
+        return new JSONObject(resource("skills-from-app.json"));
+    }
+
+    private JSONObject autoOf(String job) throws Exception {
+        JSONArray autos = skillsFromApp().getJSONArray("autos");
+        for (int i = 0; i < autos.length(); i++) if (job.equals(autos.getJSONObject(i).getString("job"))) return autos.getJSONObject(i);
+        throw new AssertionError(job);
+    }
+
+    /** 그린 횟수만 세는 그리기 도구 */
+    private static final class CountPainter extends SkillFx.Painter {
+        int px;
+        int glow;
+
+        @Override
+        int H() { return Field.H; }
+
+        @Override
+        void px(float x, float y, float w, float h, int color, float a) { if (a > 0.01f) px++; }
+
+        @Override
+        void glow(float x, float y, float r, int color, float a) { if (a > 0.01f && r > 0) glow++; }
+    }
+
+    @Test
+    public void everyJobSkillHitsAndGlows() throws Exception {
+        JSONObject k = skillsFromApp();
+        JSONArray autos = k.getJSONArray("autos");
+        assertEquals("84개 직업 스킬", 84, autos.length());
+        java.util.Set<String> fxs = new java.util.HashSet<>();
+        for (int i = 0; i < autos.length(); i++) {
+            SkillFx.Auto a = SkillFx.Auto.parse(autos.getJSONObject(i));
+            fxs.add(a.fx);
+            // 필드처럼: 닿는 거리 안에 적 둘이 있을 때 시전
+            final float t0 = 100 + Math.min(a.reach * 0.6f, 40);
+            final float[] near = {t0, t0 + 6};
+            for (boolean boss : new boolean[]{false, true}) {
+                final int[] hits = {0};
+                SkillFx.World w = new SkillFx.World() {
+                    @Override
+                    public int hit(float x0, float x1, float m, SkillFx.Fx f) {
+                        if (x1 < t0 - 4 || x0 > t0 + 10) return 0;
+                        hits[0]++;
+                        return 1;
+                    }
+
+                    @Override
+                    public float[] near(float x, float range) { return near.clone(); }
+
+                    @Override
+                    public boolean any(float x0, float x1) { return x1 >= t0 - 4 && x0 <= t0 + 10; }
+
+                    @Override
+                    public void burst(float x, float y, int color, int n) { }
+                };
+                SkillFx.Fx fx = SkillFx.castFx(a, 100, 1, t0, near.clone(), 11, boss);
+                CountPainter g = new CountPainter();
+                for (int t = 0; t < 240 && SkillFx.stepFx(fx, 1 / 30f, w, 100); t++) SkillFx.drawFx(fx, g);
+                String what = a.job + " 「" + a.name + "」 " + a.fx + "/" + a.shape + (boss ? " (보스전)" : "");
+                assertTrue(what + ": 피해", hits[0] > 0);
+                assertTrue(what + ": 그림", g.px > 10);
+                assertTrue(what + ": 광원", g.glow > 0);
+            }
+        }
+        assertEquals("이펙트 14가지", 14, fxs.size());
+        // 원거리 기본 공격 3가지도 빛난다
+        JSONObject ats = k.getJSONObject("attacks");
+        for (String wt : new String[]{"staff", "gun", "bow"}) {
+            SkillFx.Attack atk = SkillFx.Attack.parse(ats.getJSONObject(wt));
+            SkillFx.Shot sh = SkillFx.makeShot(atk, 100, 11, 1, 150, 6, Field.projColor(atk.proj), wt.equals("bow") ? 0xffff8a3d : 0);
+            CountPainter g = new CountPainter();
+            SkillFx.drawShot(sh, g);
+            assertTrue(wt + " 투사체", g.px > 0);
+            if (!wt.equals("bow")) assertTrue(wt + " 투사체 빛", g.glow > 0);
+            assertTrue(wt + " 날아간다", SkillFx.stepShot(sh, 0.1f) && sh.x > 100);
+        }
+    }
+
+    @Test
+    public void rangedHeroShootsWithoutKnockbackAndKeepsDistance() throws Exception {
+        JSONObject ats = skillsFromApp().getJSONObject("attacks");
+        Field f = Field.get(ctx);
+        f.setup(setupWith("{\"attack\":" + ats.getJSONObject("bow") + ",\"attacks\":" + ats + ",\"glow\":\"#ff8a3d\"}"));
+        f.advance(up);
+        assertEquals("궁수 사거리", 66, f.attack.range, 0.01);
+        assertEquals("원소 빛깔", 0xffff8a3d, f.shotGlow);
+        f.hero.x = 60;
+        Field.Slime s = dummy(f, 120, 100_000);
+        boolean shot = false;
+        boolean staggered = false;
+        boolean kited = false;
+        float minGap = 999;
+        float firstHp = s.hp;
+        for (int i = 0; i < 240; i++) {
+            run(f, 33);
+            shot |= !f.shots.isEmpty();
+            staggered |= s.stagger > 0;
+            kited |= f.hero.kite > 0;
+            minGap = Math.min(minGap, Math.abs(s.x - f.hero.x));
+            if (i == 20) save(render(f, FieldRenderer.STRIP, 1080, 294), "field-ranged.png");
+            if (kited && shot && s.hp < firstHp) break;
+        }
+        assertTrue("화살을 쏜다", shot);
+        assertTrue("화살이 맞는다", s.hp < firstHp);
+        assertFalse("원거리 공격은 밀쳐내지 못한다", staggered);
+        assertTrue("다가오면 조금 물러선다", kited);
+        assertTrue("사거리 안에서 쏜다 (붙지 않음)", minGap > 8);
+    }
+
+    @Test
+    public void warriorMeleeKnocksBack() throws Exception {
+        Field f = field();
+        assertTrue("기본은 근접", f.attack.melee());
+        f.hero.x = 100;
+        Field.Slime s = dummy(f, 116, 100_000);
+        assertTrue("베면 밀쳐진다", runUntil(f, 3000, () -> s.stagger > 0));
+        assertTrue("뒤로 날아간다", s.vx > 0);
+        assertTrue("투사체 없음", f.shots.isEmpty());
+    }
+
+    @Test
+    public void autoSkillsCastOnCooldownWhenTargetsAreInReach() throws Exception {
+        JSONObject auto = autoOf("gunner");
+        Field f = Field.get(ctx);
+        f.setup(setupWith("{\"autos\":[" + auto + "],\"passive\":{\"multicast\":1}}"));
+        f.advance(up);
+        assertEquals(1, f.autos.size());
+        f.hero.x = 80;
+        Field.Slime s = dummy(f, 120, 100_000);
+        run(f, 1700);
+        assertTrue("2초 전에는 시전하지 않는다", f.skillFx.isEmpty());
+        assertTrue("2초에 첫 시전", runUntil(f, 800, () -> !f.skillFx.isEmpty()));
+        boolean named = false;
+        for (Field.Lbl l : f.labels) named |= auto.getString("name").equals(l.text);
+        assertTrue("스킬 이름이 뜬다", named);
+        assertTrue("시전 빛", f.hero.castT > 0);
+        run(f, 200);
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "field-auto-skill.png");
+        // 연속 시전 100%: 잠시 뒤 한 번 더 (×2)
+        assertTrue(runUntil(f, 800, () -> {
+            for (Field.Lbl l : f.labels) if (l.text.endsWith("×2")) return true;
+            return false;
+        }));
+        float hp = s.hp;
+        run(f, 1500);
+        assertTrue("스킬 피해", s.hp < hp);
+        // 적이 없으면 기다렸다가, 닿는 거리에 들어오면 바로 시전
+        f.slimes.clear();
+        run(f, (long) (auto.getDouble("cd") * 1000) + 3000);
+        assertTrue("대상이 없으면 시전하지 않는다", f.skillFx.isEmpty());
+        assertTrue(f.hero.autoT[0] <= 0);
+        dummy(f, f.hero.x + 30, 100_000);
+        assertTrue("들어오면 바로", runUntil(f, 300, () -> !f.skillFx.isEmpty()));
+    }
+
+    @Test
+    public void passivesDodgeRegenAndLeech() throws Exception {
+        Field f = Field.get(ctx);
+        f.setup(setupWith("{\"passive\":{\"dodge\":1,\"regen\":0.02,\"leech\":0.5}}"));
+        f.advance(up);
+        f.hero.x = 100;
+        Field.Slime s = dummy(f, 106, 100_000);
+        s.atk = 50;
+        float hp = f.hero.hp;
+        f.hitHero(s);
+        assertEquals("회피: 피해 없음", hp, f.hero.hp, 0.01);
+        boolean miss = false;
+        for (Field.Txt t : f.texts) miss |= "MISS".equals(t.text);
+        assertTrue("MISS 표시", miss);
+        f.slimes.clear();
+        f.hero.hp = 40;
+        f.hero.lastHit = f.time;
+        run(f, 1000);
+        assertTrue("초당 2% 회복 (맞은 직후에도)", f.hero.hp >= 40 + 140 * 0.02f * 0.9f);
+        f.hero.hp = 40;
+        Field.Slime t = dummy(f, 106, 100_000);
+        f.damageSlime(t, new float[]{20, 0}, 1);
+        assertTrue("흡혈", f.hero.hp > 45);
+    }
+
+    @Test
+    public void bossFightShowsEveryonesSkillsOnSchedule() throws Exception {
+        JSONObject fx = new JSONObject(resource("raid-from-app.json"));
+        Field f = Field.get(ctx);
+        f.setup(fx.getJSONObject("setup"));
+        f.advance(up);
+        JSONObject a = fx.getJSONObject("activity");
+        long start = Field.wall() + 4000;
+        a.put("startAt", start).put("arriveAt", start);
+        f.setActivity(a);
+        assertTrue(runUntil(f, 6000, () -> "dungeon".equals(f.scene)));
+        assertTrue(runUntil(f, 5000, () -> Field.wall() >= start + 1000));
+        assertTrue("원거리 용사는 보스에게 쏜다", runUntil(f, 1000, () -> {
+            for (SkillFx.Shot sh : f.shots) if (sh.boss && sh.x > f.hero.x) return true;
+            return false;
+        }));
+        assertTrue("2초: 나와 파티원의 자동 시전", runUntil(f, 2000, () -> Field.wall() >= start + 2300));
+        boolean mine = false;
+        int allyFx = 0;
+        for (SkillFx.Fx e : f.skillFx) {
+            mine |= e.owner == f.hero;
+            if (e.owner instanceof Field.Ally) allyFx++;
+            assertTrue("보스전 이펙트", e.boss);
+        }
+        assertTrue("내 스킬", mine);
+        assertEquals("파티원 셋 모두", 3, allyFx);
+        JSONArray c0 = a.getJSONArray("casts").getJSONArray(0);
+        String myNum = String.format(Locale.ROOT, "%,d", c0.getInt(2));
+        boolean num = false;
+        for (Field.Txt t : f.texts) num |= myNum.equals(t.text);
+        assertTrue("스킬 피해 숫자 " + myNum, num);
+        boolean named = false;
+        for (Field.Lbl l : f.labels) named |= a.getJSONObject("castSkills").getJSONObject(c0.getString(3)).getString("name").equals(l.text);
+        assertTrue("내 스킬 이름", named);
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "field-boss-casts.png");
+        save(render(f, FieldRenderer.WALLPAPER, 1080, 2400), "field-boss-casts-wallpaper.png");
+        // 늦게 들어오면 지난 시전은 건너뛴다
+        Field.reset();
+        Field g = Field.get(ctx);
+        g.setup(fx.getJSONObject("setup"));
+        g.advance(up);
+        a.put("startAt", Field.wall() - 30_000).put("arriveAt", Field.wall() - 30_000);
+        g.setActivity(a);
+        assertEquals("dungeon", g.scene);
+        assertTrue("지난 시전은 건너뜀", g.place.casts[g.place.castIdx].sec >= 29);
+    }
+
+    // ── 사냥터 10단계: 단계 몬스터 · 원거리 투사체 · 보스 등장 · 보스 스킬 (battle.js 와 같은 규칙) ───────────────────
+
+    /** 앱(field-sync.js)이 단계마다 보내는 용사 정보 (처치 수는 보스 직전 67,199) */
+    private JSONObject stageSetup(int n) throws Exception {
+        return new JSONObject(resource("stages-from-app.json")).getJSONArray("stages").getJSONObject(n - 1);
+    }
+
+    /** 단계 필드 (용사는 쓰러지지 않게) */
+    private Field stageField(int n) throws Exception {
+        Field f = Field.get(ctx);
+        f.setup(stageSetup(n));
+        f.advance(up);
+        f.maxHp = 1_000_000;
+        f.hero.hp = 1_000_000;
+        return f;
+    }
+
+    @Test
+    public void stageMonstersComeFromTheStageTable() throws Exception {
+        Field f = stageField(3);
+        assertEquals(3, f.stageN);
+        assertEquals("바위 협곡", f.stage.name);
+        assertEquals("근거리 2 · 원거리 1", 3, f.stage.monsters.length);
+        assertEquals("ranged", f.stage.monsters[2].role);
+        f.spawnMin = 0.1f;
+        f.spawnMax = 0.2f;
+        f.spawnMaxAlive = 30;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        assertTrue("세 종류가 모두 나온다", runUntil(f, 30000, () -> {
+            for (Field.Slime s : f.slimes) if (!"metal".equals(s.kind) && !"gold".equals(s.kind)) seen.add(s.name);
+            return seen.size() >= 3;
+        }));
+        assertTrue(seen.contains("바위 게") && seen.contains("코볼트 전사") && seen.contains("코볼트 투석꾼"));
+        for (Field.Slime s : f.slimes) {
+            if ("코볼트 투석꾼".equals(s.name)) { assertEquals("imp", s.arch); assertEquals("walk", s.move); assertEquals(66, s.range, 0.01); }
+            if ("바위 게".equals(s.name)) assertEquals("crab", s.arch);
+        }
+        assertTrue(f.describe().startsWith("3단계 바위 협곡"));
+    }
+
+    @Test
+    public void rangedMonsterShootsAndCannotBePushedByRangedHero() throws Exception {
+        Field f = stageField(6);
+        f.spawnMaxAlive = 0;
+        Field.Slime m = f.stageMob(f.stage.monsters[2], "normal");  // 서리 정령 (나는 원거리)
+        m.x = f.hero.x + 50;
+        m.face = -1;
+        m.entered = true;
+        m.hp = m.maxHp = 1_000_000;
+        f.slimes.add(m);
+        assertEquals("fly", m.move);
+        assertTrue("공중에 떠 있다", m.y > 3);
+        assertTrue("얼음 조각을 쏜다", runUntil(f, 8000, () -> !f.mobShots.isEmpty()));
+        Field.MobShot sh = f.mobShots.get(0);
+        assertEquals("ice", sh.kind);
+        assertEquals(0xffbfefff, sh.color);
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "field-stage6-ranged.png");
+        float hp = f.hero.hp;
+        assertTrue("맞으면 피해", runUntil(f, 8000, () -> f.hero.hp < hp));
+    }
+
+    @Test
+    public void bossAppearsAfterTheWeeklyKillsAndStageAdvances() throws Exception {
+        Field f = stageField(1);
+        f.spawnMaxAlive = 0;
+        assertFalse("아직 67,199마리", f.bossDue());
+        Field.Slime m = f.stageMob(f.stage.monsters[0], "normal");
+        m.x = f.hero.x + 6;
+        m.entered = true;
+        f.slimes.add(m);
+        f.damageSlime(m, new float[]{1e6f, 0}, 1);
+        assertEquals("사냥터 처치", 1, f.rFieldKills);
+        assertTrue("67,200마리 → 보스", f.bossDue());
+        run(f, 100);
+        assertTrue("경고", f.bossCall > 0);
+        boolean warn = false;
+        for (Field.Txt t : f.texts) warn |= "WARNING!".equals(t.text);
+        assertTrue(warn);
+        assertTrue("보스 등장", runUntil(f, 4000, () -> f.boss != null));
+        assertEquals("왕버섯 대장", f.boss.name);
+        assertEquals("mush", f.boss.arch);
+        assertEquals(2, f.boss.size);
+        assertTrue(f.boss.crown);
+        assertTrue(f.describe().startsWith("왕버섯 대장 전투 중"));
+        assertTrue("보스가 들어온다", runUntil(f, 12000, () -> f.boss.entered));
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "field-stage1-boss.png");
+        // 보스가 있는 동안 다른 몬스터는 안 나온다
+        f.spawnMaxAlive = 5;
+        f.spawnT = 0;
+        run(f, 500);
+        for (Field.Slime s : f.slimes) assertTrue("보스만", "boss".equals(s.kind));
+        // 처치 → 보고 (보스 단계 · 처치 수)
+        Field.Slime b = f.boss;
+        f.damageSlime(b, new float[]{1e7f, 0}, 1);
+        assertTrue(b.dead);
+        assertEquals(1, f.bossDown);
+        assertNull(f.boss);
+        JSONObject rep = f.take().getJSONObject("report");
+        assertEquals(1, rep.getInt("boss"));
+        assertEquals(1, rep.getInt("stage"));
+        assertEquals(2, rep.getInt("fieldKills"));
+        assertEquals("가져가면 비움", 0, f.take().getJSONObject("report").getInt("boss"));
+        run(f, 3000);
+        assertNull("쓰러뜨린 보스는 단계가 오를 때까지 다시 안 나온다", f.boss);
+        assertEquals(0, f.bossCall, 0.001);
+        // 앱: 엔진이 다음 단계로 → 새 용사 정보 + 단계 이벤트
+        f.setup(stageSetup(2));
+        f.event(new JSONObject().put("type", "fieldStage").put("from", 1).put("to", 2).put("name", "안개 숲").put("boss", "왕버섯 대장"));
+        assertEquals(2, f.stageN);
+        assertEquals(0, f.bossDown);
+        boolean clear = false;
+        for (Field.Txt t : f.texts) clear |= "STAGE CLEAR!".equals(t.text);
+        assertTrue(clear);
+        boolean label = false;
+        for (Field.Lbl l : f.labels) label |= "2단계 「안개 숲」".equals(l.text);
+        assertTrue(label);
+    }
+
+    @Test
+    public void everyStageBossCastsItsSkill() throws Exception {
+        String[] kinds = {"nova", "charge", "drop", "pool", "tornado", "spikes", "drop", "summon", "bolt", "beam"};
+        for (int n = 1; n <= 10; n++) {
+            Field.reset();
+            Store.prefs(ctx).edit().clear().commit();
+            Field f = stageField(n);
+            f.spawnMaxAlive = 0;
+            f.rFieldKills = 1;
+            assertTrue(n + "단계 보스", runUntil(f, 5000, () -> f.boss != null));
+            Field.Slime b = f.boss;
+            b.hp = b.maxHp = 1e9f;
+            assertEquals(kinds[n - 1], b.skill.kind);
+            assertTrue(n + "단계 보스 입장", runUntil(f, 15000, () -> b.entered));
+            b.skillT = 0;
+            assertTrue(n + "단계 예고", runUntil(f, 3000, () -> b.cast != null && "tele".equals(b.cast.phase) && b.cast.t > 0.4f));
+            boolean named = false;
+            for (Field.Lbl l : f.labels) named |= b.skill.name.equals(l.text);
+            assertTrue("스킬 이름", named);
+            save(render(f, FieldRenderer.STRIP, 1080, 294), String.format(Locale.ROOT, "field-stage%02d-tele.png", n));
+            assertTrue(n + "단계 발동", runUntil(f, 3000, () -> b.cast != null && "act".equals(b.cast.phase)));
+            String k = kinds[n - 1];
+            if ("summon".equals(k)) {
+                run(f, 100);
+                int minions = 0;
+                for (Field.Slime s : f.slimes) if (s.summoned) minions++;
+                assertEquals("해골 병사 2마리", 2, minions);
+            } else if (!"charge".equals(k)) {
+                String hz = "pool".equals(k) ? "glob" : "spikes".equals(k) ? "spike" : k;
+                boolean has = false;
+                for (Field.Hazard z : f.hazards) has |= hz.equals(z.kind);
+                assertTrue(n + "단계 효과 " + hz, has);
+            }
+            int wait = "pool".equals(k) ? 800 : "drop".equals(k) ? 450 : "charge".equals(k) ? 300 : 200;
+            run(f, wait);
+            save(render(f, FieldRenderer.STRIP, 1080, 294), String.format(Locale.ROOT, "field-stage%02d-act.png", n));
+            if (n == 10) save(render(f, FieldRenderer.WALLPAPER, 1080, 2400), "field-stage10-wallpaper.png");
+        }
+    }
+
+    @Test
+    public void stageCoinsAndBackgroundFollowTheStage() throws Exception {
+        Field f = stageField(7);
+        assertEquals("동전 하루 상한 (단계)", 240, f.coinsLeft);
+        f.coinsLeft = 10;
+        for (int i = 0; i < 3; i++) {
+            Field.Coin c = new Field.Coin();
+            c.x = f.hero.x;
+            c.y = f.hero.y + 10;
+            c.t = 1;
+            c.magnet = true;
+            c.value = f.stage.coin;
+            f.coins.add(c);
+        }
+        run(f, 300);
+        assertEquals("한 닢 4G, 상한까지만", 10, f.rCoins);
+        assertEquals(0, f.coinsLeft);
+        int[] day = FieldRenderer.groundPalette(f.stage, false);
+        assertEquals("화산 지대 풀밭", 0xff5a3a36, day[2]);
+        int[] classic = FieldRenderer.groundPalette(stageField1Stage(), false);
+        assertEquals("1단계는 원래 사냥터 색", 0xff9cc4e4, classic[0]);
+        assertEquals(0xff4f9a45, classic[2]);
+        assertEquals("1단계 밤", 0xff2b6d3b, FieldRenderer.groundPalette(stageField1Stage(), true)[2]);
+        assertEquals("단계 정보가 없으면 원래 색", 0xff6fae7a, FieldRenderer.groundPalette(null, false)[1]);
+        assertEquals("1단계 배경화면 흙은 원래 흙색", 0xff5a3d26, classic[5]);
+        int[] abyss = FieldRenderer.groundPalette(Field.StageInfo.parse(stageSetup(10).getJSONObject("stage")), false);
+        assertTrue("심연의 흙은 보랏빛 (파랑 > 초록)", android.graphics.Color.blue(abyss[5]) > android.graphics.Color.green(abyss[5]));
+    }
+
+    private Field.StageInfo stageField1Stage() throws Exception {
+        return Field.StageInfo.parse(stageSetup(1).getJSONObject("stage"));
+    }
+
+    @Test
+    public void killedBossIsRememberedAcrossRestart() throws Exception {
+        // 앱 플러그인(WidgetBridgePlugin.fieldSetup)처럼 설정을 저장해 둔다
+        Store.prefs(ctx).edit().putString(Field.PREF_SETUP, stageSetup(4).toString()).commit();
+        Field f = stageField(4);
+        f.spawnMaxAlive = 0;
+        f.rFieldKills = 1;
+        assertTrue(runUntil(f, 5000, () -> f.boss != null));
+        f.damageSlime(f.boss, new float[]{1e8f, 0}, 1);
+        f.save();
+        Field.reset();
+        Field g = Field.get(ctx);
+        assertEquals("다시 켜도 같은 단계", 4, g.stageN);
+        assertEquals("쓰러뜨린 보스 기억", 4, g.bossDown);
+        assertEquals("아직 안 넘긴 보고", 4, g.take().getJSONObject("report").getInt("boss"));
     }
 }

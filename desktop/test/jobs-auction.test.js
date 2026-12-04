@@ -126,7 +126,7 @@ test('드롭 무기는 내 계열 무기가 많이 나온다', () => {
   }
   assert.ok(bows > 200 && bows < 290, `활 ${bows}/300`);
   const staff = generateItem(createRng('x'), { level: 5, rarity: 'legendary', slot: 'weapon', weaponType: 'staff', now: NOW });
-  assert.ok(staff.hp > 0 && /지팡이|홀/.test(staff.name));
+  assert.ok(staff.hp > 0 && staff.weaponType === 'staff' && (staff.uid || staff.set), staff.name);
 });
 
 test('가상 플레이어도 레벨에 맞는 직업', () => {

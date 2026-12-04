@@ -1,65 +1,30 @@
-// 장비 생성: 등급 추첨(천장 포함), 이름·능력치 생성, 판매가.
+// 장비 생성: 등급 추첨(천장 포함) → 바탕(기본 아이템) → 등급별 옵션(접두 · 접미 티어) 또는 유니크 · 세트.
+//  일반 = 옵션 없음, 희귀 = 옵션 1~2개, 영웅 = 옵션 3~6개(무작위 이름), 전설 = 유니크(75%) · 세트(25%)
+// 장비의 공격력 · 방어력 · 체력 · 행운(atk/def/hp/luck)에는 고정 수치 옵션과 '이 장비' 퍼센트 옵션이 이미 들어 있다.
+// 나머지 옵션(치명타 · 공격 속도 · 스킬 피해 …)은 장착하면 용사 능력치에 더해진다 (progression.heroStats).
 
-import { RARITIES, RARITY_ORDER, SLOT_ORDER, PITY } from './constants.js';
+import { RARITIES, RARITY_ORDER, SLOT_ORDER, PITY, RAID_GEAR_MULT } from './constants.js';
 import { newId } from './rng.js';
 import { WEAPON_TYPES } from './jobs.js';
 import { effectiveStats, growthValueMult } from './forge.js';
+import { MOD_DEFS, modText, sumMods } from './mods.js';
+import {
+  AFFIXES, TIER_WEIGHT, BASES, RARE_NAME_A, RARE_NAME_B, catOf, itemPower, roundVal, baseById, basesFor, uniqueById, uniquesFor,
+  SETS, setById, RAID_SETS, RAID_PIECE_NAMES, jobWeaponOf, KEY_RANGE, themeById,
+} from './item-db.js';
 
-const NAMES = {
-  weapon: {
-    common: ['훈련용 목검', '녹슨 철검', '무딘 숏소드', '견습 기사의 검'],
-    rare: ['푸른 강철검', '파도결 세이버', '서리 깃든 검', '청람 기사검'],
-    epic: ['자수정 룬블레이드', '폭풍을 부르는 검', '보랏빛 월광검', '심연의 마검'],
-    legendary: ['여명을 가르는 성검', '태양왕의 황금검', '별을 삼킨 검 「노을」', '천둥 비늘 대검'],
-  },
-  helmet: {
-    common: ['가죽 모자', '찌그러진 철모', '견습생 두건', '낡은 사슬 두건'],
-    rare: ['푸른 강철 투구', '기사단 투구', '청람 깃털 투구', '파도 문양 투구'],
-    epic: ['자수정 왕관투구', '그림자 사냥꾼의 투구', '폭풍 수호자의 투구', '룬 새김 투구'],
-    legendary: ['태양관 투구', '황금 사자 투구', '새벽 군주의 왕관', '불꽃 깃 투구'],
-  },
-  armor: {
-    common: ['누빈 천옷', '가죽 조끼', '낡은 사슬갑옷', '견습생 튜닉'],
-    rare: ['푸른 강철 흉갑', '기사단 판금갑옷', '파도 비늘 갑옷', '청람 경갑'],
-    epic: ['자수정 룬갑옷', '심연 기사의 갑주', '천둥 비늘 갑옷', '밤하늘 판금'],
-    legendary: ['황금 태양 갑주', '불사조 깃털 갑옷', '여명 수호자의 판금', '용비늘 황금갑'],
-  },
-  cape: {
-    common: ['헤진 망토', '여행자의 망토', '거친 삼베 망토', '회색 외투'],
-    rare: ['푸른 비단 망토', '바람결 망토', '별무늬 망토', '파도빛 망토'],
-    epic: ['밤하늘 성운 망토', '마법사의 보랏빛 망토', '그림자 망토', '자수정 장식 망토'],
-    legendary: ['황금 날개 망토', '황혼빛 왕의 망토', '태양 문장 망토', '은하수 망토'],
-  },
-};
-
-/** 검 말고 다른 무기 이름 (검은 NAMES.weapon) */
-const WEAPON_NAMES = {
-  bow: {
-    common: ['훈련용 단궁', '낡은 나무활', '사냥꾼의 활', '견습 궁수의 활'],
-    rare: ['푸른 깃 장궁', '바람결 활', '청람 사냥활', '은빛 시위 활'],
-    epic: ['자수정 정령궁', '폭풍을 부르는 활', '월광 장궁', '심연의 흑궁'],
-    legendary: ['여명을 쏘는 성궁', '태양왕의 황금활', '별을 꿰는 활 「유성」', '천둥 날개 대궁'],
-  },
-  gun: {
-    common: ['녹슨 권총', '훈련용 소총', '낡은 화승총', '견습 거너의 권총'],
-    rare: ['푸른 강철 권총', '파도결 리볼버', '청람 머스킷', '은빛 연발총'],
-    epic: ['자수정 마도총', '폭풍 연발포', '월광 저격총', '심연의 흑총'],
-    legendary: ['여명의 황금 리볼버', '태양왕의 성포', '별을 쏘는 총 「혜성」', '천둥 비늘 대포'],
-  },
-  staff: {
-    common: ['나무 지팡이', '견습 마법사의 지팡이', '낡은 참나무 지팡이', '훈련용 완드'],
-    rare: ['푸른 수정 지팡이', '파도결 완드', '청람 마도봉', '은빛 별 지팡이'],
-    epic: ['자수정 룬스태프', '폭풍을 부르는 지팡이', '월광 마도봉', '심연의 해골 지팡이'],
-    legendary: ['여명의 성스러운 지팡이', '태양왕의 황금 홀', '별을 품은 지팡이 「은하」', '천둥 용의 지팡이'],
-  },
-};
-
-const PREFIXES = ['튼튼한', '가벼운', '날렵한', '반짝이는', '단단한', '오래된', '행운의'];
+/** 등급별 바탕 능력치 배율 (옵션은 따로 붙는다) */
+const RARITY_BASE = { common: 1.0, rare: 1.5, epic: 2.1, legendary: 3.1 };
+/** 장비 자체 능력치에 녹아드는 옵션 (고정 수치 · 이 장비 퍼센트) */
+const FOLDED = new Set(['atk', 'def', 'hp', 'luck', 'atkLocal', 'defLocal', 'hpLocal']);
+export const isFoldedMod = (k) => FOLDED.has(k);
 
 /** 무기 종류 (예전 무기는 모두 검) */
 export function weaponTypeOf(item) {
   return item && item.slot === 'weapon' ? item.weaponType || 'sword' : null;
 }
+/** 장비 분류 (검 · 활 · 총 · 지팡이 · 투구 · 갑옷 · 망토) */
+export const itemCat = (item) => catOf(item.slot, weaponTypeOf(item));
 
 /** 천장 반영 등급 추첨. pity 객체를 갱신한다. */
 export function rollRarity(rng, pity, weights) {
@@ -78,27 +43,9 @@ export function rollRarity(rng, pity, weights) {
   return rarity;
 }
 
-/**
- * 무작위 장비 생성. 무기는 weaponType 을 정하거나, weaponPref(내 계열 무기)가 있으면 75% 확률로 그 무기
- */
-export function generateItem(rng, { level, rarity, slot, source = 'quest', now = Date.now(), weaponType = null, weaponPref = null }) {
-  const s = slot || rng.pick(SLOT_ORDER);
-  const r = RARITIES[rarity];
-  const base = (3 + level * 1.2) * r.mult;
-  const power = Math.max(1, Math.round(base * rng.range(0.85, 1.15)));
-  let wt = null;
-  if (s === 'weapon') wt = weaponType || (weaponPref && rng.chance(0.75) ? weaponPref : rng.pick(WEAPON_TYPES));
-  let name = rng.pick(wt && wt !== 'sword' ? WEAPON_NAMES[wt][rarity] : NAMES[s][rarity]);
-  if ((rarity === 'common' || rarity === 'rare') && rng.chance(0.5)) {
-    name = `${rng.pick(PREFIXES)} ${name}`;
-  }
-  const stats = statsFromPower(s, rarity, power, wt);
-  return makeItem({ slot: s, rarity, name, level, ...stats, source, now, weaponType: wt });
-}
-
 /** 장비 힘(power) → 부위별 능력치. 무기 종류마다 조금씩 다르게: 활 = 행운↑, 총 = 공격↑, 지팡이 = 체력·행운 */
 function statsFromPower(slot, rarity, power, wt) {
-  const r = RARITIES[rarity];
+  const r = RARITIES[rarity] || RARITIES.common;
   const stats = { atk: 0, def: 0, hp: 0, luck: 0 };
   switch (slot) {
     case 'weapon':
@@ -124,12 +71,13 @@ function statsFromPower(slot, rarity, power, wt) {
   return stats;
 }
 
-/** 이 레벨·등급 장비의 기준 능력치 (드롭 장비의 ±15% 흔들림 없이 가운데 값) — 관리자 편집기 */
+/** 이 레벨·등급 장비의 기준 능력치 (드롭 장비의 흔들림 없이 가운데 값) — 관리자 편집기 */
 export function baseItemStats({ slot, rarity, level, weaponType = null }) {
-  const r = RARITIES[rarity] || RARITIES.common;
-  const power = Math.max(1, Math.round((3 + level * 1.2) * r.mult));
+  const rk = RARITIES[rarity] ? rarity : 'common';
+  // 옵션까지 더한 평균 능력치 ≈ 등급 배율(RARITIES.mult) × 아이템 힘
+  const power = Math.max(1, Math.round(itemPower(level) * RARITIES[rk].mult));
   const wt = slot === 'weapon' ? weaponType || 'sword' : null;
-  return statsFromPower(slot, RARITIES[rarity] ? rarity : 'common', power, wt);
+  return statsFromPower(slot, rk, power, wt);
 }
 
 export function makeItem({ slot, rarity, name, level = 1, atk = 0, def = 0, hp = 0, luck = 0, source = 'quest', now = Date.now(), weaponType = null }) {
@@ -151,14 +99,270 @@ export function makeItem({ slot, rarity, name, level = 1, atk = 0, def = 0, hp =
   return it;
 }
 
+/* ── 바탕 · 옵션 ─────────────────────────────── */
+
+/** 레벨에 맞는 바탕: 요구 레벨이 높은 쪽(최근 4종)에서 고른다 */
+function pickBase(rng, cat, L) {
+  const pool = basesFor(cat, L).sort((a, b) => b.req - a.req).slice(0, 4);
+  return pool.length ? rng.pick(pool) : BASES.find((b) => b.cat === cat);
+}
+
+/** 바탕 → 장비 (능력치 · 기본 옵션) */
+function baseItem(rng, base, L, rarity, { source, now, spread = 0.08 }) {
+  const wt = base.slot === 'weapon' ? base.cat : null;
+  const power = itemPower(L) * RARITY_BASE[rarity] * base.mat * rng.range(1 - spread, 1 + spread);
+  const raw = statsFromPower(base.slot, rarity, power, wt);
+  const st = {};
+  for (const k of ['atk', 'def', 'hp', 'luck']) st[k] = raw[k] ? Math.max(1, Math.round(raw[k] * base.prof[k])) : 0;
+  const it = makeItem({ slot: base.slot, rarity, name: base.name, level: L, ...st, source, now, weaponType: wt });
+  it.base = base.id;
+  it.mods = [{ k: base.implicit.k, v: base.implicit.v, a: 'i' }];
+  return it;
+}
+
+const rollIn = (rng, k, lo, hi) => roundVal(k, lo + rng.next() * (hi - lo));
+
+/** 접두(p) · 접미(s) 옵션 하나: 아직 없는 묶음 중에서, 레벨이 되는 티어를 가중치로 */
+function rollAffix(rng, cat, L, kind, usedFams) {
+  const fams = new Map();
+  for (const a of AFFIXES) {
+    if (a.kind !== kind || a.req > L || !a.cats.includes(cat) || usedFams.has(a.fam)) continue;
+    if (!fams.has(a.fam)) fams.set(a.fam, []);
+    fams.get(a.fam).push(a);
+  }
+  if (!fams.size) return null;
+  const famIds = [...fams.keys()];
+  const fam = famIds[Math.floor(rng.next() * famIds.length)];
+  const tiers = fams.get(fam);
+  const a = tiers.length === 1 ? tiers[0] : tiers[Number(rng.weighted(Object.fromEntries(tiers.map((x, i) => [i, TIER_WEIGHT[x.tier - 1]]))))];
+  usedFams.add(fam);
+  return { k: a.k, v: rollIn(rng, a.k, a.lo, a.hi), a: kind, t: a.tier, id: a.id, n: a.name };
+}
+
+/** 등급에 맞게 접두 · 접미 옵션을 붙인다 (희귀 1~2, 영웅 3~6) */
+function rollAffixes(rng, it, cat, rarity, { extra = 0 } = {}) {
+  let p = 0;
+  let s = 0;
+  if (rarity === 'rare') {
+    const r = rng.next();
+    if (r < 0.5) { p = 1; s = 1; } else if (r < 0.75) p = 1; else s = 1;
+  } else if (rarity === 'epic' || rarity === 'legendary') {
+    const n = Math.min(6, Number(rng.weighted({ 3: 30, 4: 40, 5: 22, 6: 8 })) + extra);
+    p = rng.int(Math.max(1, n - 3), Math.min(3, n - 1));
+    s = n - p;
+  }
+  const used = new Set();
+  const out = [];
+  for (let i = 0; i < p; i++) { const m = rollAffix(rng, cat, it.level, 'p', used); if (m) out.push(m); }
+  for (let i = 0; i < s; i++) { const m = rollAffix(rng, cat, it.level, 's', used); if (m) out.push(m); }
+  it.mods.push(...out);
+  return out;
+}
+
+/** 고정 수치 · 이 장비 퍼센트 옵션을 장비 능력치에 녹인다 */
+function foldLocal(it, mods) {
+  for (const m of mods) if (m.k === 'atk' || m.k === 'def' || m.k === 'hp' || m.k === 'luck') it[m.k] += m.v;
+  for (const m of mods) {
+    const local = MOD_DEFS[m.k] && MOD_DEFS[m.k].local;
+    if (local) it[local] = Math.round(it[local] * (1 + m.v / 100));
+  }
+}
+
+/** 희귀(파랑) 이름: 접미 + 접두 + 바탕 (예: 질풍의 날 선 철 숏소드) */
+function magicName(base, mods) {
+  const pre = mods.find((m) => m.a === 'p');
+  const suf = mods.find((m) => m.a === 's');
+  return [suf && suf.n, pre && pre.n, base.name].filter(Boolean).join(' ');
+}
+
+/** 정해진 옵션(유니크 · 세트 · 직업 무기)의 값: 고정 수치는 아이템 힘에 비례 */
+function fixedMod(rng, d, L, a) {
+  if (d.f) return { k: d.k, v: Math.max(1, Math.round(itemPower(L) * (d.f[0] + rng.next() * (d.f[1] - d.f[0])))), a, ...(d.x ? { x: 1 } : {}) };
+  return { k: d.k, v: rollIn(rng, d.k, d.lo, d.hi), a, ...(d.x ? { x: 1 } : {}) };
+}
+
+/* ── 장비 만들기 ─────────────────────────────── */
+
+/**
+ * 무작위 장비 생성. 무기는 weaponType 을 정하거나, weaponPref(내 계열 무기)가 있으면 75% 확률로 그 무기
+ */
+export function generateItem(rng, { level, rarity, slot, source = 'quest', now = Date.now(), weaponType = null, weaponPref = null }) {
+  const s = slot || rng.pick(SLOT_ORDER);
+  let wt = null;
+  if (s === 'weapon') wt = weaponType || (weaponPref && rng.chance(0.75) ? weaponPref : rng.pick(WEAPON_TYPES));
+  const cat = catOf(s, wt);
+  const L = Math.max(1, Math.round(Number(level) || 1));
+  const rk = RARITIES[rarity] ? rarity : 'common';
+  if (rk === 'legendary') {
+    if (rng.chance(0.25)) {
+      const piece = pickSetPiece(rng, cat, L);
+      if (piece) return setItem(rng, piece, L, { source, now });
+    }
+    const pool = uniquesFor(cat, L);
+    const recent = pool.length > 40 ? pool.slice(-Math.max(40, Math.round(pool.length * 0.6))) : pool;
+    const u = recent.length ? rng.pick(recent) : rng.pick(uniquesFor(cat, 999).slice(0, 5));
+    return uniqueItem(rng, u, L, { source, now });
+  }
+  const base = pickBase(rng, cat, L);
+  const it = baseItem(rng, base, L, rk, { source, now });
+  const added = rollAffixes(rng, it, cat, rk);
+  foldLocal(it, it.mods);
+  if (rk === 'rare') it.name = magicName(base, added);
+  else if (rk === 'epic') it.name = `${rng.pick(RARE_NAME_A)} ${rng.pick(RARE_NAME_B[cat])}`;
+  return it;
+}
+
+/** 유니크 장비 (u = item-db 의 유니크 정의). 아이템 레벨 = max(드롭 레벨, 유니크 요구 레벨) */
+export function uniqueItem(rng, u, L, { source = 'quest', now = Date.now() } = {}) {
+  const base = baseById(u.base);
+  const lv = Math.max(L, u.lv);
+  const it = baseItem(rng, base, lv, 'legendary', { source, now, spread: 0.03 });
+  it.name = u.name;
+  it.uid = u.id;
+  it.mods.push(...u.mods.map((d) => fixedMod(rng, d, lv, d.x ? 'x' : 'u')));
+  foldLocal(it, it.mods);
+  return it;
+}
+
+function pickSetPiece(rng, cat, L) {
+  const pool = SETS.filter((s) => s.lv <= L).flatMap((s) => s.pieces).filter((p) => p.cat === cat);
+  return pool.length ? rng.pick(pool) : null;
+}
+
+/** 세트 장비 */
+export function setItem(rng, piece, L, { source = 'quest', now = Date.now() } = {}) {
+  const base = baseById(piece.base);
+  const lv = Math.max(L, piece.lv);
+  const it = baseItem(rng, base, lv, 'legendary', { source, now, spread: 0.03 });
+  it.name = piece.name;
+  it.set = piece.set;
+  it.mods.push(...piece.mods.map((d) => fixedMod(rng, d, lv, 'u')));
+  foldLocal(it, it.mods);
+  return it;
+}
+
+/** 레이드 전용 장비: 보스 세트 이름 · 능력치 ×1.35 · 등급대로 옵션 (전설은 옵션 4~6개) */
+export function raidItem(rng, { tier, level, rarity, slot, weaponPref = null, now = Date.now(), source = 'raid' }) {
+  const s = slot || rng.pick(SLOT_ORDER);
+  const wt = s === 'weapon' ? (weaponPref && rng.chance(0.75) ? weaponPref : rng.pick(WEAPON_TYPES)) : null;
+  const cat = catOf(s, wt);
+  const L = Math.max(1, Math.round(level));
+  const base = pickBase(rng, cat, L);
+  const it = baseItem(rng, base, L, rarity, { source, now });
+  rollAffixes(rng, it, cat, rarity === 'legendary' ? 'epic' : rarity, { extra: rarity === 'legendary' ? 1 : 0 });
+  foldLocal(it, it.mods);
+  for (const k of ['atk', 'def', 'hp', 'luck']) it[k] = Math.round(it[k] * RAID_GEAR_MULT);
+  const set = RAID_SETS[Math.max(0, Math.min(RAID_SETS.length - 1, tier - 1))];
+  it.name = `${set.name}의 ${RAID_PIECE_NAMES[cat]}`;
+  it.raid = set.tier;
+  return it;
+}
+
+/** 전직 보상: 그 직업만의 무기 */
+export function jobWeaponItem(rng, jobId, level, { now = Date.now() } = {}) {
+  const w = jobWeaponOf(jobId);
+  if (!w) return null;
+  const L = Math.max(level, w.lv);
+  const base = pickBase(rng, w.cat, L);
+  const it = baseItem(rng, base, L, w.rarity, { source: 'job', now, spread: 0.03 });
+  it.name = w.name;
+  it.jw = w.id;
+  it.mods.push(...w.mods.map((d) => fixedMod(rng, d, L, 'u')));
+  foldLocal(it, it.mods);
+  return it;
+}
+
+/* ── 옵션 읽기 ─────────────────────────────── */
+
+/** 장비의 모든 옵션 (기본 · 접두 · 접미 · 유니크) */
+export const itemMods = (item) => (item && Array.isArray(item.mods) ? item.mods : []);
+
+/** 장착 장비들의 세트 효과: [{ id, name, count, total, bonus: [{ need, mods, on }] }] */
+export function activeSets(items) {
+  const counts = new Map();
+  for (const it of items) {
+    if (!it) continue;
+    const key = it.set ? `s:${it.set}` : it.raid ? `r:${it.raid}` : null;
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const out = [];
+  for (const [key, count] of counts) {
+    const [kind, id] = key.split(':');
+    const def = kind === 's' ? setById(id) : RAID_SETS.find((r) => String(r.tier) === id);
+    if (!def) continue;
+    out.push({
+      id: kind === 's' ? def.id : `R${def.tier}`, name: kind === 's' ? def.name : `${def.name} (레이드)`, count, total: 4,
+      bonus: [2, 4].map((need) => ({ need, mods: def.bonus[need], on: count >= need })),
+    });
+  }
+  return out;
+}
+
+/** 장착 장비의 용사 능력치 옵션 합 (장비 능력치에 녹은 옵션 제외, 세트 효과 포함) */
+export function gearMods(items) {
+  const lists = [];
+  for (const it of items) if (it) lists.push(itemMods(it).filter((m) => !FOLDED.has(m.k)));
+  for (const s of activeSets(items)) for (const b of s.bonus) if (b.on) lists.push(b.mods);
+  return sumMods(...lists);
+}
+
+/** 옵션 한 줄 화면용: { text, kind(implicit · prefix · suffix · unique · special), tier } */
+export function modLines(item) {
+  return itemMods(item).map((m) => ({
+    text: modText(m.k, m.v),
+    kind: m.a === 'i' ? 'implicit' : m.a === 'p' ? 'prefix' : m.a === 's' ? 'suffix' : m.a === 'x' ? 'special' : 'unique',
+    tier: m.t || null,
+    name: m.n || null,
+    key: m.k,
+  }));
+}
+
+/** 장비 종류 이름 (유니크 · 세트 · 레이드 · 직업 무기 · 일반 바탕) */
+export function itemKindLabel(item) {
+  if (item.uid) return '유니크';
+  if (item.set) return '세트';
+  if (item.raid) return '레이드';
+  if (item.jw) return '직업 무기';
+  return RARITIES[item.rarity] ? RARITIES[item.rarity].label : '';
+}
+
+/** 바탕 이름 (예전 장비는 없음) */
+export function baseName(item) {
+  const b = item && item.base ? baseById(item.base) : null;
+  return b ? b.name : null;
+}
+
+/** 유니크 설명 · 테마 */
+export function uniqueInfo(item) {
+  const u = item && item.uid ? uniqueById(item.uid) : null;
+  if (!u) return null;
+  const t = themeById(u.theme);
+  return { flavor: u.flavor, theme: t ? t.label : '' };
+}
+
 export function sellPrice(item) {
   const r = RARITIES[item.rarity];
-  return Math.round((r.sell + Math.floor(item.level * r.sell * 0.05)) * growthValueMult(item));
+  const affix = itemMods(item).filter((m) => m.a !== 'i').length;
+  const named = item.uid || item.set ? 1.5 : 1;
+  return Math.round((r.sell + Math.floor(item.level * r.sell * 0.05)) * growthValueMult(item) * (1 + 0.08 * affix) * named);
 }
+
+/** 옵션 비교 가중치 (퍼센트 옵션 1 = 레벨에 맞는 공격력 몇) */
+const MOD_SCORE = {
+  atkPct: 1, defPct: 0.8, hpPct: 0.8, luckPct: 0.4, crit: 1.2, critDmg: 0.4, aspd: 1, skillDmg: 0.6, cdr: 0.8, multicast: 1.5,
+  boss: 0.4, range: 0.3, leech: 1.5, regen: 2, dodge: 1, onKill: 0.8, move: 0.2, drop: 0.5, gold: 0.3, xp: 0.3,
+};
 
 /** 비교용 장비 점수 */
 export function itemScore(item) {
   if (!item) return 0;
   const e = effectiveStats(item);
-  return e.atk + e.def * 1.3 + e.hp * 0.25 + e.luck * 0.9;
+  let s = e.atk + e.def * 1.3 + e.hp * 0.25 + e.luck * 0.9;
+  const scale = itemPower(item.level || 1) / 10;
+  for (const m of itemMods(item)) {
+    if (FOLDED.has(m.k)) continue;
+    if (KEY_RANGE[m.k] && KEY_RANGE[m.k].flat) s += m.v;
+    else s += (MOD_SCORE[m.k] || 0.3) * m.v * scale;
+  }
+  return s;
 }

@@ -42,6 +42,9 @@ const SOUNDS = {
   levelup: () => [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, 0.14, { type: 'triangle', vol: 0.08, delay: i * 0.07 })),
   buy: () => { tone(880, 0.06); tone(1175, 0.1, { delay: 0.06 }); },
   error: () => tone(160, 0.15, { type: 'square', vol: 0.05 }),
+  // 상자: 흔들릴 때 덜컹 · 열릴 때 뚜껑 + 반짝
+  rattle: () => { tone(150, 0.035, { type: 'square', vol: 0.035 }); tone(120, 0.04, { type: 'square', vol: 0.03, delay: 0.05 }); },
+  chestOpen: () => { tone(260, 0.12, { type: 'triangle', vol: 0.07, slide: 380 }); tone(1568, 0.1, { vol: 0.035, delay: 0.1 }); tone(2093, 0.12, { vol: 0.03, delay: 0.16 }); },
 };
 
 export function sfx(name) {

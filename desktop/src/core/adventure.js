@@ -7,6 +7,7 @@ import {
 import { createRng } from './rng.js';
 import { toKey, weekday } from './dates.js';
 import { worldPlayers, playerView, WORLD_SEED } from './world.js';
+import { AUTO_HIT, AUTO_FIRST, autoCastTimes, botKit } from './skills.js';
 
 /** 전투력 → 초당 피해 */
 export const dpsOf = (cp) => Math.max(20, cp) * 0.5;
@@ -32,6 +33,55 @@ export function damageSeries(seed, cp, seconds, fromSec = 0, untilSec = seconds)
 /** 보스 피해 옵션: 내 초당 피해 배열에 곱한다 */
 export function scaleSeries(arr, mult) {
   return mult === 1 ? arr : arr.map((v) => Math.round(v * mult));
+}
+
+/**
+ * 참가자 한 명의 보스전: 초당 피해 배열(기본 공격 · 공격 속도 · 치명타 + 자동 시전 스킬)과 자동 시전 시각표.
+ * 나는 보스 피해 옵션을 곱한다. m = { id, cp, isMe, bossBonus, kit: { dmg, autos: [{ cd, mult, job }] } }
+ * casts[k] = { sec, idx, job, dmg } — 화면 연출(스킬 피해 숫자)과 계산이 같은 값을 쓴다
+ */
+export function memberFight(seed, m, seconds, fromSec = 0, untilSec = seconds) {
+  const kit = m.kit || null;
+  const boss = m.isMe ? 1 + (m.bossBonus || 0) : 1;
+  const series = scaleSeries(damageSeries(seed, m.cp, seconds, fromSec, untilSec), (kit && kit.dmg ? kit.dmg : 1) * boss).slice();
+  const casts = [];
+  if (kit && kit.autos && kit.autos.length) {
+    const hit = dpsOf(m.cp) * AUTO_HIT * boss;
+    for (const c of autoCastTimes(kit, fromSec, untilSec)) {
+      const a = kit.autos[c.idx];
+      const dmg = Math.round(hit * a.mult);
+      series[c.sec] += dmg;
+      casts.push({ sec: c.sec, idx: c.idx, job: a.job || null, dmg });
+    }
+  }
+  return { series, casts };
+}
+
+/** 참가자 한 명의 초당 피해 배열 (memberFight 의 series) */
+/** 참가자들의 자동 시전 시각표 [{ sec, who(참가자 번호), job, dmg }] (초 순) — fights = memberFight 결과 목록 */
+export function fightCasts(fights) {
+  const out = [];
+  fights.forEach((f, who) => { for (const c of f.casts) out.push({ sec: c.sec, who, job: c.job, dmg: c.dmg }); });
+  return out.sort((a, b) => a.sec - b.sec || a.who - b.who);
+}
+
+export function memberSeries(seed, m, seconds, fromSec = 0, untilSec = seconds) {
+  return memberFight(seed, m, seconds, fromSec, untilSec).series;
+}
+
+/** 참가자의 기대 피해 (보스 체력 정하기): 기본 공격 평균 + 자동 시전 */
+function expectedDamage(m, seconds) {
+  const kit = m.kit || null;
+  let d = dpsOf(m.cp) * AVG * seconds * (kit && kit.dmg ? kit.dmg : 1);
+  if (kit && kit.autos) {
+    kit.autos.forEach((a, idx) => {
+      const first = AUTO_FIRST[idx % AUTO_FIRST.length];
+      const cd = Math.max(2, Math.round(a.cd));
+      const casts = seconds > first ? Math.floor((seconds - 1 - first) / cd) + 1 : 0;
+      d += dpsOf(m.cp) * AUTO_HIT * a.mult * casts;
+    });
+  }
+  return d;
 }
 
 function shuffle(arr, rng) {
@@ -77,11 +127,11 @@ export function fieldBossRoom({ day, me, party = [], practice = false }) {
   const need = FIELD_BOSS.mapSize - 1 - party.length;
   const members = [
     { ...me, id: 'me', isMe: true, party: true },
-    ...party.map((p) => ({ ...p, party: true })),
-    ...[...near, ...rest].slice(0, need).map((p) => ({ ...p, party: false })),
+    ...party.map((p) => ({ ...p, party: true, kit: p.kit || botKit(p.jobPath) })),
+    ...[...near, ...rest].slice(0, need).map((p) => ({ ...p, party: false, kit: botKit(p.jobPath) })),
   ];
-  // 모두가 5분 내내 자동 공격하면 4분 반쯤에 쓰러지는 체력
-  const hp = Math.round(members.reduce((s, m) => s + dpsOf(m.cp) * AVG * FIELD_BOSS.durationSec, 0) * 0.92);
+  // 모두가 5분 내내 자동 공격 · 자동 시전하면 4분 반쯤에 쓰러지는 체력
+  const hp = Math.round(members.reduce((s, m) => s + expectedDamage(m, FIELD_BOSS.durationSec), 0) * 0.92);
   return { seed, day, members, hp, durationSec: FIELD_BOSS.durationSec };
 }
 
@@ -95,7 +145,7 @@ export function simulateFieldBoss(room, { enteredSec = 0, reportSec = room.durat
   const from = Math.max(0, Math.min(T, Math.floor(enteredSec)));
   const until = Math.max(from + 1, Math.min(T, Math.ceil(reportSec)));
   const inputs = capInputs({ taps, skills }, until - from, FIELD_BOSS);
-  const series = room.members.map((m) => scaleSeries(damageSeries(`${room.seed}|${m.id}`, m.cp, T, m.isMe ? from : 0), m.isMe ? 1 + (m.bossBonus || 0) : 1));
+  const series = room.members.map((m) => memberSeries(`${room.seed}|${m.id}`, m, T, m.isMe ? from : 0));
   const meIdx = room.members.findIndex((m) => m.isMe);
   const myDps = dpsOf(room.members[meIdx].cp);
   const skillMult = room.members[meIdx].skillMult || SKILL_MULT;
@@ -134,14 +184,14 @@ export function raidBoss(tier) {
 }
 
 /**
- * 레이드 전투 계산 (60초). members = [나, 파티원…] (각각 { id, cp, isMe })
+ * 레이드 전투 계산 (60초). members = [나, 파티원…] (각각 { id, cp, isMe, kit })
  * 자동 공격은 60초 내내, 터치·필살기 피해는 [0, reportSec) 에 고르게 나눈다.
  */
 export function simulateRaid(boss, members, { seed, reportSec = RAID.durationSec, taps = 0, skills = 0 } = {}) {
   const T = RAID.durationSec;
   const until = Math.max(1, Math.min(T, Math.ceil(reportSec)));
   const inputs = capInputs({ taps, skills }, until, RAID);
-  const series = members.map((m) => scaleSeries(damageSeries(`${seed}|${m.id}`, m.cp, T), m.isMe ? 1 + (m.bossBonus || 0) : 1));
+  const series = members.map((m) => memberSeries(`${seed}|${m.id}`, m, T));
   const meIdx = members.findIndex((m) => m.isMe);
   const myDps = dpsOf(members[meIdx].cp);
   const skillMult = members[meIdx].skillMult || SKILL_MULT;

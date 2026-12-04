@@ -3,7 +3,10 @@ import {
   CATEGORIES, CATEGORY_ORDER, DIFFICULTIES, RARITIES, SLOTS, WEEKDAYS_KO, GROUP_COLORS, DEFAULT_GROUP_ID,
 } from '../../core/constants.js';
 import { heroStats } from '../../core/progression.js';
-import { sellPrice, itemScore, weaponTypeOf } from '../../core/items.js';
+import {
+  sellPrice, itemScore, weaponTypeOf, modLines, itemKindLabel, baseName, uniqueInfo, activeSets,
+} from '../../core/items.js';
+import { modText } from '../../core/mods.js';
 import { classWeapon, WEAPON_LABELS } from '../../core/jobs.js';
 import { effectiveStats, enhOf, enhLabel, enhanceCap } from '../../core/forge.js';
 import { potHtml, openForgeFor } from './views/forge.js';
@@ -11,7 +14,7 @@ import { uiIcon, catIcon, itemIcon } from '../shared/sprite-canvas.js';
 import { esc, stars, openModal, confirmDialog } from './ui.js';
 
 export const STAT_LABELS = { atk: '공격력', def: '방어력', hp: '체력', luck: '행운' };
-export const SOURCE_LABELS = { quest: '임무 보상', daily: '임무 보상', task: '임무 보상', perfect: '퍼펙트 데이', levelup: '레벨 달성 보상', shop: '상점', starter: '기본 지급', fieldBoss: '필드 보스', raid: '레이드', job: '전직 기념', auction: '경매장' };
+export const SOURCE_LABELS = { quest: '임무 보상', daily: '임무 보상', task: '임무 보상', perfect: '퍼펙트 데이', levelup: '레벨 달성 보상', shop: '상점', starter: '기본 지급', fieldBoss: '필드 보스', raid: '레이드', job: '전직 기념', auction: '경매장', field: '사냥터 드랍', fieldStage: '사냥터 보스', admin: '관리자' };
 
 const seg = (name, options, value) => `<div class="seg" data-name="${name}">${options
   .map((o) => `<button type="button" data-v="${o.v}" class="${String(o.v) === String(value) ? 'on' : ''}">${o.html}</button>`)
@@ -284,6 +287,66 @@ export function itemSubline(item) {
   return `${RARITIES[item.rarity].label} · ${slot} · Lv ${item.level} · ${SOURCE_LABELS[item.source] || ''}${item.raid ? ' · 레이드 전용' : ''}`;
 }
 
+/** 옵션 등급 색: T1~T2 금색 · T3~T4 보라 · T5~T6 파랑 · T7~T8 회색 (T1 이 가장 좋음) */
+const tierCls = (t) => (t <= 2 ? 'tg' : t <= 4 ? 'te' : t <= 6 ? 'tr' : 'tc');
+
+/** 옵션 줄: 기본 옵션 → 구분선 → 접두 · 접미(등급) · 고유 옵션 · 특수 옵션 */
+export function modsHtml(item) {
+  const lines = modLines(item);
+  if (!lines.length) return '';
+  const imp = lines.filter((l) => l.kind === 'implicit');
+  const rest = lines.filter((l) => l.kind !== 'implicit');
+  const row = (l) => {
+    const affix = l.kind === 'prefix' || l.kind === 'suffix';
+    const tag = affix ? `<span class="mod-tag ${tierCls(l.tier)}" title="${esc(l.name || '')}">${l.kind === 'prefix' ? '접두' : '접미'} T${l.tier}</span>` : '';
+    return `<div class="mod mod-${l.kind}"><span>${l.kind === 'special' ? '✦ ' : ''}${esc(l.text)}</span>${tag}</div>`;
+  };
+  return `<div class="mods">${imp.map(row).join('')}${imp.length && rest.length ? '<div class="mod-sep"></div>' : ''}${rest.map(row).join('')}</div>`;
+}
+
+/** 세트 효과: 지금 장비에 이 장비를 더했을 때 몇 개가 모이는지, 2 · 4세트 효과 */
+function setHtml(ctx, item) {
+  if (!item.set && !item.raid) return '';
+  const st = heroStats(ctx.state);
+  const gear = { ...st.gear, [item.slot]: item };
+  const id = item.set || `R${item.raid}`;
+  const set = activeSets(Object.values(gear)).find((x) => x.id === id);
+  if (!set) return '';
+  const worn = st.gear[item.slot] && st.gear[item.slot].id === item.id;
+  return `<div class="set-box">
+    <div class="set-name">${uiIcon('crown', 1)} ${esc(set.name)} <small>${set.count}/${set.total}${worn ? '' : ' · 장착하면'}</small></div>
+    ${set.bonus.map((b) => `<div class="set-bonus ${b.on ? 'on' : ''}">${b.need}세트 · ${Object.entries(b.mods).map(([k, v]) => esc(modText(k, v))).join(' · ')}</div>`).join('')}
+  </div>`;
+}
+
+/**
+ * 장비 카드 (상세 창 · 상자 개봉 결과가 같이 쓴다): 이름 · 종류 · 바탕 · 능력치(비교) · 옵션(등급) · 유니크 설명 · 세트 효과 · 잠재능력
+ */
+export function itemCardHtml(ctx, item, { compare = null, compact = false } = {}) {
+  const kind = itemKindLabel(item);
+  const base = baseName(item);
+  const u = uniqueInfo(item);
+  const slot = item.slot === 'weapon' ? `무기(${WEAPON_LABELS[weaponTypeOf(item)]})` : SLOTS[item.slot].label;
+  const e = enhOf(item);
+  const tags = [kind !== RARITIES[item.rarity].label ? kind : '', base && base !== item.name ? base : '', slot, `Lv ${item.level}`].filter(Boolean).join(' · ');
+  return `
+    <div class="icard rc-${item.rarity} ${item.uid ? 'is-unique' : ''} ${item.set || item.raid ? 'is-set' : ''} ${compact ? 'compact' : ''}">
+      <div class="item-head">
+        <div class="frame-ico">${itemIcon(item, compact ? 3 : 4)}</div>
+        <div>
+          <div class="nm t-${item.rarity}">${esc(enhLabel(item) + item.name)}</div>
+          <div class="sub"><b class="t-${item.rarity}">${RARITIES[item.rarity].label}</b> · ${esc(tags)}</div>
+          <div class="sub">${esc(SOURCE_LABELS[item.source] || '')}${item.raid ? ' · 레이드 전용' : ''}${e.lv || e.breaks || e.awaken ? ` · 강화 +${e.lv}/${enhanceCap(item)} · 돌파 ${e.breaks} · 각성 ${e.awaken}` : ''}</div>
+        </div>
+      </div>
+      <div class="item-stats">${statRows(item, compare)}</div>
+      ${modsHtml(item)}
+      ${u ? `<div class="flavor">“${esc(u.flavor)}”${u.theme ? ` <small>· ${esc(u.theme)}</small>` : ''}</div>` : ''}
+      ${setHtml(ctx, item)}
+      ${item.pot ? potHtml(item) : ''}
+    </div>`;
+}
+
 export function openItemDetail(ctx, item, { preview = false } = {}) {
   const st = heroStats(ctx.state);
   const current = st.gear[item.slot];
@@ -294,16 +357,9 @@ export function openItemDetail(ctx, item, { preview = false } = {}) {
   const compare = current && !equipped ? current : null;
   const better = compare ? itemScore(item) - itemScore(compare) : 0;
   const html = `
-    <div class="item-head rc-${item.rarity}">
-      <div class="frame-ico">${itemIcon(item, 4)}</div>
-      <div><div class="nm t-${item.rarity}">${esc(enhLabel(item) + item.name)}</div><div class="sub">${itemSubline(item)}</div>
-      ${enhOf(item).lv || enhOf(item).breaks || enhOf(item).awaken ? `<div class="sub">강화 +${enhOf(item).lv}/${enhanceCap(item)} · 돌파 ${enhOf(item).breaks} · 각성 ${enhOf(item).awaken}</div>` : ''}
-      ${equipped ? '<div class="sub" style="color:var(--accent)">장착 중</div>' : ''}
-      ${compare ? `<div class="sub">현재 장착: <span class="t-${compare.rarity}">${esc(compare.name)}</span> ${better > 0 ? '<b class="up">더 좋아요</b>' : better < 0 ? '<b class="down">더 약해요</b>' : ''}</div>` : ''}
-      </div>
-    </div>
-    <div class="item-stats">${statRows(item, compare)}</div>
-    ${item.pot ? potHtml(item) : ''}
+    ${itemCardHtml(ctx, item, { compare })}
+    ${equipped ? '<div class="sub" style="color:var(--accent);margin-top:6px">장착 중</div>' : ''}
+    ${compare ? `<div class="sub" style="margin-top:6px">현재 장착: <span class="t-${compare.rarity}">${esc(compare.name)}</span> ${better > 0 ? '<b class="up">더 좋아요</b>' : better < 0 ? '<b class="down">더 약해요</b>' : ''}</div>` : ''}
     ${wrongWeapon ? `<div class="sub" style="color:var(--warn);margin-top:6px">${esc(st.job.name)} 직업은 ${WEAPON_LABELS[need]}만 장착할 수 있어요 (경매장에 팔 수 있어요)</div>` : ''}
     ${preview ? `<div class="modal-actions"><span class="muted small">경매장 매물 미리보기</span><span class="spacer"></span><button class="btn primary" data-a="close">닫기</button></div>` : `
     <div class="modal-actions">
@@ -326,47 +382,4 @@ export function openItemDetail(ctx, item, { preview = false } = {}) {
       if ((await ctx.act('item/sell', { id: item.id })).ok) close();
     });
   });
-}
-
-/* ── 전리품 연출 ─────────────────────────── */
-
-export function openLoot(ctx, item, { title, onClose } = {}) {
-  const r = RARITIES[item.rarity];
-  const deco = item.rarity === 'legendary' ? '★ 전설 ★' : item.rarity === 'epic' ? '◆ 영웅 ◆' : r.label;
-  const html = `
-    <div class="loot rc-${item.rarity}">
-      <div class="rays"></div>
-      <div class="grade t-${item.rarity}">${deco}</div>
-      <div style="position:relative;color:var(--muted);font-size:11px">${esc(title || '장비 획득!')}</div>
-      <div class="big-ico">${itemIcon(item, 6)}</div>
-      <div class="nm t-${item.rarity}">${esc(item.name)}</div>
-      <div style="position:relative;color:var(--muted);font-family:var(--font-small);font-size:10px">${SLOTS[item.slot].label} · Lv ${item.level}</div>
-      <div class="item-stats">${statRows(item, heroStats(ctx.state).gear[item.slot])}</div>
-      <div class="modal-actions">
-        <button class="btn" data-a="equip">바로 장착</button>
-        <span class="spacer"></span>
-        <button class="btn primary" data-a="ok" autofocus>확인</button>
-      </div>
-    </div>`;
-  let closed = false;
-  openModal(html, (el, close) => {
-    const done = () => {
-      if (closed) return;
-      closed = true;
-      close();
-      onClose && onClose();
-    };
-    el.querySelector('[data-a=ok]').addEventListener('click', done);
-    el.querySelector('[data-a=equip]').addEventListener('click', async () => {
-      await ctx.act('item/equip', { id: item.id });
-      done();
-    });
-  }, { dismissible: true });
-  // 바깥 클릭/ESC 로 닫혀도 다음 전리품이 나오도록 감시
-  const watch = setInterval(() => {
-    if (!document.querySelector('.loot')) {
-      clearInterval(watch);
-      if (!closed) { closed = true; onClose && onClose(); }
-    }
-  }, 200);
 }

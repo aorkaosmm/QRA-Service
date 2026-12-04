@@ -49,7 +49,7 @@ export function createWebBackend({ storage = safeStorage() } = {}) {
     onHp: sub('hp'),
     reportHp: (hp) => { lastHp = hp; emit('hp', hp); },
     getHp: async () => lastHp,
-    battleReport: (report) => run('battle/report', report, { silent: true }),
+    battleReport: (report) => run('battle/report', report),
     reportFight: (fight) => emit('fight', fight),
     onFight: sub('fight'),
     setIgnoreMouse: () => {},

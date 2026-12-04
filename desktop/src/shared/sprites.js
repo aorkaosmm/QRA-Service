@@ -311,6 +311,23 @@ export const CHEST_OPEN = [
   'oddddddddddo',
   'oooooooooooo',
 ];
+/** 상자 개봉 무대용: 뚜껑이 뒤로 젖혀져 안쪽 면이 보이는 상자 (몸통은 CHEST_CLOSED 와 같다, 아래 맞춤) */
+export const CHEST_OPEN_TALL = [
+  '..oooooooo..',
+  '.oddddddddo.',
+  '.oddddddddo.',
+  'oddddddddddo',
+  'oooooooooooo',
+  'oiiiiiiiiiio',
+  'oiiiiiiiiiio',
+  'oyyyyyyyyyyo',
+  'onnnnyynnnno',
+  'onnnnkknnnno',
+  'onnnnyynnnno',
+  'onnnnnnnnnno',
+  'oddddddddddo',
+  'oooooooooooo',
+];
 export const CHEST_PALETTE = { o: INK, n: '#b8743a', d: '#7d4a22', y: '#ffd447', k: INK, i: '#3a2350' };
 export const CHEST_GOLD_PALETTE = { o: INK, n: '#ffcf4a', d: '#c28a14', y: '#fff3a8', k: INK, i: '#3a2350' };
 
@@ -610,6 +627,7 @@ export const FONT_3X5 = {
   '-': ['000', '000', '111', '000', '000'],
   '!': ['010', '010', '010', '000', '010'],
   '.': ['000', '000', '000', '000', '010'],
+  ',': ['000', '000', '000', '010', '100'],
   ' ': ['000', '000', '000', '000', '000'],
   A: ['010', '101', '111', '101', '101'],
   B: ['110', '101', '110', '101', '110'],
