@@ -6,6 +6,7 @@ Windows 위젯과 **같은 게임 엔진·화면**(`../desktop/src`)을 안드�
 | 기능 | 설명 |
 |---|---|
 | **하나뿐인 필드** | 용사가 사는 필드는 **하나**입니다. 네이티브(Java)가 그 필드를 움직이고, 앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯(용사)은 같은 필드를 그려서 **같은 슬라임 · 같은 장소 · 같은 체력**이 보여요. 한 번에 한 곳에만 보입니다(앱을 열면 화면 위 용사는 숨고, 배경화면이 보이면 띠가 숨음) |
+| **사냥터 10단계 · 직업 스킬** | 필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯(용사)이 모두 같은 **단계 몬스터 · 단계 보스 · 원거리 투사체 · 자동 시전 스킬 빛 효과**를 보여 줘요(배경 색도 단계마다). 처치 수는 앱이 0.5초마다 받아 던전 탭 사냥터 카드에 바로 반영 — 규칙은 [`../desktop/README.md`](../desktop/README.md#사냥터-10단계--직업-스킬--장비) |
 | 앱 화면 | 캘린더·오늘·던전·랭킹·가방·상점·설정 (아래 탭), 화면 아래 **필드화면**에서 용사가 슬라임과 싸움(누르면 슬라임을 때리고, 보스전이면 보스 공격), 띠 위 한 줄 채팅 |
 | 장비 성장 · 사냥터 이야기 | 상점 탭 → 대장간: 강화(+30까지) · 돌파 · 각성 · 잠재능력(빨간·검은 큐브). 아래 전투 띠에서 쓰러지면 여관에서 붕대 감고 회복 → 식당에서 수프·뼈다귀 고기 → 먼지 일으키며 사냥터로. 던전·레이드·필드 보스는 용사가 그곳까지 걸어간 뒤 싸움 — 규칙은 [`../desktop/README.md`](../desktop/README.md#장비-성장--사냥터-이야기) |
 | 직업 · 경매장 | 가방 탭 → [직업]: 전사·궁수·거너·마법사 → 3차 전직까지 84개 (Lv 10/30/60), 계열 무기(검·활·총·지팡이)가 홈 위젯·배경화면·화면 위 용사에도 보임. 상점 탭 → 경매장: 구매·판매·내 등록·정산함 — 규칙은 [`../desktop/README.md`](../desktop/README.md#직업--경매장) |
@@ -23,7 +24,7 @@ Windows 위젯과 **같은 게임 엔진·화면**(`../desktop/src`)을 안드�
 
 ## 받기
 
-[CalendarRPG-0.8.2.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.8.2/CalendarRPG-0.8.2.apk) — 폰에서 내려받아 설치. 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
+[CalendarRPG-0.9.0.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.9.0/CalendarRPG-0.9.0.apk) — 폰에서 내려받아 설치. 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
 
 ## 빌드
 
@@ -39,7 +40,7 @@ npm run apk
 
 - `npm run build:web` — `web/` + 공용 코드 → `www/` (JS·CSS·도트 글꼴) 와 네이티브용 `sprites.json`
 - `node scripts/make-android-assets.mjs` — 앱 아이콘·시작 화면·위젯 미리보기·배경화면 썸네일 다시 만들기
-- `cd android && ./gradlew testReleaseUnitTest` — 하나뿐인 필드 · 위젯 · 배경화면 · 화면 위 용사 네이티브 테스트(Robolectric, 실제 픽셀로 그려 `app/build/test-out/`에 PNG 저장). `src/test/resources/raid-from-app.json` 은 앱(field-sync.js)이 실제로 보내는 레이드 JSON과 보스 동작 시간표 — 엔진을 바꾸면 다시 만들어 맞춰 봅니다
+- `cd android && ./gradlew testReleaseUnitTest` — 하나뿐인 필드 · 위젯 · 배경화면 · 화면 위 용사 네이티브 테스트(Robolectric, 실제 픽셀로 그려 `app/build/test-out/`에 PNG 저장). `src/test/resources/` 의 `raid-from-app.json` · `skills-from-app.json` · `stages-from-app.json` 은 앱(field-sync.js)이 실제로 보내는 레이드 · 직업 스킬 · 사냥터 단계 JSON — 엔진을 바꾸면 `node scripts/make-test-fixtures.mjs` 로 다시 만들어 맞춰 봅니다
 
 ## 서명
 
