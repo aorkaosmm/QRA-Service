@@ -2,9 +2,8 @@
 import { SLOT_ORDER } from '../../../core/constants.js';
 import { combatPower, heroStats, powerBand } from '../../../core/progression.js';
 import { powerRanking, guildById } from '../../../core/world.js';
-import { JOBS } from '../../../core/jobs.js';
 import { uiIcon, heroImg } from '../../shared/sprite-canvas.js';
-import { esc } from '../ui.js';
+import { esc, jobLine } from '../ui.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const LIMIT = 50;
@@ -17,6 +16,9 @@ function meEntry(s) {
   return { name: s.profile.name, cp: combatPower(s), level: st.level, gear, guild: s.social.guild, job: st.job ? st.job.id : null };
 }
 
+/** 초상 (2차 망토 · 3차 오라) */
+const face = (p, scale) => heroImg({ ...p.gear, job: p.job }, scale);
+
 function guildTag(id) {
   const g = guildById(id);
   return g ? `<small class="g" style="color:${g.color}">${esc(g.name)}</small>` : '';
@@ -26,9 +28,9 @@ function spot(p, place) {
   return `
     <div class="podium-spot p${place} ${p.isMe ? 'me' : ''}">
       ${place === 1 ? `<div class="crown">${uiIcon('crown', 2)}</div>` : `<div class="medal m${place}"></div>`}
-      <div class="hero">${heroImg(p.gear, place === 1 ? 3 : 2)}</div>
+      <div class="hero">${face(p, place === 1 ? 3 : 2)}</div>
+      ${jobLine(p.job)}
       <div class="nm">${esc(p.name)}${p.isMe ? ' (나)' : ''}</div>
-      <div class="jb">${p.job ? esc(JOBS[p.job].name) : '초보자'}</div>
       <div class="cp">${uiIcon('sword', 1)} ${fmt(p.cp)}</div>
       <div class="block"><span>${place}</span></div>
     </div>`;
@@ -48,9 +50,9 @@ export const rankingView = {
     const rows = r.top.slice(3).map((p) => `
       <li class="${p.isMe ? 'me' : ''}">
         <span class="r">${p.rank}</span>
-        <span class="face">${heroImg(p.gear, 1)}</span>
-        <span class="n">${esc(p.name)}${p.isMe ? ' (나)' : ''}${guildTag(p.guild)}</span>
-        <span class="lv">Lv.${p.level}<small>${p.job ? esc(JOBS[p.job].name) : '초보자'}</small></span>
+        <span class="face">${face(p, 1)}</span>
+        <span class="n">${jobLine(p.job)}${esc(p.name)}${p.isMe ? ' (나)' : ''}</span>
+        <span class="lv">Lv.${p.level}${guildTag(p.guild)}</span>
         <span class="cp">${fmt(p.cp)}</span>
       </li>`).join('');
     const top = ((r.me.rank / r.total) * 100);
@@ -69,7 +71,7 @@ export const rankingView = {
       ${r.me.rank > LIMIT ? `<div class="rank-gap muted small">… ${fmt(r.me.rank - LIMIT - 1)}명 …</div>` : ''}
       <div class="my-rank">
         <span class="r">${r.me.rank}</span>
-        <span class="face">${heroImg(me.gear, 1)}</span>
+        <span class="face">${face(me, 1)}</span>
         <span class="n">내 순위 <b>${fmt(r.me.rank)}위</b><small>상위 ${top < 1 ? top.toFixed(2) : top.toFixed(1)}% · ${powerBand(me.cp)}단계</small></span>
         <span class="cp">${fmt(me.cp)}</span>
       </div>

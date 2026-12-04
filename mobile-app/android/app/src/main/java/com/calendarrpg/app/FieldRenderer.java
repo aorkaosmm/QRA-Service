@@ -259,9 +259,14 @@ final class FieldRenderer {
                 Bitmap spr = PixelArt.hero(ctx, pose, a.gear, 1, flip);
                 // 보스 공격에 맞으면 잠깐 하얗게 번쩍
                 if (a.hit > 0.06f) spr = white("aw|" + pose + "|" + PixelArt.gearSig(a.gear) + "|" + PixelArt.weaponType(a.gear) + "|" + flip, spr);
+                // 3차 직업 발밑 오라 (뒤 → 파티원 → 앞)
+                int aura = PixelArt.jobAura(ctx, a.gear);
+                float auraA = alpha * auraFade(moving ? a.mvY : 0);
+                drawAura(c, a.x, 4, aura, f.time + a.phase, auraA, false);
                 bp.setAlpha(Math.round(255 * alpha));
                 c.drawBitmap(spr, Math.round(a.x) - (flip ? 15 : 16), H - 4 - 24 - Math.round(moving ? a.mvY : 0), bp);
                 bp.setAlpha(255);
+                drawAura(c, a.x, 4, aura, f.time + a.phase, auraA, true);
             }
         }
 
@@ -271,6 +276,10 @@ final class FieldRenderer {
         boolean blinkHide = !moving && h.invuln > 0 && !"hurt".equals(h.state) && ((int) Math.floor(h.invuln * 14)) % 2 == 0;
         int lift = "sleep".equals(h.state) ? 9 : h.sit ? 4 : 0;
         float heroA = moving ? Field.clamp(h.fxAlpha, 0, 1) : 1;
+        // 3차 직업 발밑 오라 (뒤 → 용사 → 앞)
+        int aura = !h.hidden && !"sleep".equals(h.state) && !"faint".equals(h.state) ? PixelArt.jobAura(ctx, f.gear) : 0;
+        float auraA = heroA * auraFade(h.y);
+        drawAura(c, h.x, 0, aura, f.time, auraA, false);
         if (!blinkHide && !h.hidden && heroA > 0.02f) {
             int face = moving ? (h.fxFace != 0 ? h.fxFace : h.face) : h.face;
             String pose = moving ? (h.fxPose != null ? h.fxPose : "idle0") : heroPose(h);
@@ -281,6 +290,7 @@ final class FieldRenderer {
             bp.setAlpha(255);
             if (f.bandage) drawBandage(c, h, fx, lift);
         }
+        drawAura(c, h.x, 0, aura, f.time, auraA, true);
         if ("sleep".equals(h.state) && f.panel != null) drawBlanket(c, f.panel);
         if (!"faint".equals(h.state) && !"sleep".equals(h.state) && !h.hidden && heroA > 0.5f) {
             float ratio = h.hp / Math.max(1, f.maxHp);
@@ -396,7 +406,51 @@ final class FieldRenderer {
             cv.drawRect(cx - r, cy - r, cx + r, cy + r, light);
             light.setShader(null);
         }
+
+        /** 납작한 광원 (발밑 오라): 가로 rx · 세로 ry 타원, 60% 지점에서 mid 배로 옅어진다 (battle.js G.glowFlat) */
+        void glowFlat(float x, float y, float rx, float ry, int color, float a, float mid) {
+            if (a <= 0.01f || rx <= 0 || ry <= 0) return;
+            float aa = Math.min(1, a);
+            int rgb = color & 0x00ffffff;
+            int c0 = rgb | (Math.round(255 * aa) << 24);
+            int c1 = rgb | (Math.round(255 * aa * mid) << 24);
+            cv.save();
+            cv.translate(x + 0.5f, H - 1 - y + 0.5f);
+            cv.scale(1, ry / rx);
+            light.setShader(new RadialGradient(0, 0, rx, new int[] { c0, c1, rgb }, new float[] { 0, 0.6f, 1 }, Shader.TileMode.CLAMP));
+            cv.drawRect(-rx, -rx, rx, rx, light);
+            light.setShader(null);
+            cv.restore();
+        }
     }
+
+    /**
+     * 3차 직업 발밑 오라 (job-looks.js auraParts · battle.js drawAura 와 같은 식): 납작한 광원 + 천천히 도는 빛 고리 16점 + 피어오르는 빛 알갱이 4개.
+     * front = false 면 광원 · 뒤쪽 고리 (용사보다 먼저), true 면 앞쪽 고리 · 빛 알갱이 (용사 다음). (x, y) = 발밑 가운데
+     */
+    void drawAura(Canvas c, float x, float y, int color, float t, float a, boolean front) {
+        if (color == 0 || a <= 0.02f) return;
+        painter.cv = c;
+        if (!front) {
+            float pulse = 0.5f + 0.5f * (float) Math.sin(t * 3);
+            painter.glowFlat(x, y + 2.5f, 14, 4.5f, color, (0.8f + 0.2f * pulse) * a, 0.6f);
+        }
+        for (int k = 0; k < 16; k++) {
+            double ang = t * 1.6 + k * Math.PI * 2 / 16;
+            double s = Math.sin(ang);
+            if ((s < 0) != front) continue;
+            painter.px(x + (float) (Math.cos(ang) * 9), y + 2 + (float) (s * 2), 1, 1, color, (float) (0.65 + 0.35 * Math.sin(ang * 2 + t * 4)) * a);
+        }
+        if (front) {
+            for (int k = 0; k < 4; k++) {
+                float ph = ((t * 0.7f + k / 4f) % 1 + 1) % 1;
+                painter.px(x + (float) Math.sin(k * 2.3f + t * 1.3f) * 7, y + 2 + ph * 14, 1, 1, color, (1 - ph) * a);
+            }
+        }
+    }
+
+    /** 오라는 땅에 깔린다: 스킬로 떠오르면 높이만큼 옅어진다 */
+    static float auraFade(float y) { return Field.clamp(1 - y / 30, 0.3f, 1); }
 
     private void drawSkills(Canvas c, Field f) {
         if (f.shots.isEmpty() && f.skillFx.isEmpty() && f.hitFx.isEmpty() && f.hero.castT <= 0) return;

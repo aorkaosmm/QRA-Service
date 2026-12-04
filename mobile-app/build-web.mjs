@@ -14,6 +14,9 @@ import {
 import { GEMS } from '../desktop/src/core/constants.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../desktop/src/shared/monsters.js';
 import { SKILL_ART } from '../desktop/src/shared/skill-art.js';
+import { JOB_CAPES, jobLook } from '../desktop/src/shared/job-looks.js';
+import { jobCapePalette } from '../desktop/src/shared/sprites.js';
+import { JOBS } from '../desktop/src/core/jobs.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.join(here, '..', 'desktop');
@@ -80,6 +83,9 @@ const sprites = {
     // 무기 종류별 자세 (궁수 활 · 거너 총 · 마법사 지팡이). 색은 parts.weapon 팔레트를 같이 쓴다
     posesByWeapon: Object.fromEntries(['sword', 'bow', 'gun', 'staff'].map((t) => [t,
       Object.fromEntries(poses.map((p) => [p, composeHero(p, { weapon: { rarity: 'common', type: t } }).rows]))])),
+    // 2차 이상 직업: 큰 망토 + 등 문양 자리 (문양 칸 P~Y · 겉감 c · 그늘 C 는 capes 팔레트로 칠한다 — 모양은 직업과 상관없이 같다)
+    posesCapeByWeapon: Object.fromEntries(['sword', 'bow', 'gun', 'staff'].map((t) => [t,
+      Object.fromEntries(poses.map((p) => [p, composeHero(p, { weapon: { rarity: 'common', type: t }, job: 'knight' }).rows]))])),
     base,
     parts,
   },
@@ -102,6 +108,12 @@ const sprites = {
   crown: { rows: CROWN, palette: pal(CROWN_PALETTE) },
   // 스킬 그림 (소환수 · 던지는 물건 · 개구리): 데스크톱 필드(skillfx.js 의 g.sprite)와 같은 그림
   skillArt: Object.fromEntries(Object.entries(SKILL_ART).map(([k, a]) => [k, { w: a.w, h: a.h, ax: a.ax, pal: pal(a.pal), frames: a.frames }])),
+  // 직업 모습 (job-looks.js): 2차 망토 팔레트(16) + 직업마다 { 망토 키, 3차 발밑 오라 빛깔 }
+  capes: Object.fromEntries(Object.entries(JOB_CAPES).map(([k, c]) => [k, pal(jobCapePalette(c))])),
+  jobs: Object.fromEntries(Object.values(JOBS).filter((j) => j.tier >= 2).map((j) => {
+    const look = jobLook(j.id);
+    return [j.id, { cape: j.tier === 3 ? j.parent : j.id, aura: argb(look.aura) }];
+  })),
   coin: { frames: COIN_FRAMES, palette: pal(COIN_PALETTE) },
   font: FONT_3X5,
   ink: argb(INK),

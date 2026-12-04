@@ -22,6 +22,7 @@ import * as SF from './stagefx.js';
 import { fieldProgress, monsterById, MONSTER_PROJ, FIELD_KILL_TARGET } from '../../core/field-stages.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
 import { SKILL_ART } from '../../shared/skill-art.js';
+import { jobLook, jobTitle, jobTitleColor, auraParts, rgba } from '../../shared/job-looks.js';
 
 const canvasEl = document.getElementById('stage');
 // 도트 1칸 = CSS 몇 px (기본 3, 모바일처럼 좁은 곳은 <canvas data-scale="2">)
@@ -148,6 +149,22 @@ const G = {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   },
+  /** 납작한 광원 (발밑 오라): 가로 rx · 세로 ry 타원, 60% 지점에서 mid 배로 옅어진다 */
+  glowFlat(x, y, rx, ry, color, a = 1, mid = 0.5) {
+    if (a <= 0.01 || rx <= 0 || ry <= 0) return;
+    ctx.save();
+    ctx.translate(x + 0.5, H - 1 - y + 0.5);
+    ctx.scale(1, ry / rx);
+    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.6, rgba(color, mid));
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.fillStyle = grad;
+    ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
+    ctx.restore();
+  },
   line(x0, y0, x1, y1, color, a = 1) {
     const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
     for (let i = 0; i <= n; i++) G.px(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, 1, 1, color, a);
@@ -185,12 +202,30 @@ const G = {
     if (a <= 0.01) return;
     const o = G.owner;
     const ally = o && o !== game.hero;
-    const spr = ally ? allyHeroSprite(pose, gearFrom(o.gear || {}), 1, flip) : heroSprite(pose, flip);
+    const spr = ally ? allyHeroSprite(pose, allyGear(o), 1, flip) : heroSprite(pose, flip);
     ctx.globalAlpha = Math.min(1, a);
     ctx.drawImage(color ? tinted(spr, color) : spr, Math.round(x) - (flip ? 15 : 16), H - 24 - Math.round(y) - (ally ? 4 : 0));
     ctx.globalAlpha = 1;
   },
 };
+
+/** 파티원 장비 + 직업 (2차 망토 · 3차 오라) */
+const allyGear = (a) => gearFrom({ ...(a.gear || {}), job: a.job || null });
+
+/**
+ * 3차 직업 발밑 오라: 납작한 광원 + 천천히 도는 빛 고리 + 피어오르는 빛 알갱이 (job-looks.js auraParts).
+ * front = false 면 광원 · 뒤쪽 고리 (용사보다 먼저), true 면 앞쪽 고리 · 빛 알갱이 (용사 다음). (x, y) = 발밑 가운데
+ */
+function drawAura(x, y, color, t, a, front) {
+  if (!color || a <= 0.02) return;
+  const A = auraParts(t);
+  if (!front) G.glowFlat(x, y + A.glow.y, A.glow.rx, A.glow.ry, color, A.glow.a * a, A.glow.mid);
+  for (const d of A.dots) if (d.front === front) G.px(x + d.x, y + d.y, 1, 1, color, d.a * a);
+  if (front) for (const m of A.motes) G.px(x + m.x, y + m.y, 1, 1, color, m.a * a);
+}
+
+/** 오라는 땅에 깔린다: 스킬로 떠오르면 높이만큼 옅어진다 */
+const auraFade = (y) => clamp(1 - y / 30, 0.3, 1);
 
 /** 한 색으로 칠한 그림 (캐시) */
 const tintCache = new WeakMap();
@@ -2153,6 +2188,9 @@ function render() {
   const blinkHide = !moving && h.invuln > 0 && h.state !== 'hurt' && Math.floor(h.invuln * 14) % 2 === 0;
   const lift = h.state === 'sleep' ? 9 : h.sit ? 4 : 0;
   const heroA = moving ? clamp(h.fxAlpha ?? 1, 0, 1) : 1;
+  const aura = game.look && game.look.aura && !h.hidden && h.state !== 'sleep' && h.state !== 'faint' ? game.look.aura : null;
+  const auraA = heroA * auraFade(h.y);
+  if (aura) drawAura(h.x, 0, aura, game.time, auraA, false);
   if (!blinkHide && !h.hidden && heroA > 0.02) {
     const face = moving ? h.fxFace || h.face : h.face;
     const pose = moving ? h.fxPose || 'idle0' : heroPose(h);
@@ -2163,6 +2201,7 @@ function render() {
     ctx.globalAlpha = 1;
     if (game.bandage) drawBandage(h, fx, lift);
   }
+  if (aura) drawAura(h.x, 0, aura, game.time, auraA, true);
   if (h.state === 'sleep') drawBlanket(h);
   if (h.state !== 'faint' && h.state !== 'sleep' && !h.hidden && heroA > 0.5) {
     // 용사 체력바는 항상 머리 위에 표시
@@ -2219,7 +2258,8 @@ function render() {
       ? `${game.state.profile.name} Lv.${game.stats.level} · HP ${Math.ceil(h.hp)}/${game.stats.maxHp}`
       : game.bubble.text;
     const [dx, dy] = toDev(h.x, h.y + 30);
-    drawBubble(text, dx, dy, k);
+    const job = game.stats.job ? game.stats.job.id : null;
+    drawBubble(text, dx, dy, k, game.hover === 'hero' ? { text: jobTitle(job), color: inkOf(jobTitleColor(job)) } : null);
   }
   for (const sg of game.signs) {
     const [dx, dy] = toDev(sg.x, sg.y);
@@ -2261,13 +2301,25 @@ function drawKoText(text, x, y, color, px, alpha = 1, stroke = true) {
   ctx.globalAlpha = 1;
 }
 
-function drawBubble(text, x, y, k) {
+/** 밝은 말풍선 바탕에서 읽히게 직업 색을 어둡게 */
+function inkOf(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v) => Math.round(v * 0.55).toString(16).padStart(2, '0');
+  return `#${f((n >> 16) & 255)}${f((n >> 8) & 255)}${f(n & 255)}`;
+}
+
+/** 말풍선. title = { text, color } 이면 이름 줄 위에 작은 글씨 (직업) */
+function drawBubble(text, x, y, k, title = null) {
   const px = 12 * k;
+  const tpx = 9 * k;
+  ctx.font = `${tpx}px Galmuri11, sans-serif`;
+  const ttw = title ? Math.ceil(ctx.measureText(title.text).width) : 0;
   ctx.font = `${px}px Galmuri11, sans-serif`;
-  const tw = Math.ceil(ctx.measureText(text).width);
+  const tw = Math.max(Math.ceil(ctx.measureText(text).width), ttw);
   const pad = 6 * k;
   const bw = tw + pad * 2;
-  const bh = px + pad * 1.4;
+  const th = title ? tpx + 2 * k : 0;
+  const bh = px + pad * 1.4 + th;
   let bx = Math.round(x - bw / 2);
   bx = clamp(bx, 4, canvas.width - bw - 4);
   const by = Math.round(y - bh - 6 * k);
@@ -2283,10 +2335,16 @@ function drawBubble(text, x, y, k) {
   ctx.fillRect(tx - k, by + bh + 3 * k, 2 * k, 2 * k);
   ctx.fillStyle = '#fffaf0';
   ctx.fillRect(tx - k * 2, by + bh - k, 4 * k, 3 * k);
-  ctx.fillStyle = '#2a2633';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, bx + pad, by + bh / 2 + k);
+  if (title) {
+    ctx.font = `${tpx}px Galmuri11, sans-serif`;
+    ctx.fillStyle = title.color;
+    ctx.fillText(title.text, bx + pad, by + pad * 0.7 + tpx / 2 + k);
+    ctx.font = `${px}px Galmuri11, sans-serif`;
+  }
+  ctx.fillStyle = '#2a2633';
+  ctx.fillText(text, bx + pad, by + th + (bh - th) / 2 + k);
 }
 
 /* ───────────── 입력 (클릭 통과 + 호버 판정) ───────────── */
@@ -2350,7 +2408,10 @@ function onDown(e) {
 function applyState(s) {
   game.state = s;
   game.stats = heroStats(s);
-  game.gear = game.stats.gear;
+  // 직업: 2차 망토 · 3차 발밑 오라 (job-looks.js)
+  const jobId = game.stats.job ? game.stats.job.id : null;
+  game.gear = { ...game.stats.gear, job: jobId };
+  game.look = jobLook(jobId);
   const key = gearSig(game.gear);
   if (key !== game.gearKey) game.gearKey = key;
   if (game.hero) game.hero.hp = Math.min(game.hero.hp, game.stats.maxHp);
@@ -3565,10 +3626,14 @@ function drawAllies() {
     const flip = moving && (a.fxFace || 1) < 0;
     const alpha = 0.95 * (moving ? clamp(a.fxAlpha ?? 1, 0, 1) : 1);
     if (alpha < 0.02) continue;
-    const spr = allyHeroSprite(pose, gearFrom(a.gear || {}), 1, flip);
+    const spr = allyHeroSprite(pose, allyGear(a), 1, flip);
+    const aura = jobLook(a.job).aura;
+    const auraA = alpha * auraFade(moving ? a.mvY || 0 : 0);
+    if (aura) drawAura(a.x, 4, aura, game.time + a.phase, auraA, false);
     ctx.globalAlpha = alpha;
     ctx.drawImage(a.hit > 0.06 ? silhouette(spr) : spr, Math.round(a.x) - (flip ? 15 : 16), H - 4 - 24 - Math.round(moving ? a.mvY || 0 : 0));
     ctx.globalAlpha = 1;
+    if (aura) drawAura(a.x, 4, aura, game.time + a.phase, auraA, true);
   }
 }
 

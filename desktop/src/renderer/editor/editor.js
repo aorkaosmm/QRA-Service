@@ -17,6 +17,7 @@ import {
 } from '../../core/forge.js';
 import { createRng } from '../../core/rng.js';
 import { itemIcon, gemIcon, uiIcon, drawHero } from '../shared/sprite-canvas.js';
+import { jobLook } from '../../shared/job-looks.js';
 import { esc, toast, confirmDialog } from '../widget/ui.js';
 
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
@@ -280,14 +281,14 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
     const st = heroStats(s);
     if (standalone) document.documentElement.dataset.theme = s.settings.theme;
     $('[data-live="sum"]').innerHTML = `${esc(s.profile.name)} · Lv.${st.level} · ${esc(jobPathName(s.job.path))} · 전투력 ${fmt(combatPower(s))} · ${fmt(s.hero.gold)}G`;
-    const key = JSON.stringify([s.hero.equipment, s.inventory.length]);
+    const key = JSON.stringify([s.hero.equipment, s.inventory.length, s.job.path]);
     if (key !== gearKey) {
       gearKey = key;
       const cv = $('.ed-hero');
       const sc = Math.max(1, Math.round(2 * Math.max(1, window.devicePixelRatio || 1)));
       cv.width = 32 * sc;
       cv.height = 24 * sc;
-      drawHero(cv, 'idle0', st.gear, { scale: sc });
+      drawHero(cv, 'idle0', { ...st.gear, job: st.job ? st.job.id : null }, { scale: sc, aura: st.job ? jobLook(st.job.id).aura : null, t: 0.6 });
     }
     $('[data-live="xpmax"]').textContent = `0~${fmt(xpToNext(s.hero.level) - 1)}`;
     $('[data-live="jobnow"]').textContent = `지금: ${jobPathName(s.job.path)}`;

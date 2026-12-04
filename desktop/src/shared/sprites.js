@@ -2,6 +2,7 @@
 // 색은 팔레트 문자로 지정하고, 장비 등급에 따라 팔레트만 바꿔 같은 그림을 재사용한다.
 
 import { flipX, flipY, rotateCW, resample, scaleRows, padRows, overlayRows } from './pixel.js';
+import { jobLook } from './job-looks.js';
 
 /* ───────────── 공통 색 ───────────── */
 
@@ -72,6 +73,23 @@ HERO_FRAMES.faint = padRows(trimBottom(flipY(rotateCW(replaceRows(HERO_BASE, 7, 
 
 /** 손 위치(무기 손잡이가 놓일 곳) — 프레임 좌표 */
 export const HERO_HAND = { x: 12, y: 12 };
+
+/**
+ * 2차 이상 직업 망토: 어깨에서 등 뒤로 늘어진 큰 망토 (용사 프레임 x = -2, y = 10 부터).
+ * 등 문양 3×3 칸은 칸마다 다른 글자(P Q R / T U V / W X Y)라서 직업마다 팔레트로 문양을 칠한다 (그림은 하나).
+ */
+export const JOB_CAPE = [
+  '....kk.',
+  '...kccC',
+  '..kPQRC',
+  '.kcTUVC',
+  '.kcWXYC',
+  '..kkkkk',
+];
+export const JOB_CAPE_AT = { x: -2, y: 10 };
+export const EMBLEM_CELLS = ['PQR', 'TUV', 'WXY'];
+/** 몸 그림마다 망토 높이 (숨쉬면 1 아래, 걸음에 들썩이면 1 위). 쓰러짐은 작은 망토 그대로 */
+export const JOB_CAPE_DY = { idle0: 0, idle1: 1, walk0: 0, walk1: -1, hurt: 0, blink: 0 };
 
 /* ───────────── 무기 ───────────── */
 // x: 칼날 밝은 면, m: 칼날, g: 가드, p: 손잡이, G: 폼멜
@@ -674,6 +692,14 @@ export function heroPalette(gear = {}) {
   return p;
 }
 
+/** 직업 망토 팔레트: 겉감 · 그늘 · 외곽선 + 등 문양 칸 (칠한 칸 = 문양 색, 빈 칸 = 겉감) */
+export function jobCapePalette(cape) {
+  if (!cape) return {};
+  const p = { c: cape.cape, C: cape.shade, k: INK };
+  EMBLEM_CELLS.forEach((cells, r) => [...cells].forEach((ch, i) => { p[ch] = cape.emblem[r][i] === '#' ? cape.mark : cape.cape; }));
+  return p;
+}
+
 export function weaponPalette(rarity = 'common') {
   const g = GEAR_COLORS[rarity];
   return { o: INK, x: g.light, m: g.main, g: rarity === 'common' ? '#8a6a45' : g.shade, p: '#7a5232', G: g.shade };
@@ -725,10 +751,28 @@ export function composeHero(pose, gear = {}) {
   put(body, ox + lean, oy);
   if (weapon && !behind) put(weapon.rows, hand.x - weapon.grip.x, hand.y - weapon.grip.y, WMAP);
   if (pose === 'atk1') put(set.fx, hand.x + set.fxAt.dx, hand.y + set.fxAt.dy, { w: '6' });
+  // 2차 이상 직업: 큰 망토 + 등 문양 (빈칸과 원래 망토 자리에만 — 몸 · 무기는 그대로)
+  const look = jobLook(gear.job);
+  if (look.cape && bodyKey in JOB_CAPE_DY) {
+    const dy = JOB_CAPE_DY[bodyKey];
+    // 원래 작은 망토는 지우고 큰 망토로 (들썩일 때 자국이 남지 않게)
+    for (const row of canvas) for (let x = 0; x < W; x++) if (row[x] === 'k' || row[x] === 'c' || row[x] === 'C') row[x] = '.';
+    JOB_CAPE.forEach((row, y) => {
+      [...row].forEach((ch, x) => {
+        if (ch === '.') return;
+        const cx = ox + lean + JOB_CAPE_AT.x + x;
+        const cy = oy + JOB_CAPE_AT.y + dy + y;
+        if (cx < 0 || cy < 0 || cx >= W || cy >= H) return;
+        const cur = canvas[cy][cx];
+        if (cur === '.' || cur === 'k' || cur === 'c' || cur === 'C') canvas[cy][cx] = ch;
+      });
+    });
+  }
   const wp = weaponPalette(gear.weapon ? gear.weapon.rarity : 'common');
   const palette = {
     ...heroPalette(gear),
     1: wp.x, 2: wp.m, 3: wp.g, 4: wp.p, 5: wp.G, 6: '#ffffffcc',
+    ...jobCapePalette(look.cape),
   };
   return { rows: canvas.map((r) => r.join('')), palette, foot: { x: 16, y: 23 } };
 }

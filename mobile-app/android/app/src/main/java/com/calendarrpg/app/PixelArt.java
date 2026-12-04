@@ -96,7 +96,37 @@ final class PixelArt {
             String r = gear.isNull(s) ? "" : gear.optString(s, "");
             sb.append(r.isEmpty() ? '-' : r.charAt(0));
         }
+        String job = jobId(gear);
+        if (job != null) sb.append(':').append(job);
         return sb.toString();
+    }
+
+    /** 직업 id (2차 망토 · 3차 오라). 초보자 · 1차 · 예전 요약은 null */
+    static String jobId(JSONObject gear) {
+        if (gear == null || gear.isNull("job")) return null;
+        String j = gear.optString("job", "");
+        return j.isEmpty() ? null : j;
+    }
+
+    /** 직업 모습 (sprites.json jobs, job-looks.js): { cape = 2차 망토 키, aura = 3차 발밑 오라 빛깔 }. 2차 미만은 null */
+    static JSONObject jobLook(Context c, JSONObject gear) {
+        String id = jobId(gear);
+        JSONObject jobs = id == null ? null : data(c).optJSONObject("jobs");
+        return jobs == null ? null : jobs.optJSONObject(id);
+    }
+
+    /** 2차 망토 팔레트 (겉감 · 그늘 · 테두리 · 등 문양 칸). 망토가 없으면 null */
+    static JSONObject capePalette(Context c, JSONObject gear) {
+        JSONObject look = jobLook(c, gear);
+        String key = look == null || look.isNull("cape") ? null : look.optString("cape", null);
+        JSONObject capes = key == null ? null : data(c).optJSONObject("capes");
+        return capes == null ? null : capes.optJSONObject(key);
+    }
+
+    /** 3차 직업 발밑 오라 빛깔 (없으면 0) */
+    static int jobAura(Context c, JSONObject gear) {
+        JSONObject look = jobLook(c, gear);
+        return look == null || look.isNull("aura") ? 0 : color(look.optString("aura", null));
     }
 
     /** 장비 등급을 반영한 용사 팔레트 */
@@ -118,6 +148,9 @@ final class PixelArt {
         } else {
             for (char k : new char[]{'1', '2', '3', '4', '5', '6'}) pal.put(k, Color.TRANSPARENT);
         }
+        // 2차 이상 직업: 망토 색 · 등 문양 (composeHero 처럼 맨 나중에)
+        JSONObject cape = capePalette(c, gear);
+        if (cape != null) pal.putAll(palette(cape));
         return pal;
     }
 
@@ -133,7 +166,9 @@ final class PixelArt {
         Bitmap b = cache.get(key);
         if (b != null) return b;
         JSONObject hero = data(c).optJSONObject("hero");
-        JSONObject byWeapon = hero == null ? null : hero.optJSONObject("posesByWeapon");
+        // 2차 이상 직업은 큰 망토를 두른 자세
+        JSONObject byWeapon = hero != null && capePalette(c, gear) != null ? hero.optJSONObject("posesCapeByWeapon") : null;
+        if (byWeapon == null && hero != null) byWeapon = hero.optJSONObject("posesByWeapon");
         JSONObject poses = byWeapon != null && byWeapon.optJSONObject(wt) != null
                 ? byWeapon.optJSONObject(wt)
                 : (hero == null ? null : hero.optJSONObject("poses"));

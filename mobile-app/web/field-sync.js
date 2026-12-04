@@ -56,6 +56,8 @@ export function fieldSetup(s, now = Date.now()) {
   const gear = {};
   for (const slot of SLOTS) gear[slot] = st.gear[slot] ? st.gear[slot].rarity : null;
   gear.weaponType = st.gear.weapon ? st.gear.weapon.weaponType || 'sword' : null;
+  // 직업: 2차 망토 · 3차 발밑 오라 (sprites.json 의 jobs 표)
+  gear.job = st.job ? st.job.id : null;
   const today = dayKey(now, s.settings.dayStartHour);
   const used = s.daily && s.daily.day === today ? s.daily.coins : 0;
   const rate = BATTLE.spawnRates[s.settings.spawnRate] || BATTLE.spawnRates.normal;
@@ -108,7 +110,7 @@ export function placeForField(p) {
     top2.push([hits[0] ? Math.round(hits[0].d) : 0, hits[1] ? Math.round(hits[1].d) : 0]);
     topMine.push(hits.slice(0, 2).findIndex((x) => x.i === 0));
   }
-  const allies = (p.allies || []).map((m) => m.gear || {});
+  const allies = (p.allies || []).map((m) => ({ ...(m.gear || {}), job: m.job || null }));
   const casts = (p.casts || []).filter((c) => c.job && c.who <= Math.min(3, allies.length)).map((c) => [c.sec, c.who, Math.round(c.dmg), c.job]);
   const castSkills = {};
   for (const c of casts) {

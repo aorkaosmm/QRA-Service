@@ -1,7 +1,7 @@
 // 직업 창: 현재 전직 경로·보너스, 다음 전직 후보(조건·비용·필살기), 전체 직업 나무, 직업 초기화
 import { GEMS } from '../../core/constants.js';
 import {
-  JOBS, JOB_TREE, JOB_LEVELS, JOB_RESET_GOLD, FOCUS_LABELS, WEAPON_LABELS,
+  JOBS, JOB_TREE, JOB_LEVELS, JOB_RESET_GOLD, FOCUS_LABELS, WEAPON_LABELS, TIER_NAMES,
   currentJob, jobBonus, jobSkill, nextJobs, jobCost,
 } from '../../core/jobs.js';
 import { combatPower, heroStats } from '../../core/progression.js';
@@ -12,7 +12,7 @@ import { esc, openModal, confirmDialog, toast } from './ui.js';
 import { sfx } from '../shared/sfx.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
-const TIER_LABEL = ['초보자', '1차', '2차', '3차'];
+const TIER_LABEL = TIER_NAMES;
 const pct = (v) => `+${Math.round(v * 100)}%`;
 
 function bonusLine(b) {

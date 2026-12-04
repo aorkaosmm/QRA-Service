@@ -6,6 +6,7 @@ import {
   GEM_ROWS, gemPalette, HORN, HORN_PALETTE, CHEST_RAID_PALETTE, MONSTER_COLORS, SLIME_FRAMES, SLIME_COLORS, CROWN, CROWN_PALETTE,
 } from '../../shared/sprites.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
+import { auraParts, jobLook, rgba } from '../../shared/job-looks.js';
 import { GEMS, GEM_ORDER } from '../../core/constants.js';
 
 const canvasCache = new Map();
@@ -97,7 +98,7 @@ export function shopIcon(key, scale = 3) {
 }
 
 /** 용사 초상화를 캔버스에 그린다 (장비 반영) */
-export function drawHero(canvas, pose, gear, { scale = 3, flip = false } = {}) {
+export function drawHero(canvas, pose, gear, { scale = 3, flip = false, aura = null, t = 0 } = {}) {
   const c = composeHero(pose, gear);
   const sig = `hero:${pose}:${gearSig(gear)}`;
   const sprite = spriteCanvas(c.rows, c.palette, { scale, flip, key: sig });
@@ -106,12 +107,47 @@ export function drawHero(canvas, pose, gear, { scale = 3, flip = false } = {}) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const dx = Math.round((canvas.width - sprite.width) / 2);
   const dy = canvas.height - sprite.height;
+  // 3차 직업: 발밑 오라 (필드와 같은 모양 — 뒤쪽 → 용사 → 앞쪽 고리)
+  const fx = dx + (flip ? 15 : 16) * scale;
+  if (aura) drawAuraPx(ctx, fx, canvas.height, scale, aura, t, false);
   ctx.drawImage(sprite, dx, dy);
+  if (aura) drawAuraPx(ctx, fx, canvas.height, scale, aura, t, true);
+}
+
+/**
+ * 발밑 오라를 캔버스 픽셀로 (패널 초상 · 랭킹 · 파티 그림): fx = 발밑 가운데 x, by = 바닥 y (캔버스 픽셀), s = 도트 배율.
+ * front = false 면 광원 · 뒤쪽 고리, true 면 앞쪽 고리 · 빛 알갱이 (battle.js drawAura 와 같은 순서)
+ */
+export function drawAuraPx(ctx, fx, by, s, color, t, front) {
+  const A = auraParts(t);
+  const dot = (d) => {
+    ctx.globalAlpha = Math.max(0, Math.min(1, d.a));
+    ctx.fillRect(fx + Math.round(d.x) * s, by - (Math.round(d.y) + 1) * s, s, s);
+  };
+  if (!front) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(fx + s / 2, by - (A.glow.y + 0.5) * s);
+    ctx.scale(1, A.glow.ry / A.glow.rx);
+    const r = A.glow.rx * s;
+    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.6, rgba(color, A.glow.mid));
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = Math.min(1, A.glow.a);
+    ctx.fillStyle = grad;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+    ctx.restore();
+  }
+  ctx.fillStyle = color;
+  for (const d of A.dots) if (d.front === front) dot(d);
+  if (front) A.motes.forEach(dot);
+  ctx.globalAlpha = 1;
 }
 
 export function gearSig(gear) {
   const w = gear.weapon ? (gear.weapon.type || gear.weapon.weaponType || 'sword')[0] : '';
-  return ['weapon', 'helmet', 'armor', 'cape'].map((s) => (gear[s] ? gear[s].rarity[0] : '-')).join('') + w;
+  return ['weapon', 'helmet', 'armor', 'cape'].map((s) => (gear[s] ? gear[s].rarity[0] : '-')).join('') + w + (gear.job ? `:${gear.job}` : '');
 }
 
 /* ── 던전 · 레이드 ─────────────────────────────── */
@@ -142,6 +178,7 @@ export function gearFrom(g = {}) {
     out[slot] = !v ? null : typeof v === 'string' ? { rarity: v } : { rarity: v.rarity, type: v.type || v.weaponType };
   }
   if (out.weapon && !out.weapon.type) out.weapon.type = g.weaponType || 'sword';
+  out.job = g.job || null;
   return out;
 }
 
@@ -155,7 +192,22 @@ export function heroSprite(pose, gear, scale = 1, flip = false) {
 export function heroImg(gearRarities, scale = 2, pose = 'idle0') {
   const gear = gearFrom(gearRarities);
   const key = `heroimg:${pose}:${gearSig(gear)}`;
-  if (!urlCache.has(key)) urlCache.set(key, heroSprite(pose, gear, 1).toDataURL());
+  if (!urlCache.has(key)) {
+    // 3차 직업은 발밑 오라를 한 장면으로 같이 그린다
+    const spr = heroSprite(pose, gear, 1);
+    const aura = jobLook(gear.job).aura;
+    let out = spr;
+    if (aura) {
+      out = document.createElement('canvas');
+      out.width = 32;
+      out.height = 24;
+      const c = out.getContext('2d');
+      drawAuraPx(c, 16, 24, 1, aura, 0.6, false);
+      c.drawImage(spr, 0, 0);
+      drawAuraPx(c, 16, 24, 1, aura, 0.6, true);
+    }
+    urlCache.set(key, out.toDataURL());
+  }
   return img(urlCache.get(key), 32, 24, scale, 'hero-img');
 }
 

@@ -6,6 +6,7 @@ import { dailiesForDay, isDailyDone, tasksForDay, isTaskDone } from '../../core/
 import { fieldBossWindow } from '../../core/adventure.js';
 import { resolveApi } from '../shared/api.js';
 import { uiIcon, drawHero } from '../shared/sprite-canvas.js';
+import { jobLook, jobTitle, jobTitleColor } from '../../shared/job-looks.js';
 import { setSoundEnabled, sfx } from '../shared/sfx.js';
 import { esc, toast, floatText, isModalOpen } from './ui.js';
 import { openChest, chestKindFor } from './chest-open.js';
@@ -143,36 +144,45 @@ async function main() {
   const portrait = $('hero-portrait');
   const dpr = () => Math.max(1, window.devicePixelRatio || 1);
   let frame = 0;
-  function drawPortraits() {
-    const gear = heroStats(ctx.state).gear;
-    frame++;
-    const pose = frame % 9 === 0 ? 'blink' : frame % 2 ? 'idle1' : 'idle0';
+  // 초상: 0.55초마다 자세(숨쉬기 · 깜빡임), 3차 직업이면 발밑 오라가 돌도록 0.1초마다 다시 그린다
+  let look = null;
+  function drawPortraits(next = true) {
+    if (next || !look) {
+      const st = heroStats(ctx.state);
+      const job = st.job ? st.job.id : null;
+      frame++;
+      look = { gear: { ...st.gear, job }, aura: jobLook(job).aura, pose: frame % 9 === 0 ? 'blink' : frame % 2 ? 'idle1' : 'idle0' };
+    }
+    const { gear, aura, pose } = look;
+    const t = performance.now() / 1000;
     const s2 = Math.max(1, Math.round(2 * dpr()));
     if (portrait.width !== 32 * s2) { portrait.width = 32 * s2; portrait.height = 24 * s2; }
-    drawHero(portrait, pose, gear, { scale: s2 });
+    drawHero(portrait, pose, gear, { scale: s2, aura, t });
     document.querySelectorAll('canvas[data-hero]').forEach((c) => {
       const s3 = Math.max(1, Math.round(3 * dpr()));
       if (c.width !== 32 * s3) { c.width = 32 * s3; c.height = 24 * s3; }
-      drawHero(c, pose, gear, { scale: s3 });
+      drawHero(c, pose, gear, { scale: s3, aura, t });
     });
   }
   setInterval(drawPortraits, 550);
+  setInterval(() => { if (look && look.aura && !document.hidden) drawPortraits(false); }, 100);
 
   function renderHeader() {
     const s = ctx.state;
     const st = heroStats(s);
     $('hero-name').textContent = s.profile.name;
-    // 이름 옆 직업 표시
+    // 이름 위 작은 직업 글씨 (초보자 · 1차 · 2차 · 3차 + 직업 이름, 직업 계열 색)
     let jobTag = document.getElementById('hero-job');
     if (!jobTag) {
-      jobTag = document.createElement('span');
+      jobTag = document.createElement('div');
       jobTag.id = 'hero-job';
-      jobTag.className = 'hero-job';
-      $('hero-name').after(jobTag);
+      jobTag.className = 'hero-jobline';
+      $('hero-name').parentElement.before(jobTag);
     }
-    jobTag.textContent = st.job ? st.job.name : '';
-    jobTag.hidden = !st.job;
-    if (st.job) jobTag.style.setProperty('--jc', st.job.color);
+    const jobId = st.job ? st.job.id : null;
+    jobTag.textContent = jobTitle(jobId);
+    jobTag.style.setProperty('--jc', jobTitleColor(jobId));
+    look = null;
     // 관리자 모드: ADMIN 표시 (누르면 편집기)
     let adminTag = document.getElementById('hero-admin');
     if (!adminTag) {

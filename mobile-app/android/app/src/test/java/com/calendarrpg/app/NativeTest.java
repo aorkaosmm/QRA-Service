@@ -1526,4 +1526,103 @@ public class NativeTest {
         assertEquals("쓰러뜨린 보스 기억", 4, g.bossDown);
         assertEquals("아직 안 넘긴 보고", 4, g.take().getJSONObject("report").getInt("boss"));
     }
+
+    // ── 전직 모습: 2차 망토 · 3차 발밑 오라 ───────────────────────────────
+
+    private static boolean hasColor(Bitmap b, int color) {
+        for (int y = 0; y < b.getHeight(); y++) for (int x = 0; x < b.getWidth(); x++) if (b.getPixel(x, y) == color) return true;
+        return false;
+    }
+
+    private static boolean samePixels(Bitmap a, Bitmap b) {
+        if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) return false;
+        for (int y = 0; y < a.getHeight(); y++) for (int x = 0; x < a.getWidth(); x++) if (a.getPixel(x, y) != b.getPixel(x, y)) return false;
+        return true;
+    }
+
+    @Test
+    public void secondJobCapeAndThirdJobAuraMatchTheJobTable() throws Exception {
+        JSONObject gear = new JSONObject(SETUP).getJSONObject("gear");
+        JSONObject plain = new JSONObject(gear.toString());
+        JSONObject warrior = new JSONObject(gear.toString()).put("job", "warrior");
+        JSONObject knight = new JSONObject(gear.toString()).put("job", "knight");
+        JSONObject guardian = new JSONObject(gear.toString()).put("job", "guardian");
+        JSONObject sniper = new JSONObject(gear.toString()).put("job", "sniper");
+        // 1차까지는 망토가 그대로, 2차부터 직업 망토 (기사: 파란 망토 + 흰 방패 문양)
+        assertTrue(samePixels(PixelArt.hero(ctx, "idle0", plain, 1, false), PixelArt.hero(ctx, "idle0", warrior, 1, false)));
+        Bitmap k = PixelArt.hero(ctx, "idle0", knight, 1, false);
+        assertTrue("기사 망토 색", hasColor(k, 0xff3d6fd8));
+        assertTrue("기사 문양 색", hasColor(k, 0xffe6eaf0));
+        assertFalse(hasColor(PixelArt.hero(ctx, "idle0", plain, 1, false), 0xff3d6fd8));
+        Bitmap sn = PixelArt.hero(ctx, "walk1", sniper, 1, true);
+        assertTrue("저격수 망토 색", hasColor(sn, 0xff4a4f5a));
+        assertTrue("저격수 과녁 문양", hasColor(sn, 0xffff4d6d));
+        // 3차는 거쳐 온 2차 망토 그대로 + 오라
+        assertTrue(samePixels(k, PixelArt.hero(ctx, "idle0", guardian, 1, false)));
+        assertNotEquals(PixelArt.gearSig(knight), PixelArt.gearSig(guardian));
+        assertEquals(0, PixelArt.jobAura(ctx, plain));
+        assertEquals(0, PixelArt.jobAura(ctx, warrior));
+        assertEquals(0, PixelArt.jobAura(ctx, knight));
+        assertEquals(0xff8fb3ff, PixelArt.jobAura(ctx, guardian));
+        assertEquals(0xffff4d6d, PixelArt.jobAura(ctx, new JSONObject().put("job", "deadeye")));
+        // 쓰러진 자세도 망토 색은 직업 색 (작은 망토)
+        assertTrue(hasColor(PixelArt.hero(ctx, "faint", knight, 1, false), 0xff3d6fd8));
+
+        // 필드: 같은 순간을 2차(기사) · 3차(가디언)로 그려 보면 발밑 오라만 다르다 (푸른 빛)
+        Field f = Field.get(ctx);
+        f.setup(setupWith("{\"gear\":" + knight + "}"));
+        f.advance(up);
+        run(f, 600);
+        Bitmap before = render(f, FieldRenderer.STRIP, 1080, 294);
+        save(before, "field-job-cape.png");
+        f.gear = guardian;
+        Bitmap after = render(f, FieldRenderer.STRIP, 1080, 294);
+        save(after, "field-job-aura.png");
+        int n = 0, x0 = 9999, x1 = -1, y1 = -1;
+        long dr = 0, db = 0;
+        for (int y = 0; y < after.getHeight(); y++) {
+            for (int x = 0; x < after.getWidth(); x++) {
+                int a = before.getPixel(x, y), b = after.getPixel(x, y);
+                if (a == b) continue;
+                n++;
+                x0 = Math.min(x0, x);
+                x1 = Math.max(x1, x);
+                y1 = Math.max(y1, y);
+                dr += Color.red(b) - Color.red(a);
+                db += Color.blue(b) - Color.blue(a);
+            }
+        }
+        assertTrue("오라가 그려진다: " + n, n > 300);
+        assertTrue("오라는 용사 발밑에만: " + x0 + "~" + x1, x1 - x0 < 1080 / 3);
+        assertTrue("오라는 땅 가까이: " + y1, y1 > 294 * 2 / 3);
+        assertTrue("가디언 오라는 푸른 빛: r " + dr + " b " + db, db > dr);
+        // 자는 동안 · 쓰러지면 오라가 꺼진다
+        f.hero.state = "faint";
+        Bitmap faint = render(f, FieldRenderer.STRIP, 1080, 294);
+        f.gear = knight;
+        assertTrue(samePixels(faint, render(f, FieldRenderer.STRIP, 1080, 294)));
+    }
+
+    @Test
+    public void raidAlliesWearTheirJobCapeAndAura() throws Exception {
+        Field f = field();
+        run(f, 500);
+        long startAt = Field.wall() + 3000;
+        JSONObject a = raid(startAt, 10_000_000, 10);
+        a.put("allies", new JSONArray()
+                .put(new JSONObject().put("weapon", "epic").put("armor", "rare").put("weaponType", "bow").put("job", "hawkeye"))
+                .put(new JSONObject().put("weapon", "rare").put("helmet", "epic").put("weaponType", "staff").put("job", "pyromancer")));
+        f.setActivity(a);
+        assertTrue(runUntil(f, 4000, () -> "dungeon".equals(f.scene)));
+        assertTrue(runUntil(f, 7000, () -> Field.wall() >= startAt + 1500));
+        assertEquals(2, f.allies.size());
+        assertEquals("hawkeye", PixelArt.jobId(f.allies.get(0).gear));
+        Bitmap b = render(f, FieldRenderer.STRIP, 1080, 294);
+        save(b, "field-raid-jobs.png");
+        // 매의 눈(3차, 저격수 갈래): 저격수 망토 + 금빛 오라, 화염술사(2차): 검붉은 망토
+        assertEquals(0xffffcc33, PixelArt.jobAura(ctx, f.allies.get(0).gear));
+        assertEquals(0, PixelArt.jobAura(ctx, f.allies.get(1).gear));
+        assertTrue(hasColor(PixelArt.hero(ctx, "idle0", f.allies.get(0).gear, 1, false), 0xff4a4f5a));
+        assertTrue(hasColor(PixelArt.hero(ctx, "idle0", f.allies.get(1).gear, 1, false), 0xff5e1a1a));
+    }
 }

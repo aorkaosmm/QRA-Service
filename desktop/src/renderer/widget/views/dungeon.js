@@ -16,7 +16,7 @@ import { playersById, onlinePlayers, guildMembers, guildById, GUILDS } from '../
 import { fieldBossRoomFor } from '../../../core/engine.js';
 import { uiIcon, gemIcon, heroImg, chestIcon, mobIcon } from '../../shared/sprite-canvas.js';
 import { openChest } from '../chest-open.js';
-import { esc, toast, openModal, confirmDialog } from '../ui.js';
+import { esc, toast, openModal, confirmDialog, jobLine } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
@@ -33,8 +33,18 @@ function myGear(state) {
   const out = {};
   for (const slot of SLOT_ORDER) out[slot] = g[slot] ? g[slot].rarity : null;
   out.weaponType = g.weapon ? g.weapon.weaponType || 'sword' : null;
+  out.job = myJob(state);
   return out;
 }
+
+/** 내 직업 id (초보자는 null) */
+function myJob(state) {
+  const j = heroStats(state).job;
+  return j ? j.id : null;
+}
+
+/** 다른 플레이어 초상 (2차 망토 · 3차 오라) */
+const face = (p, scale) => heroImg({ ...p.gear, job: p.job }, scale);
 
 const gemList = (gems) => GEM_ORDER.filter((k) => gems[k]).map((k) => `<span class="gem-chip">${gemIcon(k, 1)}${GEMS[k].label} +${gems[k]}</span>`).join('');
 
@@ -263,9 +273,9 @@ function hub(ctx) {
   const partyCp = cp + party.reduce((a, p) => a + p.cp, 0);
 
   const slots = [];
-  slots.push(`<div class="pm me">${heroImg(myGear(s), 2)}<div class="nm">${esc(s.profile.name)}</div><div class="cp">${fmt(cp)}</div></div>`);
+  slots.push(`<div class="pm me">${heroImg(myGear(s), 2)}${jobLine(myJob(s))}<div class="nm">${esc(s.profile.name)}</div><div class="cp">${fmt(cp)}</div></div>`);
   for (const p of party) {
-    slots.push(`<div class="pm">${heroImg(p.gear, 2)}<div class="nm">${esc(p.name)}</div><div class="cp">${fmt(p.cp)}</div>
+    slots.push(`<div class="pm">${face(p, 2)}${jobLine(p.job)}<div class="nm">${esc(p.name)}</div><div class="cp">${fmt(p.cp)}</div>
       <button class="pm-x" data-act="party-kick" data-id="${p.id}" title="내보내기">×</button></div>`);
   }
   for (let i = party.length; i < RAID.partyMax - 1; i++) slots.push(`<button class="pm empty" data-act="party-invite">${uiIcon('plus', 2)}<span>초대</span></button>`);
@@ -862,7 +872,7 @@ function openInvite(ctx) {
     const online = onlinePlayers(cp, ctx.today, new Date().getHours(), { count: 10, exclude: guildList.map((p) => p.id) });
     const row = (p) => {
       const g = guildById(p.guild);
-      return `<div class="pl-row">${heroImg(p.gear, 1)}<div class="pl-info"><b>${esc(p.name)}</b><span class="muted">Lv.${p.level} · 전투력 ${fmt(p.cp)}${g ? ` · ${esc(g.name)}` : ''}</span></div>
+      return `<div class="pl-row">${face(p, 1)}<div class="pl-info">${jobLine(p.job)}<b>${esc(p.name)}</b><span class="muted">Lv.${p.level} · 전투력 ${fmt(p.cp)}${g ? ` · ${esc(g.name)}` : ''}</span></div>
         ${inParty.has(p.id) ? '<span class="muted small">파티원</span>' : `<button class="btn small primary" data-inv="${p.id}" ${full ? 'disabled' : ''}>초대</button>`}</div>`;
     };
     el.querySelector('.pl-list').innerHTML = `

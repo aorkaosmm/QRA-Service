@@ -1,7 +1,11 @@
 // 위젯 공용 UI 도우미: 이스케이프, 토스트, 떠오르는 글자, 모달, 확인창
 import { uiIcon } from '../shared/sprite-canvas.js';
+import { jobTitle, jobTitleColor } from '../../shared/job-looks.js';
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** 캐릭터 이름 위에 붙이는 작은 직업 글씨 (예: 「3차 가디언」, 직업 계열 색) */
+export const jobLine = (jobId) => `<small class="jt" style="--jc:${jobTitleColor(jobId)}">${esc(jobTitle(jobId))}</small>`;
 
 export const stars = (n) => '★'.repeat(n);
 
