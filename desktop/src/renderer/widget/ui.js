@@ -36,7 +36,8 @@ export function floatText(anchor, html, { cls = '', dx = 0, dy = 0, delay = 0 } 
   let r = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : null;
   if (!r || (!r.width && !r.height)) r = { left: hostRect.left + hostRect.width / 2, top: hostRect.top + 70, width: 0 };
   const el = document.createElement('div');
-  el.className = `float-text ${cls}`;
+  // 창(모달) 안에서 누른 줄이면 창 위로 띄운다
+  el.className = `float-text ${cls}${anchor && anchor.isConnected && anchor.closest('#modal-root') ? ' over' : ''}`;
   el.innerHTML = html;
   el.style.left = `${r.left - hostRect.left + r.width / 2 - 20 + dx}px`;
   el.style.top = `${r.top - hostRect.top - 6 + dy}px`;
@@ -48,17 +49,24 @@ export function floatText(anchor, html, { cls = '', dx = 0, dy = 0, delay = 0 } 
 
 let modalClose = null;
 
-/** 모달 열기. mount(el, close) 에서 이벤트 연결 */
-export function openModal(html, mount, { dismissible = true } = {}) {
-  closeModal();
+/**
+ * 모달 열기. mount(el, close) 에서 이벤트 연결.
+ * onClose(reason): 창이 닫히면 불린다. reason = 'replaced'(다른 창이 열리며 닫힘) · 'closed'(그 밖: 버튼 · Esc · 바깥 · 뒤로 가기)
+ */
+export function openModal(html, mount, { dismissible = true, onClose = null } = {}) {
+  closeModal('replaced');
   const holder = document.getElementById('modal-root');
   holder.innerHTML = `<div class="modal-backdrop"><div class="modal" role="dialog">${html}</div></div>`;
   const backdrop = holder.firstElementChild;
   const modal = backdrop.firstElementChild;
-  const close = () => {
+  let closed = false;
+  const close = (reason) => {
+    if (closed) return;
+    closed = true;
     holder.innerHTML = '';
     document.removeEventListener('keydown', onKey);
     modalClose = null;
+    if (onClose) onClose(reason === 'replaced' ? 'replaced' : 'closed');
   };
   const onKey = (e) => {
     if (e.key === 'Escape' && dismissible) close();
@@ -72,14 +80,16 @@ export function openModal(html, mount, { dismissible = true } = {}) {
   return close;
 }
 
-export function closeModal() {
-  if (modalClose) modalClose();
+export function closeModal(reason) {
+  if (modalClose) modalClose(reason);
 }
 
 export const isModalOpen = () => Boolean(modalClose);
 
+/** 확인창. 확인 → true, 취소 · Esc · 바깥 · 뒤로 가기 → false */
 export function confirmDialog(message, { ok = '확인', danger = false } = {}) {
   return new Promise((resolve) => {
+    let answer = false;
     openModal(
       `<h3>${uiIcon('lock', 1)} 확인</h3><p style="margin:0 0 4px">${message}</p>
        <div class="modal-actions"><span class="spacer"></span>
@@ -87,10 +97,11 @@ export function confirmDialog(message, { ok = '확인', danger = false } = {}) {
        <button class="btn ${danger ? 'danger' : 'primary'}" data-r="1" autofocus>${esc(ok)}</button></div>`,
       (el, close) => {
         el.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => {
+          answer = b.dataset.r === '1';
           close();
-          resolve(b.dataset.r === '1');
         }));
       },
+      { onClose: () => resolve(answer) },
     );
   });
 }

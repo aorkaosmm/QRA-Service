@@ -99,6 +99,10 @@ async function main() {
     },
     rerender: (force) => renderView(force),
     switchTab: (key) => switchTab(key),
+    // 열린 창이 상태가 바뀔 때마다 다시 그리고 싶으면 여기에 함수를 둔다 (닫히면 비운다)
+    liveModal: null,
+    // 보상 상자가 잠깐 가렸다가 다시 열 수 있는 창이면 다시 여는 함수 (닫히면 비운다)
+    resumeModal: null,
   };
 
   // 처음 실행: 이미 가진 장비는 '새 장비'로 표시하지 않음
@@ -347,12 +351,17 @@ async function main() {
   /* ── 보상 연출 ───────────────────── */
   const lootQueue = [];
   let lootShowing = false;
+  let lootResume = null;
 
   function pumpLoot() {
     if (lootShowing || !lootQueue.length) return;
     if (isModalOpen()) {
-      setTimeout(pumpLoot, 400);
-      return;
+      // 다시 열 수 있는 창(달력의 날짜 목록)이면 상자를 바로 보여 주고, 상자를 다 닫은 뒤 그 창으로 돌아간다
+      if (!ctx.resumeModal) {
+        setTimeout(pumpLoot, 400);
+        return;
+      }
+      lootResume = ctx.resumeModal;
     }
     const { item, title, kind } = lootQueue.shift();
     lootShowing = true;
@@ -363,13 +372,22 @@ async function main() {
       items: [item],
       onClose: () => {
         lootShowing = false;
+        if (!lootQueue.length && lootResume) {
+          const resume = lootResume;
+          lootResume = null;
+          setTimeout(resume, 60);
+          return;
+        }
         setTimeout(pumpLoot, 150);
       },
     });
   }
 
+  // 보상 글자를 띄울 줄: 열린 창(날짜 목록 등) 안의 줄을 먼저 찾는다 (뒤 화면에도 같은 줄이 있다)
   function anchorEl() {
-    return ctx.pendingAnchor ? document.querySelector(`[data-key="${ctx.pendingAnchor}"]`) : null;
+    if (!ctx.pendingAnchor) return null;
+    const sel = `[data-key="${ctx.pendingAnchor}"]`;
+    return document.querySelector(`#modal-root ${sel}`) || document.querySelector(sel);
   }
 
   function pulse(id) {
@@ -471,6 +489,8 @@ async function main() {
     renderHeader();
     renderTabs();
     renderView(false);
+    // 열려 있는 창 중 데이터를 따라가는 것(달력의 날짜 목록)도 다시 그린다
+    if (ctx.liveModal) ctx.liveModal();
   }
 
   api.onState(onState);
@@ -490,6 +510,7 @@ async function main() {
       renderHeader();
       renderTabs();
       renderView(true);
+      if (ctx.liveModal) ctx.liveModal();
     }
   }, 60 * 1000);
 

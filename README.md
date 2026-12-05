@@ -9,12 +9,12 @@
 
 | 파일 | 설명 |
 |---|---|
-| [CalendarRPG-Setup-0.8.0.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.8.0/CalendarRPG-Setup-0.8.0.exe) | 설치판 — Windows 알림, 시작 메뉴, Windows 시작 시 실행 |
-| [CalendarRPG-Portable-0.8.0.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.8.0/CalendarRPG-Portable-0.8.0.exe) | 포터블 — 설치 없이 바로 실행 |
+| [CalendarRPG-Setup-0.8.1.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.8.1/CalendarRPG-Setup-0.8.1.exe) | 설치판 — Windows 알림, 시작 메뉴, Windows 시작 시 실행 |
+| [CalendarRPG-Portable-0.8.1.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.8.1/CalendarRPG-Portable-0.8.1.exe) | 포터블 — 설치 없이 바로 실행 |
 
 ### Android
 
-[CalendarRPG-0.10.0.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.10.0/CalendarRPG-0.10.0.apk) — **달력 꾸미기**(달력조각으로 테마 · 글꼴 · 글색 · 싸인펜 사기, 홈 위젯에도 적용), **스킬 84종이 모두 다른 메커니즘**(이름에 맞는 소환수 · 용사가 직접 돌진하는 전사 스킬 · 상태 이상), **전직 모습**(2차 망토 색 · 등 문양, 3차 발밑 오라, 이름 위 직업 글씨), 사냥터 10단계(단계마다 몬스터 3종 · 필드 보스), 장비 1,574종(접두/접미 옵션 · 유니크 · 세트), 상자 개봉 연출, 관리자 편집기(설정 → 관리자 키), **하나뿐인 필드**(앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯이 모두 같은 필드), 보스 공격 · 고유 스킬, 결과만 보여 주는 던전 탭, 대장간(강화 · 돌파 · 각성 · 잠재능력), 여관 회복 · 던전 이동 연출, 직업(3차 전직까지 84개) · 경매장, 던전(필드 보스 · 요일 던전 · 레이드) · 전투력 랭킹 · 채팅, 홈 화면 위젯(오늘의 임무 · 용사 전투 장면) 포함. 폰에서 내려받아 설치하고, 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
+[CalendarRPG-0.10.1.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.10.1/CalendarRPG-0.10.1.apk) — **달력 날짜 누르기**(빈 날은 바로 일정 추가 창, 일정 있는 날은 그날 일정 목록 창 — ◀ ▶ · 옆으로 밀어 하루씩 넘기기), **달력 꾸미기**(달력조각으로 테마 · 글꼴 · 글색 · 싸인펜 사기, 홈 위젯에도 적용), **스킬 84종이 모두 다른 메커니즘**(이름에 맞는 소환수 · 용사가 직접 돌진하는 전사 스킬 · 상태 이상), **전직 모습**(2차 망토 색 · 등 문양, 3차 발밑 오라, 이름 위 직업 글씨), 사냥터 10단계(단계마다 몬스터 3종 · 필드 보스), 장비 1,574종(접두/접미 옵션 · 유니크 · 세트), 상자 개봉 연출, 관리자 편집기(설정 → 관리자 키), **하나뿐인 필드**(앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯이 모두 같은 필드), 보스 공격 · 고유 스킬, 결과만 보여 주는 던전 탭, 대장간(강화 · 돌파 · 각성 · 잠재능력), 여관 회복 · 던전 이동 연출, 직업(3차 전직까지 84개) · 경매장, 던전(필드 보스 · 요일 던전 · 레이드) · 전투력 랭킹 · 채팅, 홈 화면 위젯(오늘의 임무 · 용사 전투 장면) 포함. 폰에서 내려받아 설치하고, 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
 
 ### Windows 참고
 

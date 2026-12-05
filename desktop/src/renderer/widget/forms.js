@@ -103,7 +103,8 @@ export function mountGroupPicker(holder, ctx, selectedId) {
 
 /* ── 일정 / 할 일 ─────────────────────────── */
 
-export function openTaskForm(ctx, { task = null, date = null, type = 'event' } = {}) {
+/** onClose: 창이 닫힌 뒤 불린다 (저장 · 취소 · 삭제 · 바깥을 눌러 닫음). 날짜 목록 창으로 돌아갈 때 쓴다 */
+export function openTaskForm(ctx, { task = null, date = null, type = 'event', onClose = null } = {}) {
   const t = task || {
     type, title: '', date: date || ctx.today, endDate: date || ctx.today, time: '', endTime: '',
     category: type === 'todo' ? 'todo' : 'life', difficulty: 'normal', repeat: 'none', memo: '', groupId: DEFAULT_GROUP_ID,
@@ -140,6 +141,8 @@ export function openTaskForm(ctx, { task = null, date = null, type = 'event' } =
       <button class="btn primary" data-a="save">저장</button>
     </div>`;
 
+  // 삭제 확인창이 이 창을 대신 열면('replaced') 아직 끝난 게 아니다: 확인창이 닫힌 뒤 부른다
+  const done = (reason) => { if (reason !== 'replaced' && onClose) onClose(); };
   openModal(html, (el, close) => {
     const groupHolder = el.querySelector('[data-group-holder]');
     mountGroupPicker(groupHolder, ctx, t.groupId);
@@ -194,14 +197,15 @@ export function openTaskForm(ctx, { task = null, date = null, type = 'event' } =
       del.addEventListener('click', async () => {
         const msg = task.repeat && task.repeat !== 'none' ? `반복 일정 「${esc(task.title)}」 전체를 삭제할까요?` : `「${esc(task.title)}」을(를) 삭제할까요?`;
         if (await confirmDialog(msg, { ok: '삭제', danger: true })) await ctx.act('task/delete', { id: task.id });
+        done('closed');
       });
     }
-  });
+  }, { onClose: done });
 }
 
 /* ── 일일임무 ─────────────────────────────── */
 
-export function openDailyForm(ctx, { daily = null, category = 'study' } = {}) {
+export function openDailyForm(ctx, { daily = null, category = 'study', onClose = null } = {}) {
   const d = daily || { title: '', category, difficulty: 'normal', days: [0, 1, 2, 3, 4, 5, 6], time: '', note: '' };
   const edit = Boolean(daily);
   const dayBtns = WEEKDAYS_KO.map((label, i) => `<button type="button" data-v="${i}" class="${d.days.includes(i) ? 'on' : ''}">${label}</button>`).join('');
@@ -230,6 +234,7 @@ export function openDailyForm(ctx, { daily = null, category = 'study' } = {}) {
       <button class="btn primary" data-a="save">저장</button>
     </div>`;
 
+  const done = (reason) => { if (reason !== 'replaced' && onClose) onClose(); };
   openModal(html, (el, close) => {
     const values = bindSeg(el, (name, v) => {
       if (name === 'difficulty') el.querySelector('[data-preview]').innerHTML = rewardPreview(ctx, v);
@@ -261,9 +266,10 @@ export function openDailyForm(ctx, { daily = null, category = 'study' } = {}) {
         if (await confirmDialog(`일일임무 「${esc(daily.title)}」을(를) 삭제할까요?<br><span style="color:var(--muted)">지난 기록도 함께 사라져요.</span>`, { ok: '삭제', danger: true })) {
           await ctx.act('daily/delete', { id: daily.id });
         }
+        done('closed');
       });
     }
-  });
+  }, { onClose: done });
 }
 
 /* ── 장비 상세 ─────────────────────────────── */
