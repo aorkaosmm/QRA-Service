@@ -3009,10 +3009,19 @@ final class Field {
         say(p.name + josaRo(p.name) + " 출발!", 2.4f);
     }
 
+    /**
+     * 던전 가는 길이 용사 자리의 작은 칸에서 커지는 정도 (0~1, 그 밖의 장면은 1).
+     * 무대 칸이 오른쪽 자리로 미끄러지는 비율이고, 그림(FieldRenderer)은 같은 비율로 무대를 화면 끝까지 넓힌다.
+     */
+    float travelGrow() {
+        if (!"travel".equals(scene) || seq == null || seq.from == null || seq.to == null) return 1;
+        float u = clamp(seq.t / Math.max(0.3f, Math.min(1.2f, seq.dur * 0.6f)), 0, 1);
+        return u * u * (3 - 2 * u);
+    }
+
     private void stepTravel(float dt) {
         if (seq.from != null && seq.to != null && panel != null) {
-            float u = clamp(seq.t / Math.max(0.3f, Math.min(1.2f, seq.dur * 0.6f)), 0, 1);
-            u = u * u * (3 - 2 * u);
+            float u = travelGrow();
             panel.x0 = Math.round(seq.from.x0 + (seq.to.x0 - seq.from.x0) * u);
             panel.w = Math.round(seq.from.w + (seq.to.w - seq.from.w) * u);
             panel.h = seq.to.h;

@@ -368,6 +368,81 @@ public class NativeTest {
         for (Field.Ally a : g.allies) assertEquals(a.tx, a.x, 0.5);
     }
 
+    /**
+     * 던전 · 레이드 무대는 필드화면 끝까지 채운다: 세계(216×56)를 정수 배율로 키우면 남는 양옆 · 위(채팅 줄 뒤) 빈칸까지.
+     * 가는 길은 용사 자리의 작은 칸에서 끝까지 커지고, 배경화면은 화면 전체, 화면 위 용사는 세계 안만 (다른 앱을 더 가리지 않게).
+     */
+    @Test
+    public void dungeonStageFillsWholeFieldArea() throws Exception {
+        Field f = field();
+        run(f, 500);
+        // 1080×269: 배율 4 → 세계(864×224)가 가운데 아래에 놓여 양옆 108px · 위 45px 가 남는 띠 (밀도 2.4 기기의 112dp)
+        Bitmap fieldShot = render(f, FieldRenderer.STRIP, 1080, 269);
+        long now = Field.wall();
+        JSONObject a = new JSONObject();
+        a.put("kind", "day").put("key", "day:" + now).put("name", "불꽃 동굴").put("gate", "cave");
+        a.put("theme", new JSONObject().put("sky", new JSONArray().put("#2a0f14").put("#6b1d22")).put("ground", "#8a3a2a").put("accent", "#ff4d6d"));
+        a.put("monster", "red").put("gems", new JSONArray().put("ruby"));
+        a.put("arriveAt", now + 4000).put("startAt", now + 4000).put("endsAt", now + 60000);
+        f.setActivity(a);
+        assertEquals("travel", f.scene);
+        FieldRenderer geo = new FieldRenderer(ctx, FieldRenderer.STRIP);
+        geo.layout(0, 0, 1080, 269, 2.625f);
+        // 가는 길: 출발 순간은 용사 자리의 작은 칸 그대로, 칸이 오른쪽 자리로 미끄러지는 동안 화면 끝까지 커진다
+        assertEquals(0, f.travelGrow(), 0.001);
+        Field.Panel e0 = geo.stageExtent(f.panel, f.travelGrow());
+        assertEquals("출발 순간은 작은 칸", f.panel.x0, e0.x0, 0.5);
+        assertEquals(f.panel.w, e0.w, 0.5);
+        assertEquals(f.panel.h, e0.h, 0.5);
+        run(f, 1400);
+        assertEquals(1, f.travelGrow(), 0.001);
+        Field.Panel e1 = geo.stageExtent(f.panel, f.travelGrow());
+        assertTrue("길이 화면 왼쪽 끝까지 " + e1.x0, e1.x0 <= -27);
+        assertTrue("오른쪽 끝까지 " + e1.x1(), e1.x1() >= Field.W + 27);
+        assertTrue("세계 위 45px(채팅 줄 뒤)까지 " + (Field.H - e1.h), Field.H - e1.h <= -11);
+        save(render(f, FieldRenderer.STRIP, 1080, 269), "field-travel-wide.png");
+        assertTrue(runUntil(f, 6000, () -> "dungeon".equals(f.scene) && f.fade < 0.01f));
+        Bitmap strip = render(f, FieldRenderer.STRIP, 1080, 269);
+        save(strip, "field-dungeon-wide.png");
+        int sky0 = 0xff2a0f14;
+        assertEquals("왼쪽 위 빈칸(채팅 줄 뒤)도 무대", Integer.toHexString(sky0), Integer.toHexString(strip.getPixel(20, 36)));
+        assertEquals("오른쪽 위 빈칸도 무대", Integer.toHexString(sky0), Integer.toHexString(strip.getPixel(1060, 36)));
+        assertNotEquals("사냥터 하늘이 아님", fieldShot.getPixel(20, 36), strip.getPixel(20, 36));
+        // 양옆 빈칸: 같은 높이면 좌우가 같은 무대 색 (사냥터 하늘 · 풀이 아님)
+        int side = strip.getPixel(6, 200);
+        assertEquals(Integer.toHexString(side), Integer.toHexString(strip.getPixel(1074, 200)));
+        assertTrue("무대 아래쪽 붉은빛 " + Integer.toHexString(side), Color.red(side) > Color.blue(side) + 10);
+        assertNotEquals(fieldShot.getPixel(6, 200), side);
+        // 배율이 딱 맞는 띠(1080×294)도 위 빈칸까지
+        Bitmap fit = render(f, FieldRenderer.STRIP, 1080, 294);
+        save(fit, "field-day-dungeon.png");
+        assertEquals(Integer.toHexString(sky0), Integer.toHexString(fit.getPixel(552, 4)));
+        // 배경화면: 하늘 자리까지 무대, 땅 아래는 무대 바닥색
+        Bitmap wall = render(f, FieldRenderer.WALLPAPER, 1080, 2400);
+        save(wall, "field-dungeon-wallpaper.png");
+        assertEquals("배경화면 위쪽도 무대", Integer.toHexString(sky0), Integer.toHexString(wall.getPixel(540, 600)));
+        assertEquals("땅 아래는 무대 바닥", Integer.toHexString(FieldRenderer.mix(0xff8a3a2a, 0xff000000, 0.55f)), Integer.toHexString(wall.getPixel(540, 2300)));
+        // 홈 위젯(용사 주변 72×32 도트)도 무대로 꽉 참
+        Bitmap wf = Bitmap.createBitmap(72 * 4, 32 * 4, Bitmap.Config.ARGB_8888);
+        FieldRenderer wr = new FieldRenderer(ctx, FieldRenderer.WIDGET);
+        wr.camW = 72;
+        wr.camH = 32;
+        wr.widgetFrame(f, wf);
+        assertEquals("위젯 위 끝도 불투명", 255, Color.alpha(wf.getPixel(2, 2)));
+        assertEquals(255, Color.alpha(wf.getPixel(wf.getWidth() - 3, 2)));
+        // 화면 위 용사: 세계 위 투명한 자리는 그대로 투명, 세계 안은 양옆 끝까지 무대
+        FieldRenderer og = new FieldRenderer(ctx, FieldRenderer.OVERLAY);
+        og.layout(0, 0, 1080, 368, 2.625f);
+        Field.Panel eo = og.stageExtent(f.panel, 1);
+        assertEquals("세계 왼쪽 끝", 0, eo.x0, 0.5);
+        assertEquals("세계 오른쪽 끝", Field.W, eo.x1(), 0.5);
+        assertEquals("세계 위 끝", Field.H, eo.h, 0.5);
+        Bitmap over = render(f, FieldRenderer.OVERLAY, 1080, 368);
+        save(over, "field-dungeon-overlay.png");
+        assertEquals("세계 위는 투명", 0, Color.alpha(over.getPixel(540, 40)));
+        assertEquals("세계 안은 끝까지 무대", Integer.toHexString(sky0), Integer.toHexString(over.getPixel(12, 115)));
+    }
+
     @Test
     public void dayDungeonHuntsForGemsAndEndsByItself() throws Exception {
         Field f = field();
@@ -391,7 +466,7 @@ public class NativeTest {
         for (Field.Txt t : f.texts) plus |= "+1".equals(t.text);
         assertTrue("+1 표시", plus);
         for (Field.Slime s : f.slimes) assertEquals("요일 던전 몬스터", "red", s.color);
-        save(render(f, FieldRenderer.STRIP, 1080, 294), "field-day-dungeon.png");
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "field-day-dungeon-hunt.png");
         assertEquals("불꽃 동굴에서 보석 사냥 중", f.describe());
         // 던전에서 잡은 슬라임 수는 앱(던전 탭 기록)으로
         assertTrue(runUntil(f, 20000, () -> f.rDgKills > 0));

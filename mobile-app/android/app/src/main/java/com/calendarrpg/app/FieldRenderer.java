@@ -82,6 +82,10 @@ final class FieldRenderer {
     float camX;
     private Bitmap bg;
     private String bgKey = "";
+    /** 던전 무대 · 가는 길을 그릴 범위 (세계 도트, 매 프레임 다시 계산) */
+    private final Field.Panel ext = new Field.Panel();
+    /** 배경화면: 화면 전체를 채우는 장면(던전 · 가는 길)에 드나드는 동안은 어두워지는 막도 화면 전체 */
+    private boolean wideFade;
     private int[] twinkle = new int[0];
 
     private static final class Sign {
@@ -160,6 +164,8 @@ final class FieldRenderer {
     void draw(Canvas c, Field f) {
         synchronized (f) {
             signs.clear();
+            if ("travel".equals(f.scene) || "dungeon".equals(f.scene)) wideFade = true;
+            else if (f.fade <= 0.01f || "inn".equals(f.scene)) wideFade = false;
             int sx = 0;
             int sy = 0;
             if (f.shake > 0.3f) {
@@ -603,7 +609,9 @@ final class FieldRenderer {
         if (f.fade > 0.01f) {
             p.setColor(0xff0d0b14);
             p.setAlpha(Math.round(255 * Math.min(1, f.fade)));
-            c.drawRect(left, y0, left + width, y1, p);
+            // 배경화면도 던전 · 가는 길은 화면 전체를 채우므로, 그 장면에 드나드는 전환은 화면 전체를 어둡게
+            if (wideFade) c.drawRect(left, top, left + width, top + height, p);
+            else c.drawRect(left, y0, left + width, y1, p);
         }
         p.setAlpha(255);
     }
@@ -997,40 +1005,85 @@ final class FieldRenderer {
         return ((v % m) + m) % m;
     }
 
-    /** 스크롤되는 길. 표지판이 보이면 표지판 x(도트)를, 아니면 NaN */
-    private float drawRoad(Canvas c, Field.Panel r, float t, float scroll, int sky0, int sky1, int ground, float signX, float gateX, String gate, int accent) {
-        frame(c, r);
+    /* ── 던전 무대 · 가는 길: 화면 끝까지 ─────────────── */
+
+    /**
+     * 던전 무대 · 가는 길을 그릴 범위 (세계 도트). 세계(216×56)는 정수 배율이라 화면 양옆 · 위에 빈칸이 남는데,
+     * 필드화면 · 배경화면 · 위젯은 그 빈칸까지 보이는 영역 끝까지 채운다. 화면 위 용사는 다른 앱을 덜 가리게 세계 안만.
+     * grow 0 이면 무대 칸(r) 그대로, 1 이면 끝까지 (가는 길이 용사 자리에서 커지는 동안은 그 사이).
+     * 용사 · 보스 · 입구 자리는 계속 r 을 따른다 (그림 범위만 넓어짐).
+     */
+    Field.Panel stageExtent(Field.Panel r, float grow) {
+        float x0;
+        float x1;
+        float y0;
+        if (style == OVERLAY) {
+            x0 = 0;
+            x1 = W;
+            y0 = 0;
+        } else {
+            // 흔들림(최대 2도트)에도 가장자리가 비지 않게 2도트 더
+            x0 = (float) Math.floor((left - ox) / (float) S) - 2;
+            x1 = (float) Math.ceil((left + width - ox) / (float) S) + 2;
+            y0 = (float) Math.floor((top - oy) / (float) S) - 2;
+        }
+        x0 = Math.min(x0, r.x0);
+        x1 = Math.max(x1, r.x1());
+        y0 = Math.min(y0, H - r.h);
+        float g = Math.max(0, Math.min(1, grow));
+        ext.x0 = Math.round(r.x0 + (x0 - r.x0) * g);
+        ext.w = Math.round(r.x1() + (x1 - r.x1()) * g) - ext.x0;
+        ext.h = Math.round(r.h + ((H - y0) - r.h) * g);
+        return ext;
+    }
+
+    /** 배경화면은 땅이 화면 80% 높이라 땅 아래가 보인다: 그 깊이 (도트, 다른 화면은 0) */
+    private int belowGround() {
+        if (style != WALLPAPER) return 0;
+        return Math.max(0, (int) Math.ceil((top + height - oy) / (float) S) + 2 - H);
+    }
+
+    /** 스크롤되는 길 (r = 무대 칸: 표지판 · 입구 자리, e = 그리는 범위). 표지판이 보이면 표지판 x(도트)를, 아니면 NaN */
+    private float drawRoad(Canvas c, Field.Panel r, Field.Panel e, float t, float scroll, int sky0, int sky1, int ground, float signX, float gateX, String gate, int accent) {
+        frame(c, e);
         float top = H - r.h;
+        float etop = H - e.h;
         c.save();
-        c.clipRect(r.x0, top, r.x1(), H);
+        c.clipRect(e.x0, etop, e.x1(), H);
+        // 하늘색은 무대 칸 높이에 맞춘 그대로, 그 위로 넓힌 자리는 맨 위 색으로 이어진다
         p.setShader(new LinearGradient(0, top, 0, H, sky0, sky1, Shader.TileMode.CLAMP));
-        c.drawRect(r.x0, top, r.x1(), H, p);
+        c.drawRect(e.x0, etop, e.x1(), H, p);
         p.setShader(null);
-        // 먼 산 (천천히)
+        // 먼 산 (천천히) · 나무 (중간 속도): 세계에 고정된 간격으로 흘러가서, 그리는 범위가 커져도 자리가 튀지 않는다
         p.setColor(0x73281e46);
-        for (int i = -1; i < r.w / 30 + 2; i++) {
-            float mx = r.x0 + wrap(i * 30 - scroll * 0.25f, r.w + 60) - 30;
+        float s1 = scroll * 0.25f;
+        int n1 = (int) Math.floor(s1 / 30);
+        float b1 = s1 - n1 * 30;
+        for (int i = (int) Math.floor(e.x0 / 30) - 1; i * 30 - b1 < e.x1(); i++) {
+            float mx = i * 30 - b1;
             path.reset();
             path.moveTo(mx, H - 6);
-            path.lineTo(mx + 15, H - 22 - (Math.floorMod(i, 2)) * 6);
+            path.lineTo(mx + 15, H - 22 - Math.floorMod(i + n1, 2) * 6);
             path.lineTo(mx + 30, H - 6);
             path.close();
             c.drawPath(path, p);
         }
-        // 나무 (중간 속도)
-        for (int i = 0; i < r.w / 26 + 3; i++) {
-            float tx = r.x0 + wrap((i * 26 + 11) - scroll * 0.6f, r.w + 52) - 26;
+        float s2 = scroll * 0.6f;
+        float b2 = s2 - (float) Math.floor(s2 / 26) * 26;
+        for (int i = (int) Math.floor(e.x0 / 26) - 1; i * 26 + 11 - b2 < e.x1(); i++) {
+            float tx = i * 26 + 11 - b2;
             rect(c, 0xff3b281c, tx + 3, H - 12, 2, 7);
             rect(c, 0xff2f8f48, tx, H - 19, 8, 8);
             rect(c, 0xff62d46f, tx + 1, H - 18, 3, 2);
         }
         // 땅 + 길 점선
-        rect(c, ground, r.x0, H - 5, r.w, 5);
-        for (float x = r.x0 - 8 + wrap(-scroll, 10); x < r.x1(); x += 10) rect(c, 0x59ffffff, x, H - 3, 4, 1);
+        rect(c, ground, e.x0, H - 5, e.w, 5);
+        float d0 = wrap(-scroll, 10) - 8;
+        for (float x = (float) Math.floor(e.x0 / 10) * 10 - 10 + d0; x < e.x1(); x += 10) rect(c, 0x59ffffff, x, H - 3, 4, 1);
         float out = Float.NaN;
         if (!Float.isNaN(signX)) {
             float sx = r.x0 + signX - scroll;
-            if (sx > r.x0 - 30 && sx < r.x1() + 30) {
+            if (sx > e.x0 - 30 && sx < e.x1() + 30) {
                 rect(c, 0xff5a3d26, sx, H - 14, 2, 9);
                 rect(c, INK, sx - 9, H - 21, 21, 8);
                 rect(c, 0xffc9a06a, sx - 8, H - 20, 19, 6);
@@ -1040,7 +1093,7 @@ final class FieldRenderer {
         }
         if (!Float.isNaN(gateX)) {
             float gx = r.x0 + gateX - scroll;
-            if (gx < r.x1() + 40) drawGate(c, gx, H - 5, t, gate, accent);
+            if (gx < e.x1() + 40) drawGate(c, gx, H - 5, t, gate, accent);
         }
         c.restore();
         return out;
@@ -1096,42 +1149,75 @@ final class FieldRenderer {
         rect(c, 0xffffd447, x + 5, fy - 31 + wave, 6, 3);
     }
 
-    private void drawStage(Canvas c, Field.Panel r, float t, int sky0, int sky1, int ground, int accent, boolean boss) {
-        frame(c, r);
+    /**
+     * 던전 · 보스 무대. r = 무대 칸 (보스 · 용사 자리, 보석 줄 · 횃불 높이의 기준), e = 그리는 범위 (화면 끝까지 넓힌 칸).
+     * 하늘색은 무대 칸 높이에 맞춘 그대로 두고 그 위는 맨 위 색으로 이어서, 넓힌 자리도 같은 무대로 보이게 한다.
+     */
+    private void drawStage(Canvas c, Field.Panel r, Field.Panel e, float t, int sky0, int sky1, int ground, int accent, boolean boss) {
+        frame(c, e);
         float top = H - r.h;
+        float etop = H - e.h;
         p.setShader(new LinearGradient(0, top, 0, H, sky0, sky1, Shader.TileMode.CLAMP));
-        c.drawRect(r.x0, top, r.x1(), H, p);
+        c.drawRect(e.x0, etop, e.x1(), H, p);
         p.setShader(null);
         if (!boss) {
-            // 동굴 천장 바위 + 반짝이는 보석
+            // 동굴 천장 바위 (그리는 범위 맨 위에 매달림)
             p.setColor(0x40000000);
-            for (float x = r.x0; x < r.x1(); x += 12) {
+            for (float x = r.x0 + 12 * (float) Math.floor((e.x0 - r.x0) / 12); x < e.x1(); x += 12) {
                 path.reset();
-                path.moveTo(x, top);
-                path.lineTo(x + 6, top + 6 + Math.floorMod(Math.round(x) * 7, 5));
-                path.lineTo(x + 12, top);
+                path.moveTo(x, etop);
+                path.lineTo(x + 6, etop + 6 + Math.floorMod(Math.round(x) * 7, 5));
+                path.lineTo(x + 12, etop);
                 path.close();
                 c.drawPath(path, p);
             }
-            for (int i = 0; i < r.w / 24; i++) {
-                float gx = r.x0 + 8 + i * 24 + (i * 13) % 9;
-                float gy = top + 10 + (i * 17) % 12;
-                boolean on = Math.sin(t * 3 + i) > 0.2;
-                rect(c, accent, gx, gy, 2, 3);
-                if (on) glow(c, gx + 1, gy + 1, 5, (accent & 0x00ffffff) | 0x66000000);
+            // 반짝이는 보석: 무대 칸 줄(j = 0)은 원래 자리 그대로, 넓힌 양옆 · 위에도 같은 간격으로 (위쪽 줄은 엇갈려서)
+            int i0 = (int) Math.floor((e.x0 - r.x0 - 20) / 24f);
+            int i1 = (int) Math.ceil((e.x1() - r.x0) / 24f);
+            int rows = Math.max(0, (int) Math.floor((top - etop) / 22f + 0.5f));
+            int halo = (accent & 0x00ffffff) | 0x33000000;
+            for (int j = 0; j <= rows; j++) {
+                for (int i = i0; i <= i1; i++) {
+                    float gx = r.x0 + 8 + i * 24 + Math.floorMod(i * 13 + j * 5, 9) + (j % 2) * 12;
+                    float gy = top + 10 + Math.floorMod(i * 17 + j * 7, 12) - j * 22;
+                    if (gx < e.x0 - 2 || gx > e.x1() || gy < etop + 9) continue;
+                    // 위쪽 줄은 듬성듬성 (배경화면처럼 넓으면 별밭처럼 빽빽해지지 않게)
+                    if (j > 0 && Math.floorMod(i * 7 + j * 3, 5) < 2) continue;
+                    boolean on = Math.sin(t * 3 + i + j * 2.3) > 0.2;
+                    rect(c, accent, gx, gy, 2, 3);
+                    if (!on) continue;
+                    // 위쪽 줄(배경화면은 화면 끝까지 여러 줄)은 가벼운 빛으로
+                    if (j == 0) glow(c, gx + 1, gy + 1, 5, (accent & 0x00ffffff) | 0x66000000);
+                    else rect(c, halo, gx - 1, gy - 1, 4, 5);
+                }
             }
         } else {
-            // 보스 무대: 기둥 + 횃불
+            // 보스 무대: 기둥(그리는 범위 위까지) + 횃불(무대 칸 높이)
+            float py = etop < top ? etop : top + 4;
             for (float px : new float[]{r.x0 + 6, r.x1() - 12}) {
-                rect(c, 0x4d000000, px, top + 4, 6, r.h - 8);
-                rect(c, 0x14ffffff, px + 1, top + 4, 1, r.h - 8);
+                rect(c, 0x4d000000, px, py, 6, H - 4 - py);
+                rect(c, 0x14ffffff, px + 1, py, 1, H - 4 - py);
                 int f = Math.sin(t * 10 + px) > 0 ? 1 : 0;
                 rect(c, 0xffff9f43, px + 2 - f, top + 2, 2 + f, 3);
                 glow(c, px + 3, top + 4, 8, 0x59ff9f43);
             }
         }
-        rect(c, ground, r.x0, H - 4, r.w, 4);
-        rect(c, 0x40000000, r.x0, H - 4, r.w, 1);
+        rect(c, ground, e.x0, H - 4, e.w, 4);
+        rect(c, 0x40000000, e.x0, H - 4, e.w, 1);
+        // 배경화면: 땅 아래도 무대 바닥색으로 (사냥터 흙이 비치지 않게)
+        int below = belowGround();
+        if (below > 0) {
+            int deep = mix(ground, 0xff000000, 0.55f);
+            rect(c, deep, e.x0, H, e.w, below);
+            rect(c, 0x40000000, e.x0, H, e.w, 1);
+            int grain = mix(ground, 0xff000000, 0.35f);
+            for (float gx = 9 * (float) Math.floor(e.x0 / 9); gx < e.x1(); gx += 9) {
+                for (int gy = H + 4; gy < H + below; gy += 7) {
+                    int hsh = Math.floorMod(Math.round(gx) * 31 + gy * 17, 7);
+                    if (hsh < 3) rect(c, grain, gx + hsh, gy, 1, 1);
+                }
+            }
+        }
     }
 
     private void placeBack(Canvas c, Field f) {
@@ -1164,7 +1250,9 @@ final class FieldRenderer {
             float scroll = q != null ? q.scroll : 0;
             float signX = pl != null && q != null && q.signX > 0 ? q.signX : Float.NaN;
             float gateX = pl != null && q != null && q.gateX > 0 ? q.gateX : Float.NaN;
-            float sx = drawRoad(c, r, t, scroll, night ? 0xff151a3a : 0xff7fc6ff, night ? 0xff3b3a6b : 0xffd8f1ff, 0xff4f8a3f,
+            // 가는 길: 용사 자리의 작은 칸에서 화면 끝까지 커진다 (돌아오는 길은 처음부터 끝까지 — 던전 무대에서 이어짐)
+            Field.Panel e = stageExtent(r, f.travelGrow());
+            float sx = drawRoad(c, r, e, t, scroll, night ? 0xff151a3a : 0xff7fc6ff, night ? 0xff3b3a6b : 0xffd8f1ff, 0xff4f8a3f,
                     signX, gateX, pl != null ? pl.gate : "cave", pl != null ? pl.accent : 0xffffd447);
             if (!Float.isNaN(sx) && pl != null) sign("→ " + pl.name, sx, 14, Color.WHITE, 8);
             if (q != null && "return".equals(q.kind)) sign("← 사냥터", r.x0 + r.w * 0.5f, r.h - 10, Color.WHITE, 9);
@@ -1173,7 +1261,8 @@ final class FieldRenderer {
         if ("dungeon".equals(f.scene)) {
             Field.Place pl = f.place;
             if (pl == null) return;
-            drawStage(c, r, t, pl.skyTop, pl.skyBottom, pl.ground, pl.accent, pl.boss);
+            // 던전 · 레이드 · 필드 보스 무대는 화면 끝까지 (양옆 · 채팅 줄 뒤 빈칸까지)
+            drawStage(c, r, stageExtent(r, 1), t, pl.skyTop, pl.skyBottom, pl.ground, pl.accent, pl.boss);
             if (pl.boss) {
                 if (!pl.dead || pl.deadT < 0.8f) {
                     // 공격 · 스킬 동작 (움츠림 → 들이받기, 뛰어올라 내려찍기, 돌진)
