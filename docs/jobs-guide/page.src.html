@@ -32,9 +32,13 @@ p{margin:0}
 .main{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
 .stage{border:3px solid #0b0a18;border-radius:12px;overflow:hidden;position:relative;background:#0b0a18}
 #field{display:block;width:100%;image-rendering:pixelated;aspect-ratio:216/72}
-.cast{position:absolute;left:12px;top:10px;right:12px;display:flex;flex-direction:column;gap:2px;pointer-events:none}
+.fieldbox{position:relative}
+.cast{position:absolute;left:12px;top:10px;right:12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;pointer-events:none}
 .cast b{font:clamp(20px,2.6vw,28px)/1 'Do Hyeon',sans-serif;color:#fff;text-shadow:0 0 12px var(--glow,#fff),0 2px 0 #0008}
-.cast span{font-size:13px;color:#e9e4ff;text-shadow:0 1px 2px #000;max-width:46ch}
+.cast span{font-size:13px;color:#e9e4ff;text-shadow:0 1px 2px #000}
+.tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;line-height:1.15;pointer-events:none;white-space:nowrap;text-shadow:0 1px 0 #000,0 0 4px #000}
+.tag small{font-size:13px;font-weight:700;color:var(--tc,#c9c3dd)}
+.tag b{font-size:13px;font-weight:700;color:#fff}
 .ruler{position:relative;height:54px;background:#0f0d22;border-top:2px solid #2a2450}
 .ruler i{position:absolute;bottom:0;width:2px;height:12px;background:#5b5390;font-style:normal}
 .ruler i.up{height:30px}
@@ -75,7 +79,18 @@ p{margin:0}
 .next{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .go{all:unset;cursor:pointer;padding:4px 10px;min-height:32px;display:inline-flex;align-items:center;border-radius:999px;border:1px solid color-mix(in srgb,var(--cls) 60%,var(--line));font-size:14px}
 .go:hover{background:color-mix(in srgb,var(--cls) 20%,transparent)}
-.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.look{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.look>div{display:flex;align-items:center;gap:10px}
+.look b{display:block;font-size:15px}
+.look span.t{display:block;font-size:13px;color:var(--muted)}
+.capeimg{width:34px;height:42px;flex:none;display:grid;place-items:center;background:linear-gradient(90deg,var(--cs) 0 18%,var(--cc) 18% 82%,var(--cs) 82%);clip-path:polygon(18% 0,82% 0,100% 100%,75% 92%,50% 100%,25% 92%,0 100%)}
+.emb{display:grid;grid-template-columns:repeat(3,5px);gap:0;margin-top:2px}
+.emb i{width:5px;height:5px}
+.aura{width:46px;height:16px;flex:none;border-radius:50%;background:radial-gradient(closest-side,var(--ac),color-mix(in srgb,var(--ac) 45%,transparent) 60%,transparent);box-shadow:0 0 14px color-mix(in srgb,var(--ac) 60%,transparent)}
+.jt{font-weight:700}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:6px;vertical-align:-1px}
+.sw.ring{border-radius:50%;background:transparent;border:2px solid var(--ac);box-shadow:0 0 6px var(--ac)}
 .rule{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:16px}
 .rule p{color:var(--muted);font-size:15px;margin-top:6px}
 .scroll{overflow-x:auto}
@@ -88,7 +103,8 @@ summary{cursor:pointer;font:22px 'Do Hyeon',sans-serif;min-height:44px;display:f
 footer{color:var(--muted);font-size:13px}
 @media(min-width:960px){.main{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-areas:'pick side'}.side{grid-area:side}.pick{grid-area:pick}}
 @media(min-width:960px) and (min-height:840px){.side{position:sticky;top:12px}}
-@media(max-width:900px){.rules{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:1100px){.rules{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.rules{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.classes{grid-template-columns:repeat(2,minmax(0,1fr))}.branches{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--muted);text-align:left;flex:none}}
 </style>
 
@@ -96,7 +112,7 @@ footer{color:var(--muted);font-size:13px}
   <div class="wrap top">
     <div>
       <h1>직업 · 스킬 도감</h1>
-      <p class="lede">4계열 84직업. 직업마다 자동 시전 스킬 1개와 패시브 1개가 있고, 전직해도 앞 단계 스킬을 그대로 가져가요. 그래서 3차 직업은 자동 시전 3개 · 패시브 3개.</p>
+      <p class="lede">4계열 84직업. 직업마다 자동 시전 스킬 1개와 패시브 1개가 있고, 스킬 84개는 모두 다른 방식으로 움직여요. 소환 스킬은 이름 그대로의 소환수가 나오고, 전사의 돌진 · 도약 스킬은 용사가 직접 몸을 날려요. 전직해도 앞 단계 스킬을 그대로 가져가 3차는 자동 시전 3개 · 패시브 3개.</p>
     </div>
     <div class="classes" id="classes" role="group" aria-label="계열"></div>
   </div>
@@ -106,11 +122,14 @@ footer{color:var(--muted);font-size:13px}
   <div class="wrap main">
     <div class="side">
       <div class="stage" id="stage">
-        <canvas id="field" width="216" height="72" aria-label="고른 직업이 필드에서 싸우는 모습"></canvas>
-        <div class="cast" aria-hidden="true"><b id="castName"></b><span id="castDesc"></span></div>
+        <div class="fieldbox" id="fieldbox">
+          <canvas id="field" width="216" height="72" aria-label="고른 직업이 필드에서 싸우는 모습"></canvas>
+          <div class="tag" id="tag" aria-hidden="true"><small id="tagJob"></small><b>용사</b></div>
+        </div>
+        <div class="cast" aria-hidden="true"><b id="castName"></b><span id="castKind"></span></div>
         <div class="ruler" id="ruler" aria-hidden="true"></div>
       </div>
-      <p class="note">용사 · 몬스터 크기와 거리는 게임 필드화면 그대로예요. 스킬은 3초마다 다시 보여 주고, 실제 대기시간은 카드에 있어요. 아래 눈금은 계열별 기본 공격 사거리(도트).</p>
+      <p class="note">용사 · 몬스터 크기와 거리, 스킬 모양과 전직 모습은 게임 필드화면과 같은 코드로 그려요. 스킬이 끝나면 잠시 뒤 다시 쓰고(실제 대기시간은 카드에), 쓰러진 몬스터는 다시 나와요. 아래 눈금은 계열별 기본 공격 사거리(도트).</p>
       <article class="card" id="card"></article>
       <p class="sr" aria-live="polite" id="say"></p>
     </div>
@@ -128,6 +147,7 @@ footer{color:var(--muted);font-size:13px}
       <div class="rule"><h3>사거리 순서</h3><p>전사(검) 14 → 마법사(지팡이) 38 → 거너(총) 52 → 궁수(활) 66 도트. 전사의 근접 공격만 몬스터를 밀쳐내고, 나머지 직업의 사거리 공격은 밀쳐내지 못해요.</p></div>
       <div class="rule"><h3>자동 시전 스킬</h3><p id="tierRule"></p></div>
       <div class="rule"><h3>패시브 · 장비</h3><p>패시브는 전직 경로의 것이 모두 더해져요. 장비의 스킬 피해 · 재사용 대기시간 감소(최대 50%) · 연속 시전 확률(최대 60%)이 자동 시전 스킬에 그대로 붙어요.</p></div>
+      <div class="rule"><h3>전직 모습</h3><p>2차 직업은 망토 색과 등 문양(3×3 도트)이 16직업마다 달라요. 3차는 거쳐 온 2차 망토를 그대로 두르고, 발밑에 64직업마다 다른 빛깔의 오라(광원)가 깔려요. 용사 이름 위에는 직업 이름이 작은 글씨로 붙어요.</p></div>
     </div>
     <details>
       <summary>84직업 전체 표</summary>
@@ -136,8 +156,9 @@ footer{color:var(--muted);font-size:13px}
   </div>
 </div>
 
-<div class="band"><div class="wrap"><footer>Calendar RPG 게임 데이터(직업 · 스킬 표)에서 그대로 옮겼어요. 필살기는 보스전에서 쓰는 스킬이에요.</footer></div></div>
+<div class="band"><div class="wrap"><footer>Calendar RPG 게임 데이터(직업 · 스킬 표)와 필드 그림 코드에서 그대로 옮겼어요. 필살기는 보스전에서 쓰는 스킬이에요.</footer></div></div>
 
+<script>/*FIELD*/</script>
 <script>
 /*DATA*/
 {
@@ -153,7 +174,7 @@ const pathOf = (id) => { const p = []; for (let j = J[id]; j; j = j.parent ? J[j
 let cur = 'warrior';
 
 const T = DATA.tierAuto;
-$('#tierRule').textContent = `1차는 ${T[1].cd}초마다 공격력의 ${pct(T[1].mult)}, 2차 ${T[2].cd}초 ${pct(T[2].mult)}, 3차 ${T[3].cd}초 ${pct(T[3].mult)}. 빠른 스킬은 대기 · 피해 ×0.8, 무거운 스킬은 둘 다 ×1.25. 닿는 거리 안에 몬스터가 있으면 저절로 나가요.`;
+$('#tierRule').textContent = `1차는 ${T[1].cd}초마다 공격력의 ${pct(T[1].mult)}, 2차 ${T[2].cd}초 ${pct(T[2].mult)}, 3차 ${T[3].cd}초 ${pct(T[3].mult)}. 빠른 스킬은 대기 · 피해 ×0.8, 무거운 스킬은 둘 다 ×1.25. 닿는 거리 안에 몬스터가 있으면 저절로 나가요. ${DATA.mechCount}개 스킬이 모두 다른 방식(돌진 · 소환 · 장판 · 연쇄 · 처형 …)으로 움직이고, 기절 · 빙결 · 화상 · 중독 · 변이 같은 상태 이상을 걸어요.`;
 
 function renderClasses() {
   const c = J[cur].cls;
@@ -166,12 +187,23 @@ function renderTree() {
   $('#treeTitle').textContent = `${root.name} 계열 21직업`;
   $('#tree').innerHTML = `<div class="tier">1차</div>${jb(root, 't1')}<div class="tier">2차 → 3차</div><div class="branches">${root.children.map((id) => `<div class="branch">${jb(J[id], 't2')}${J[id].children.map((k) => jb(J[k], 't3')).join('')}</div>`).join('')}</div>`;
 }
+const capeHtml = (c) => `<span class="capeimg" style="--cc:${c.cape};--cs:${c.shade}"><span class="emb">${c.emblem.join('').split('').map((ch) => `<i style="background:${ch === '#' ? c.mark : 'transparent'}"></i>`).join('')}</span></span>`;
+function lookHtml(j) {
+  const title = `<span class="jt" style="color:${j.titleColor}">${esc(j.title)}</span>`;
+  const parts = [];
+  if (j.look.cape) {
+    const second = j.tier === 3 ? J[j.parent] : j;
+    parts.push(`<div>${capeHtml(j.look.cape)}<span><b>${esc(second.name)} 망토</b><span class="t">등 문양 · ${esc(j.look.cape.sign)}</span></span></div>`);
+  }
+  if (j.look.aura) parts.push(`<div><i class="aura" style="--ac:${j.look.aura}"></i><span><b>발밑 오라</b><span class="t">${esc(j.name)}만의 빛깔</span></span></div>`);
+  if (!parts.length) parts.push(`<div><span><b>장비 망토 그대로</b><span class="t">2차부터 직업 망토 · 등 문양</span></span></div>`);
+  return `<div><div class="k" style="margin-bottom:6px">전직 모습 · 이름 위 글씨 ${title}</div><div class="look">${parts.join('')}</div></div>`;
+}
 function renderCard() {
   const j = J[cur];
   const p = pathOf(cur);
   const atk = DATA.classes.find((c) => c.id === j.cls).attack;
   const stat = (l, v) => `<div class="stat"><span>${l}</span><span class="num">+${v}%</span><div class="bar"><i style="width:${Math.min(100, (v / MAXB) * 100)}%"></i></div></div>`;
-  const hits = j.auto.n > 1 ? ` · ${j.auto.n}번` : '';
   const inherited = p.slice(0, -1);
   $('#card').innerHTML = `
     <div><div class="path">${p.map((x) => (x.id === cur ? `<b>${esc(x.name)}</b>` : esc(x.name))).join(' › ')}</div>
@@ -179,16 +211,17 @@ function renderCard() {
       <div style="margin-top:8px"><span class="chip">${TIER[j.tier]}</span><span class="chip">특성 ${esc(j.focus)}</span><span class="chip">필살기 ${esc(j.ult.name)} ×${j.ult.mult}</span></div></div>
     <div class="stats">${stat('공격', j.bonus.atk)}${stat('방어', j.bonus.def)}${stat('체력', j.bonus.hp)}${stat('행운', j.bonus.luck)}</div>
     <div class="skills">
-      <div class="sk" style="--g:${j.auto.color}"><div class="k">자동 시전 · ${esc(j.auto.fxLabel)} · ${j.auto.cd}초마다${hits}</div>
+      <div class="sk" style="--g:${j.auto.color}"><div class="k">자동 시전 · ${esc(j.auto.label)} · ${j.auto.cd}초마다 · 닿는 거리 ${j.auto.reach}</div>
         <div class="nm"><i class="dot" style="background:${j.auto.color}"></i>${esc(j.auto.name)}</div><p>${esc(j.auto.desc)}</p></div>
       <div class="sk"><div class="k">패시브 · 늘 켜져 있음</div><div class="nm">${esc(j.passive.name)}</div><p>${esc(j.passive.desc)}</p></div>
     </div>
-    ${inherited.length ? `<div><div class="k" style="margin-bottom:4px">물려받은 스킬 (같이 써요)</div><div class="kit">${inherited.map((x) => `<div><em>${TIER[x.tier]}</em><span><b>${esc(x.auto.name)}</b> ${x.auto.cd}초 · ${pct(x.auto.mult)} · 패시브 ${esc(x.passive.name)} (${esc(x.passive.desc)})</span></div>`).join('')}</div></div>` : ''}
+    ${lookHtml(j)}
+    ${inherited.length ? `<div><div class="k" style="margin-bottom:4px">물려받은 스킬 (같이 써요)</div><div class="kit">${inherited.map((x) => `<div><em>${TIER[x.tier]}</em><span><b>${esc(x.auto.name)}</b> ${esc(x.auto.label)} · ${x.auto.cd}초 · ${pct(x.auto.mult)} · 패시브 ${esc(x.passive.name)} (${esc(x.passive.desc)})</span></div>`).join('')}</div></div>` : ''}
     ${j.children.length ? `<div class="next"><span class="k">${TIER[j.tier + 1]} 전직</span>${j.children.map((id) => `<button class="go" data-job="${id}">${esc(J[id].name)}</button>`).join('')}</div>` : ''}
     <p class="path">기본 공격: ${esc(atk.label)} · 사거리 ${atk.range} · ${atk.cd}초마다 공격력의 ${pct(atk.mult)}${atk.knock ? ' · 밀쳐내기' : ' · 밀쳐내기 없음'}</p>`;
 }
 function renderAll() {
-  $('#all tbody').innerHTML = CLASSES.flatMap((c) => DATA.jobs.filter((j) => j.cls === c.id)).map((j) => `<tr><td data-l="직업"><b>${esc(j.name)}</b></td><td data-l="차수"><span>${TIER[j.tier]}</span></td><td data-l="자동 시전"><span>${esc(j.auto.name)} <span style="color:var(--muted)">(${esc(j.auto.fxLabel)})</span></span></td><td data-l="대기" class="num"><span>${j.auto.cd}초</span></td><td data-l="피해" class="num"><span>${pct(j.auto.mult)}${j.auto.n > 1 ? ` ×${j.auto.n}` : ''}</span></td><td data-l="패시브"><span>${esc(j.passive.name)} · ${esc(j.passive.desc)}</span></td></tr>`).join('');
+  $('#all tbody').innerHTML = CLASSES.flatMap((c) => DATA.jobs.filter((j) => j.cls === c.id)).map((j) => `<tr><td data-l="직업"><span><b>${esc(j.name)}</b>${j.look.cape ? `<i class="sw" style="background:${j.look.cape.cape}" title="망토"></i>` : ''}${j.look.aura ? `<i class="sw ring" style="--ac:${j.look.aura}" title="발밑 오라"></i>` : ''}</span></td><td data-l="차수"><span>${TIER[j.tier]}</span></td><td data-l="자동 시전"><span>${esc(j.auto.name)} <span style="color:var(--muted)">(${esc(j.auto.label)})</span></span></td><td data-l="대기" class="num"><span>${j.auto.cd}초</span></td><td data-l="피해" class="num"><span>${pct(j.auto.mult)}</span></td><td data-l="패시브"><span>${esc(j.passive.name)} · ${esc(j.passive.desc)}</span></td></tr>`).join('');
 }
 function select(id, { push = true, reveal = false } = {}) {
   if (!J[id]) return;
@@ -213,125 +246,61 @@ document.addEventListener('click', (e) => {
   if (b) select(b.dataset.job, { reveal: true });
 });
 
-/* ── 필드 (게임과 같은 도트 세계: 높이 72, 땅 위로 y) ── */
+/* ── 필드: 게임 필드화면과 같은 스킬 · 그림 코드 (GuideField = field.js 묶음) ── */
 const Field = (() => {
   const cv = $('#field');
-  const g = cv.getContext('2d');
-  const img = {};
-  for (const [k, u] of Object.entries(SPR)) { const im = new Image(); im.src = u; img[k] = im; }
-  let W = 216; const H = 72; const GY = 62; const HX = 26;
-  let mobs = []; let shots = []; let fxs = []; let parts = []; let t = 0; let atkT = 0; let castT = 1.2; let pose = 0; let last = 0;
-  const job = () => J[cur];
-  const atk = () => DATA.classes.find((c) => c.id === job().cls).attack;
-  const sy = (y) => GY - y;
-  const rnd = (a, b) => a + Math.random() * (b - a);
+  const box = $('#fieldbox');
+  const tag = $('#tag');
+  const f = GuideField.createField(cv, { onCast: (a) => $('#castName').style.setProperty('--glow', a.color) });
+  const HX = 26;
+  let last = 0;
   function resize() {
     const w = $('#stage').clientWidth < 560 ? 150 : 216;
-    if (w === W && cv.width === w) return false;
-    W = w; cv.width = W; cv.height = H; cv.style.aspectRatio = `${W}/${H}`;
+    if (w === f.width && cv.width === w) return false;
+    f.setWidth(w);
+    cv.style.aspectRatio = `${w}/72`;
     return true;
   }
-  function reset() {
-    const x0 = HX + atk().range + 4;
-    mobs = [0, 1, 2].map((i) => { const x = Math.min(W - 12, x0 + i * 20); return { x, home: x, y: 0, vy: 0, flash: 0, hop: rnd(0, 1), kind: i === 2 ? 'mush' : 'slime' }; });
-    shots = []; fxs = []; parts = []; castT = 0.6; atkT = 0.4;
-    ruler();
-    if (reduce) { cast(); for (const f of fxs) f.t = f.dur * 0.4; }
+  function placeTag() {
+    const p = f.heroAt;
+    const k = box.clientWidth / f.width;
+    const tw = tag.offsetWidth;
+    const x = Math.max(4, Math.min(box.clientWidth - tw - 4, p.x * k - tw / 2));
+    tag.style.transform = `translate(${Math.round(x)}px,${Math.round(p.top * k - tag.offsetHeight)}px)`;
+    // 높이 뛰어오르면(강하 · 도약) 이름표는 잠깐 숨는다
+    tag.style.opacity = String(p.a * Math.max(0, Math.min(1, 1 - (p.y - 8) / 12)));
   }
   function ruler() {
-    const a = atk();
+    const j = J[cur];
+    const a = DATA.classes.find((c) => c.id === j.cls).attack;
+    const W = f.width;
     const el = $('#ruler');
-    el.style.setProperty('--cls', job().color);
-    el.innerHTML = `<div class="from" style="left:${(HX / W) * 100}%;width:${(a.range / W) * 100}%"></div>` + CLASSES.map((c, i) => `<i class="${i % 2 ? 'up' : ''} ${c.id === job().cls ? 'on' : ''}" style="left:${((HX + c.attack.range) / W) * 100}%"><span>${esc(c.name)} ${c.attack.range}</span></i>`).join('');
+    el.style.setProperty('--cls', j.color);
+    el.innerHTML = `<div class="from" style="left:${(HX / W) * 100}%;width:${(a.range / W) * 100}%"></div>` + CLASSES.map((c, i) => `<i class="${i % 2 ? 'up' : ''} ${c.id === j.cls ? 'on' : ''}" style="left:${((HX + c.attack.range) / W) * 100}%"><span>${esc(c.name)} ${c.attack.range}</span></i>`).join('');
   }
-  const glow = (x, y, r, col, a = 1) => {
-    if (r <= 0 || a <= 0) return;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, col); gr.addColorStop(1, 'transparent');
-    g.globalAlpha = Math.min(1, a); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); g.globalAlpha = 1;
-  };
-  const px = (x, y, w, h, col, a = 1) => { g.globalAlpha = Math.max(0, Math.min(1, a)); g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); g.globalAlpha = 1; };
-  const line = (pts, col, w, a = 1) => { g.globalAlpha = Math.max(0, Math.min(1, a)); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.globalAlpha = 1; };
-  const hit = (m, col, push = 0) => { if (!m) return; m.flash = 0.15; if (push) m.x = Math.min(W - 8, m.x + push); for (let i = 0; i < 6; i++) parts.push({ x: m.x, y: sy(6), vx: rnd(-40, 40), vy: rnd(-60, -10), t: 0, life: rnd(0.3, 0.5), col }); };
-  const targets = () => mobs.filter((m) => m.x - HX <= job().auto.reach + 50);
-  const DUR = { slash: 0.9, whirl: 1, beam: 0.7, pillar: 1, rain: 1.2, orb: 1, nova: 0.8, quake: 1, chain: 0.7, bomb: 1.1, summon: 1.3, aura: 1.4, cloud: 1.6, trap: 1.4 };
-  function cast() {
-    const a = job().auto;
-    fxs.push({ a, t: 0, dur: DUR[a.fx] || 1, done: new Set() });
-    $('#castName').textContent = a.name;
-    $('#castName').style.setProperty('--glow', a.color);
-    $('#castDesc').textContent = a.desc;
-    pose = 0.25;
-  }
-  function drawFx(f) {
-    const a = f.a; const k = f.t; const c1 = a.color; const c2 = a.color2; const ms = targets(); const n = Math.max(1, a.n);
-    const once = (key, fn) => { if (!f.done.has(key)) { f.done.add(key); fn(); } };
-    const pick = (i) => ms[i % Math.max(1, ms.length)] || mobs[0];
-    const hx = HX + 6; const hy = sy(9);
-    switch (a.fx) {
-      case 'slash': for (let i = 0; i < n; i++) { const u = (k - i * 0.15) / 0.45; if (u < 0 || u > 1) continue; const x = hx + u * a.reach; g.globalAlpha = 1 - u * 0.6; g.strokeStyle = c1; g.lineWidth = 2; g.beginPath(); g.arc(x - 6, hy, 9, -1.1, 1.1); g.stroke(); g.globalAlpha = 1; glow(x, hy, 12, c1, 0.8 - u * 0.5); px(x + 1, hy - 4, 1, 8, c2, 0.9); mobs.forEach((m, j) => { if (Math.abs(m.x - x) < 5) once(`s${i}${j}`, () => hit(m, c1)); }); } break;
-      case 'whirl': { const u = k / f.dur; const r = 12 + 3 * Math.sin(u * 9); for (let i = 0; i < 3; i++) { const s = u * 6.28 * n + i * 2.1; g.globalAlpha = 0.9 * (1 - u * 0.5); g.strokeStyle = i ? c1 : c2; g.lineWidth = 2; g.beginPath(); g.ellipse(HX, hy, r + i * 2, (r + i * 2) * 0.45, 0, s, s + 1.4); g.stroke(); } g.globalAlpha = 1; glow(HX, hy, 22, c1, 0.5 * (1 - u)); mobs.forEach((m, j) => { if (m.x - HX < 26) once(`w${j}`, () => hit(m, c1)); }); break; }
-      case 'beam': { const u = k / f.dur; for (let i = 0; i < n; i++) { const v = Math.max(0, Math.min(1, (k - i * 0.08) / 0.12)); if (v <= 0) continue; const y = hy + (n > 1 ? (i - (n - 1) / 2) * 2 : 0); const th = (n > 1 ? 1 : 3) * (1 - u * 0.7); px(hx, y - th / 2, (W - hx) * v, Math.max(1, th), c1, 1 - u * 0.6); px(hx, y - 0.5, (W - hx) * v, 1, c2, 1 - u * 0.4); } glow(hx, hy, 14, c1, 1 - u); for (let x = hx; x < W; x += 10) glow(x, hy, 6, c1, 0.4 * (1 - u)); if (k > 0.12) mobs.forEach((m, j) => once(`b${j}`, () => hit(m, c1))); break; }
-      case 'pillar': ms.slice(0, n).forEach((m, i) => { const v = k - i * 0.12; if (v <= 0) return; if (v < 0.2) { px(m.x - 4, sy(1), 8, 1, c1, 0.8); return; } const w = 6 * (1 - Math.max(0, v - 0.6)); px(m.x - w / 2, 0, w, GY, c1, 0.55); px(m.x - 1, 0, 2, GY, c2, 0.9); glow(m.x, sy(4), 14, c1, 0.9); once(`p${i}`, () => hit(m, c1)); }); break;
-      case 'rain': for (let i = 0; i < n; i++) { const u = (k - (i / n) * 0.6) / 0.35; if (u < 0 || u > 1.3) continue; const tx = pick(i).x + ((i * 7) % 9) - 4; if (u <= 1) { const x = tx - 14 * (1 - u); const y = sy(60 * (1 - u)); line([[x - 3, y - 6], [x, y]], c1, 1.5); glow(x, y, 5, c1, 0.8); } else { glow(tx, sy(1), 9, c1, 1.3 - u); once(`r${i}`, () => hit(mobs.find((mm) => Math.abs(mm.x - tx) < 7), c1)); } } break;
-      case 'orb': for (let i = 0; i < n; i++) { const m = ms[i] || mobs[0]; const u = Math.min(1, (k - i * 0.15) / 0.55); if (u < 0) continue; if (u < 1) { const x = hx + (m.x - hx) * u; const y = hy - Math.sin(u * 3.14) * 6; glow(x, y, 10, c1, 1); px(x - 1, y - 1, 3, 3, c2); } else { const v = (k - i * 0.15 - 0.55) / 0.3; if (v > 1) continue; g.globalAlpha = 1 - v; g.strokeStyle = c1; g.lineWidth = 2; g.beginPath(); g.arc(m.x, sy(6), 4 + v * 12, 0, 6.28); g.stroke(); g.globalAlpha = 1; glow(m.x, sy(6), 16, c1, 1 - v); once(`o${i}`, () => hit(m, c1)); } } break;
-      case 'nova': { const u = k / f.dur; const r = 4 + u * (a.reach + 6); g.globalAlpha = 1 - u; g.strokeStyle = c1; g.lineWidth = 3; g.beginPath(); g.ellipse(HX, hy, r, r * 0.6, 0, 0, 6.28); g.stroke(); g.strokeStyle = c2; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1; glow(HX, hy, r, c1, 0.4 * (1 - u)); mobs.forEach((m, j) => { if (m.x - HX < r) once(`n${j}`, () => hit(m, c1)); }); break; }
-      case 'quake': { const u = k / f.dur; const x = hx + u * (a.reach + 30); for (let i = 0; i < 5; i++) { const xx = x - i * 5; if (xx < hx) continue; const h = (5 - i) * 1.4 * (1 - u * 0.5); px(xx, sy(h), 3, h, i % 2 ? c1 : c2, 0.9); } glow(x, sy(2), 12, c1, 0.9 * (1 - u)); px(hx, sy(0), x - hx, 1, c1, 0.6); mobs.forEach((m, j) => { if (Math.abs(m.x - x) < 5) once(`q${j}`, () => { hit(m, c1); m.vy = 60; }); }); break; }
-      case 'chain': { const pts = [[hx, hy]]; ms.slice(0, n).forEach((m) => pts.push([m.x, sy(6)])); const shown = Math.min(pts.length, 1 + Math.floor(k / 0.1)); const zig = []; for (let i = 1; i < shown; i++) { const [x0, y0] = pts[i - 1]; const [x1, y1] = pts[i]; for (let s = 0; s <= 6; s++) zig.push([x0 + ((x1 - x0) * s) / 6, y0 + ((y1 - y0) * s) / 6 + (s % 6 ? rnd(-3, 3) : 0)]); glow(x1, y1, 10, c1, 1); once(`c${i}`, () => hit(ms[i - 1], c1)); } if (zig.length) { line(zig, c1, 2, 1 - (k / f.dur) * 0.5); line(zig, c2, 1); } break; }
-      case 'bomb': for (let i = 0; i < n; i++) { const m = pick(i); const u = (k - i * 0.12) / 0.6; if (u < 0) continue; if (u <= 1) { const x = hx + (m.x - hx) * u; const y = hy - Math.sin(u * 3.14) * 22 + u * 3; px(x - 1, y - 1, 3, 3, c1); glow(x, y, 6, c1, 0.8); } else { const v = (u - 1) * 1.5; glow(m.x, sy(4), 20, c1, 1.2 - v); glow(m.x, sy(4), 8, c2, 1 - v); once(`x${i}`, () => { hit(m, c1); for (let q = 0; q < 10; q++) parts.push({ x: m.x, y: sy(4), vx: rnd(-70, 70), vy: rnd(-90, -20), t: 0, life: 0.6, col: c2 }); }); } } break;
-      case 'summon': for (let i = 0; i < n; i++) { const m = pick(i); const u = (k - i * 0.15) / 0.9; if (u < 0 || u > 1) continue; const app = Math.min(1, u * 4); const x = u < 0.3 ? HX + 4 : HX + 4 + (m.x - HX - 8) * Math.min(1, (u - 0.3) / 0.5); const y = sy(14 + Math.sin(t * 8 + i) * 2); glow(x, y, 10 * app, c1, 0.9); px(x - 3, y - 2, 6, 4, c1, app); px(x - 1, y - 3, 2, 2, c2, app); if (u > 0.8) once(`m${i}`, () => hit(m, c1)); } break;
-      case 'aura': { const u = k / f.dur; const r = 16 + 2 * Math.sin(k * 10); g.globalAlpha = 0.5 * (1 - u * 0.6); g.fillStyle = c1; g.beginPath(); g.ellipse(HX, sy(8), r, r * 0.8, 0, 3.14, 6.28); g.fill(); g.globalAlpha = 0.9 * (1 - u * 0.5); g.strokeStyle = c2; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1; glow(HX, sy(8), r + 8, c1, 0.5); if (!reduce && Math.random() < 0.5) parts.push({ x: HX + rnd(-r, r), y: sy(rnd(0, 6)), vx: 0, vy: -30, t: 0, life: 0.6, col: c2 }); mobs.forEach((m, j) => { if (m.x - HX < r + 6) once(`a${j}`, () => hit(m, c1)); }); break; }
-      case 'cloud': { const m = ms[0] || mobs[0]; const u = k / f.dur; const op = Math.min(1, k * 4) * (1 - Math.max(0, u - 0.75) * 4); for (let i = 0; i < 7; i++) glow(m.x - 15 + i * 5 + Math.sin(k * 3 + i) * 2, sy(4 + (i % 3) * 2), 9, c1, 0.6 * op); px(m.x - 18, sy(1), 36, 1, c2, 0.6 * op); if (!reduce && Math.random() < 0.4) parts.push({ x: m.x + rnd(-14, 14), y: sy(2), vx: 0, vy: -18, t: 0, life: 0.7, col: c2 }); mobs.forEach((mm, j) => { if (Math.abs(mm.x - m.x) < 18) once(`d${j}`, () => hit(mm, c1)); }); break; }
-      case 'trap': for (let i = 0; i < n; i++) { const m = pick(i); const x = m.x - 6 + i * 4; const u = k - i * 0.1; if (u < 0) continue; if (u < 0.5) { const fall = Math.min(1, u / 0.25); px(x - 2, sy(1 + (1 - fall) * 20), 4, 2, c1); glow(x, sy(1), 4, c1, 0.5); } else { const v = (u - 0.5) / 0.5; if (v > 1) continue; for (let s = -2; s <= 2; s++) line([[x + s * 2, sy(0)], [x + s * 3, sy(8 * (1 - v))]], c2, 1, 1 - v); glow(x, sy(4), 12, c1, 1 - v); once(`t${i}`, () => hit(m, c1)); } } break;
-      default: break;
-    }
-  }
-  function basic() {
-    const a = atk(); const m = mobs[0]; pose = 0.2;
-    if (a.kind === 'melee') { fxs.push({ a: { fx: 'swing' }, t: 0, dur: 0.18, done: new Set() }); if (m.x - HX <= a.range + 6) hit(m, '#ffffff', 7); return; }
-    shots.push({ x: HX + 10, y: sy(10), tx: m.x, sp: a.speed, proj: a.proj, col: { magic: '#c9a0ff', bullet: '#ffe9a8', arrow: '#e8dcc8' }[a.proj] || '#ffffff' });
-  }
-  function step(dt) {
-    t += dt; atkT -= dt; castT -= dt; pose = Math.max(0, pose - dt);
-    if (atkT <= 0) { atkT = atk().cd; basic(); }
-    if (castT <= 0) { castT = 3; cast(); }
-    for (const m of mobs) { m.flash = Math.max(0, m.flash - dt); m.x += (m.home - m.x) * Math.min(1, dt * 2.5); m.vy -= 220 * dt; m.y = Math.max(0, m.y + m.vy * dt); if (m.y === 0) m.vy = 0; m.hop += dt; }
-    for (const s of shots) { s.x += s.sp * dt; if (s.x >= s.tx) { s.dead = true; hit(mobs[0], s.col); } }
-    shots = shots.filter((s) => !s.dead);
-    for (const f of fxs) f.t += dt;
-    fxs = fxs.filter((f) => f.t < f.dur);
-    for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 160 * dt; }
-    parts = parts.filter((p) => p.t < p.life);
-  }
-  function draw() {
-    g.imageSmoothingEnabled = false;
-    const sky = g.createLinearGradient(0, 0, 0, GY); sky.addColorStop(0, '#1b1540'); sky.addColorStop(1, '#3b2f6e'); g.fillStyle = sky; g.fillRect(0, 0, W, GY);
-    for (let i = 0; i < 26; i++) px((i * 53) % W, (i * 29) % 40, 1, 1, i % 3 ? '#ffffff' : '#7fe3ff', 0.35 + 0.35 * Math.sin(t * 2 + i));
-    for (let x = 0; x < W; x += 2) { const h = 6 + 4 * Math.sin(x * 0.05) + 2 * Math.sin(x * 0.13); px(x, GY - h - 4, 2, h + 4, '#241d4a'); }
-    px(0, GY, W, H - GY, '#2b6d3b'); px(0, GY, W, 1, '#3f9b55'); px(0, H - 1, W, 1, '#22552f');
-    for (let x = 1; x < W; x += 11) px(x, GY - 1, 1, 1, '#3f9b55');
-    const hero = img[`hero_${job().weapon}_${pose > 0 ? 'atk1' : Math.floor(t * 2) % 2 ? 'idle0' : 'walk0'}`];
-    if (hero && hero.complete) g.drawImage(hero, HX - 16, GY - 24);
-    for (const m of mobs) {
-      const spr = m.kind === 'mush' ? img.mush : img[Math.floor(m.hop * 2.5) % 2 ? 'slime_squash' : 'slime_idle'];
-      if (!spr || !spr.complete) continue;
-      const x = Math.round(m.x - spr.width / 2); const y = Math.round(GY - spr.height - m.y);
-      g.drawImage(spr, x, y);
-      if (m.flash > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7; g.drawImage(spr, x, y); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
-    }
-    g.globalCompositeOperation = 'lighter';
-    for (const s of shots) { if (s.proj === 'magic') { glow(s.x, s.y, 7, s.col, 1); px(s.x - 1, s.y - 1, 2, 2, '#ffffff'); } else if (s.proj === 'bullet') { px(s.x - 4, s.y, 5, 1, s.col); glow(s.x, s.y, 4, s.col, 0.8); } else { px(s.x - 6, s.y, 7, 1, s.col); px(s.x, s.y - 1, 1, 3, '#ffffff'); } }
-    for (const f of fxs) { if (f.a.fx === 'swing') { const u = f.t / f.dur; g.strokeStyle = '#ffffff'; g.globalAlpha = 1 - u; g.lineWidth = 2; g.beginPath(); g.arc(HX + 6, sy(10), 10, -1.3 + u, 0.9 + u); g.stroke(); g.globalAlpha = 1; } else drawFx(f); }
-    for (const p of parts) px(p.x, p.y, 1, 1, p.col, 1 - p.t / p.life);
-    g.globalCompositeOperation = 'source-over';
+  function reset() {
+    const j = J[cur];
+    f.setJob(cur);
+    ruler();
+    $('#castName').textContent = j.auto.name;
+    $('#castName').style.setProperty('--glow', j.auto.color);
+    $('#castKind').textContent = `${j.auto.label} · ${j.auto.cd}초마다`;
+    $('#tagJob').textContent = j.title;
+    tag.style.setProperty('--tc', j.titleColor);
+    if (reduce) { f.still(); placeTag(); }
   }
   function frame(now) {
-    const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
-    if (!reduce) step(dt);
-    draw();
+    const dt = Math.min(0.05, (now - (last || now)) / 1000);
+    last = now;
+    if (!reduce) {
+      f.step(dt);
+      f.draw();
+      placeTag();
+    }
     requestAnimationFrame(frame);
   }
-  new ResizeObserver(() => { if (resize()) reset(); }).observe($('#stage'));
+  const ro = new ResizeObserver(() => { if (resize()) reset(); else placeTag(); });
+  ro.observe($('#stage'));
   return { reset, start: () => { resize(); reset(); requestAnimationFrame(frame); } };
 })();
 
