@@ -8,9 +8,10 @@ import { openDailyForm, openTaskForm } from '../forms.js';
 import { esc } from '../ui.js';
 
 export const todayView = {
+  deco: true,
   signature(ctx) {
     const { state } = ctx;
-    return JSON.stringify([ctx.today, state.tasks, state.dailies, state.perfectDays[ctx.today]]);
+    return JSON.stringify([ctx.today, state.tasks, state.dailies, state.perfectDays[ctx.today], state.deco.use]);
   },
 
   render(ctx) {

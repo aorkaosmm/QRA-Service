@@ -7,6 +7,7 @@ import { diffDays, parseKey } from '../../../core/dates.js';
 import { uiIcon, catIcon } from '../../shared/sprite-canvas.js';
 import { esc, stars } from '../ui.js';
 import { openTaskForm, openDailyForm } from '../forms.js';
+import { markText } from '../deco-look.js';
 
 const md = (key) => { const d = parseKey(key); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
@@ -25,7 +26,7 @@ export function taskRow(ctx, t, day) {
   return `<div class="quest ${done ? 'done' : ''}" style="--c:${taskColor(ctx.state, t)}" data-key="task:${t.id}:${day}">
     <button class="chk" data-act="toggle-task" data-id="${t.id}" data-day="${day}" ${future ? 'disabled title="아직 오지 않은 일정이에요"' : 'title="완료"'}>${uiIcon('check', 2)}</button>
     <div class="q-body" data-act="edit-task" data-id="${t.id}" title="눌러서 수정">
-      <div class="q-title">${esc(t.title)}</div>
+      <div class="q-title">${markText(esc(t.title))}</div>
       <div class="q-meta">${groupTag}${catIcon(t.category, 1)}<span>${cat.label}</span>${span ? `<span>${span}</span>` : ''}${when ? `<span>${when}</span>` : ''}${repeat ? `<span>↻ ${repeat}</span>` : ''}${late ? `<span class="late">${late}일 지남</span>` : ''}<span class="stars">${stars((DIFFICULTIES[t.difficulty] || DIFFICULTIES.normal).stars)}</span></div>
     </div>
   </div>`;
@@ -38,7 +39,7 @@ export function dailyRow(ctx, d, day) {
   return `<div class="quest ${done ? 'done' : ''}" style="--c:${cat.color}" data-key="daily:${d.id}:${day}">
     <button class="chk" data-act="toggle-daily" data-id="${d.id}" data-day="${day}" title="완료">${uiIcon('check', 2)}</button>
     <div class="q-body" data-act="edit-daily" data-id="${d.id}" title="눌러서 수정">
-      <div class="q-title">${esc(d.title)}</div>
+      <div class="q-title">${markText(esc(d.title))}</div>
       <div class="q-meta">${d.time ? `<span>${d.time}</span>` : ''}${streak >= 2 ? `<span class="streak">${uiIcon('flame', 1)}${streak}일 연속</span>` : ''}<span class="stars">${stars((DIFFICULTIES[d.difficulty] || DIFFICULTIES.normal).stars)}</span></div>
     </div>
   </div>`;

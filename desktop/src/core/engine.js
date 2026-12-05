@@ -28,6 +28,9 @@ import {
 import {
   isDailyScheduled, isDailyDone, computeStreak, dailiesForDay, occurrenceStart,
 } from './selectors.js';
+import {
+  DECO_CATS, DECO_ITEMS, DECO_DEFAULT_USE, DECO_EXCHANGE, PERFECT_DAY_PIECES, decoItem, decoOwns, exchangeLeft, exchangeCost,
+} from './deco.js';
 
 export class ActionError extends Error {
   constructor(message) {
@@ -44,7 +47,7 @@ const ADMIN_KEY = '848715';
 /** 관리자 모드를 켠 키의 지문. 키를 바꾸면 예전 키로 켜 둔 관리자 모드는 저장 데이터를 읽을 때 꺼진다 */
 const ADMIN_KEY_ID = hashString(`calendar-rpg-admin|${ADMIN_KEY}`).toString(36);
 /** 관리자 편집기에서 정할 수 있는 값의 범위 */
-export const ADMIN_LIMITS = { level: 999, gold: 999999999, gems: 999999, stat: 999999, potValue: 9999, record: 999999999999, raidTickets: 99, potLines: 4 };
+export const ADMIN_LIMITS = { level: 999, gold: 999999999, gems: 999999, stat: 999999, potValue: 9999, record: 999999999999, raidTickets: 99, potLines: 4, pieces: 999999 };
 /** 관리자 모드인지 */
 export const isAdmin = (s) => Boolean(s && s.admin && s.admin.on);
 const LOG_CAP = 120;
@@ -96,9 +99,11 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
       questsDone: 0, slimesDefeated: 0, kingsDefeated: 0, faints: 0, itemsFound: 0,
       legendaryFound: 0, goldEarned: 0, chestsOpened: 0, rewardsBought: 0,
       gemsEarned: 0, dungeonSec: 0, fieldBossRuns: 0, fieldBossBest: 0, raidClears: 0, raidBest: 0,
-      auctionSold: 0, auctionBought: 0,
+      auctionSold: 0, auctionBought: 0, piecesEarned: 0,
     },
     daily: { day: today, coins: 0 },
+    // 달력 꾸미기: 달력조각 · 산 꾸미기('분류:id') · 지금 쓰는 꾸미기
+    deco: { pieces: 0, owned: [], use: { ...DECO_DEFAULT_USE } },
     job: { path: [], at: null, weapons: [] },
     forge: { n: 0 },
     // 사냥터 단계: 지금 단계 · 이번 단계에서 잡은 수(보스까지) · 가 본 가장 높은 단계 · 보스 처치 횟수 · 모아 둔 처치 경험치(소수)
@@ -143,6 +148,7 @@ export function migrate(raw, now = Date.now()) {
     job: { ...base.job, ...(raw.job || {}) },
     forge: { ...base.forge, ...(raw.forge || {}) },
     field: { ...base.field, ...(raw.field || {}) },
+    deco: cleanDeco(raw.deco),
     settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
     admin: raw.admin && raw.admin.on && raw.admin.key === ADMIN_KEY_ID ? { on: true, since: Number(raw.admin.since) || now, key: ADMIN_KEY_ID } : null,
     meta: { ...base.meta, ...(raw.meta || {}) },
@@ -395,6 +401,41 @@ const HANDLERS = {
     pushLog(s, c.now, { kind: 'shop', text: `${prod.label} 개봉 (-${prod.price}G)` });
     grant(s, c, { item, source: 'shop', title: prod.label, key: prod.key });
   },
+  /* 달력 꾸미기: 골드 · 보석 → 달력조각 (하루 한도), 조각으로 꾸미기 사기 · 쓰기 */
+  'deco/exchange'(s, p, c) {
+    const via = p.via;
+    const ex = DECO_EXCHANGE[via];
+    if (!ex) throw new ActionError('교환 방법을 골라 주세요.');
+    const left = exchangeLeft(s, c.today, via);
+    if (left <= 0) throw new ActionError(`오늘은 ${ex.label}로 더 바꿀 수 없어요. (하루 ${ex.perDay}번)`);
+    const n = Math.min(left, clampInt(p.n ?? 1, 1, ex.perDay));
+    const one = exchangeCost(via);
+    const cost = { gold: one.gold * n, gems: Object.fromEntries(Object.entries(one.gems).map(([g, v]) => [g, v * n])) };
+    payCost(s, cost);
+    s.daily.deco = { ...(s.daily.deco || {}), [via]: (s.daily.deco && s.daily.deco[via] || 0) + n };
+    addPieces(s, n);
+    const paid = via === 'gold' ? `${cost.gold.toLocaleString('ko-KR')}G` : `6색 보석 ${DECO_EXCHANGE.gems.each * n}개씩`;
+    pushLog(s, c.now, { kind: 'deco', text: `달력조각 ${n}개 교환 (-${paid})` });
+    c.events.push({ type: 'pieces', n, via, left: left - n });
+  },
+  'deco/buy'(s, p, c) {
+    const it = decoItem(p.cat, p.id);
+    if (!it) throw new ActionError('없는 꾸미기예요.');
+    if (decoOwns(s, p.cat, p.id)) throw new ActionError('이미 가지고 있어요.');
+    if (s.deco.pieces < it.price) throw new ActionError(`달력조각이 부족해요. (${it.price - s.deco.pieces}개 더 필요)`);
+    s.deco.pieces -= it.price;
+    s.deco.owned.push(`${p.cat}:${p.id}`);
+    s.deco.use[p.cat] = p.id;
+    const cat = DECO_CATS.find((x) => x.key === p.cat);
+    pushLog(s, c.now, { kind: 'deco', text: `${cat.label} 「${it.name}」 구매 (달력조각 -${it.price})` });
+    c.events.push({ type: 'decoBought', cat: p.cat, id: p.id, name: it.name, label: cat.label });
+  },
+  'deco/use'(s, p) {
+    if (!decoItem(p.cat, p.id)) throw new ActionError('없는 꾸미기예요.');
+    if (!decoOwns(s, p.cat, p.id)) throw new ActionError('아직 사지 않은 꾸미기예요.');
+    s.deco.use[p.cat] = p.id;
+  },
+
   'reward/add'(s, p, c) {
     s.rewards.push({ id: newId('r_'), title: cleanTitle(p.title), cost: cleanCost(p.cost), createdAt: c.now });
   },
@@ -981,6 +1022,19 @@ const HANDLERS = {
     }
     c.events.push({ type: 'adminSaved', what: 'progress' });
   },
+  /** 달력 꾸미기: 달력조각 수 · 꾸미기 모두 갖기(all) · 산 것 비우기(none) · 오늘 교환 횟수 되돌리기 */
+  'admin/deco'(s, p, c) {
+    needAdmin(s);
+    if ('pieces' in p) s.deco.pieces = clampInt(p.pieces, 0, ADMIN_LIMITS.pieces);
+    if (p.owned === 'all') {
+      s.deco.owned = DECO_CATS.flatMap(({ key }) => DECO_ITEMS[key].filter((it) => it.price > 0).map((it) => `${key}:${it.id}`));
+    } else if (p.owned === 'none') {
+      s.deco.owned = [];
+      s.deco.use = { ...DECO_DEFAULT_USE };
+    }
+    if (p.resetExchange) s.daily.deco = {};
+    c.events.push({ type: 'adminSaved', what: 'deco' });
+  },
   /** 모험 기록(통계) */
   'admin/stats'(s, p, c) {
     needAdmin(s);
@@ -1131,14 +1185,15 @@ function rollQuestReward(s, { questId, occurrence, difficulty, streak, now }) {
   return { xp, gold, item, streak };
 }
 
-function grant(s, c, { xp = 0, gold = 0, item = null, heal = 0, ...info }) {
+function grant(s, c, { xp = 0, gold = 0, item = null, heal = 0, pieces = 0, ...info }) {
   const levels = [];
   if (xp) addXp(s.hero, xp, (lv) => levels.push(lv));
   s.hero.gold += gold;
   s.stats.goldEarned += gold;
+  if (pieces) addPieces(s, pieces);
   let soldOverflow = 0;
   if (item) soldOverflow = addItem(s, c, item);
-  c.events.push({ type: 'reward', xp, gold, item, heal, soldOverflow, ...info });
+  c.events.push({ type: 'reward', xp, gold, item, heal, soldOverflow, ...(pieces ? { pieces } : {}), ...info });
   for (const lv of levels) onLevelUp(s, c, lv);
 }
 
@@ -1168,8 +1223,8 @@ function checkPerfectDay(s, c, day) {
   const rarity = rollRarity(rng, s.pity, PERFECT_DAY_WEIGHTS);
   const item = generateItem(rng, { level: s.hero.level, rarity, source: 'perfect', now: c.now, weaponPref: classWeapon(s.job.path) });
   s.perfectDays[day] = { at: c.now, itemId: item.id };
-  pushLog(s, c.now, { kind: 'perfect', text: '퍼펙트 데이! 일일임무를 모두 완료했어요' });
-  grant(s, c, { xp: 30, gold: 20, item, heal: 1, source: 'perfect', title: '퍼펙트 데이 보너스' });
+  pushLog(s, c.now, { kind: 'perfect', text: `퍼펙트 데이! 일일임무를 모두 완료했어요 (달력조각 +${PERFECT_DAY_PIECES})` });
+  grant(s, c, { xp: 30, gold: 20, item, heal: 1, pieces: PERFECT_DAY_PIECES, source: 'perfect', title: '퍼펙트 데이 보너스' });
 }
 
 /** 가방에 넣는다. 가방이 가득 차면 자동 판매하고 판매 금액을 돌려준다 */
@@ -1185,6 +1240,24 @@ function addItem(s, c, item) {
   s.inventory.push(item);
   pushLog(s, c.now, { kind: 'item', text: `${RARITIES[item.rarity].label} 장비 획득: ${item.name}`, rarity: item.rarity });
   return 0;
+}
+
+function addPieces(s, n) {
+  s.deco.pieces += n;
+  s.stats.piecesEarned = (s.stats.piecesEarned || 0) + n;
+}
+
+/** 저장 데이터의 꾸미기: 모르는 항목은 버리고, 못 가진 것을 쓰고 있으면 기본으로 */
+function cleanDeco(raw) {
+  const d = raw && typeof raw === 'object' ? raw : {};
+  const owned = [...new Set((Array.isArray(d.owned) ? d.owned : []).filter((k) => {
+    const [cat, id] = String(k).split(':');
+    return decoItem(cat, id) && decoItem(cat, id).price > 0;
+  }))];
+  const out = { pieces: clampInt(d.pieces, 0, ADMIN_LIMITS.pieces), owned, use: { ...DECO_DEFAULT_USE } };
+  const use = d.use && typeof d.use === 'object' ? d.use : {};
+  for (const { key } of DECO_CATS) if (decoOwns({ deco: out }, key, use[key])) out.use[key] = use[key];
+  return out;
 }
 
 function spendGold(s, amount) {

@@ -16,6 +16,8 @@ import {
   ENHANCE, AWAKEN_MAX, POT_GRADES, POT_ORDER, POT_OPTIONS, enhOf, effectiveStats, potLineText, potLineValue, rollPotLines,
 } from '../../core/forge.js';
 import { createRng } from '../../core/rng.js';
+import { DECO_CATS, DECO_ITEMS, DECO_EXCHANGE, exchangeLeft } from '../../core/deco.js';
+import { dayKey } from '../../core/dates.js';
 import { itemIcon, gemIcon, uiIcon, drawHero } from '../shared/sprite-canvas.js';
 import { jobLook } from '../../shared/job-looks.js';
 import { esc, toast, confirmDialog } from '../widget/ui.js';
@@ -30,9 +32,9 @@ const RECORDS = [
   ['itemsFound', '획득한 장비'], ['legendaryFound', '전설 장비'], ['goldEarned', '누적 골드'], ['chestsOpened', '연 상자'],
   ['rewardsBought', '산 나만의 보상'], ['gemsEarned', '얻은 보석'], ['dungeonSec', '던전 사냥 시간(초)'], ['fieldBossRuns', '필드 보스 참가'],
   ['fieldBossBest', '필드 보스 최고 순위'], ['raidClears', '레이드 토벌'], ['raidBest', '레이드 최고 단계'], ['auctionSold', '경매 판매'],
-  ['auctionBought', '경매 구매'],
+  ['auctionBought', '경매 구매'], ['piecesEarned', '모은 달력조각'],
 ];
-const SECTIONS = [['hero', '용사'], ['job', '직업'], ['items', '장비'], ['gems', '보석'], ['play', '사냥터 · 던전'], ['stats', '기록'], ['raw', '고급']];
+const SECTIONS = [['hero', '용사'], ['job', '직업'], ['items', '장비'], ['gems', '보석'], ['deco', '꾸미기'], ['play', '사냥터 · 던전'], ['stats', '기록'], ['raw', '고급']];
 const LEVEL_PRESETS = [1, 10, 30, 60, 100, 200];
 const GOLD_PRESETS = [0, 10000, 1000000];
 const FILTERS = [['all', '전체'], ...SLOT_ORDER.map((k) => [k, SLOTS[k].label]), ['equipped', '장착 중']];
@@ -43,6 +45,7 @@ const FIELDS = {
   'hero.level': (s) => s.hero.level,
   'hero.xp': (s) => s.hero.xp,
   'hero.gold': (s) => s.hero.gold,
+  'deco.pieces': (s) => s.deco.pieces,
   'play.tickets': (s) => s.raid.tickets,
   'play.pityE': (s) => s.pity.sinceEpic,
   'play.pityL': (s) => s.pity.sinceLegendary,
@@ -116,6 +119,7 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
   sec('job').innerHTML = jobHtml();
   sec('items').innerHTML = itemsHtml();
   sec('gems').innerHTML = gemsHtml();
+  sec('deco').innerHTML = decoHtml();
   sec('play').innerHTML = playHtml();
   sec('stats').innerHTML = statsHtml();
   sec('raw').innerHTML = rawHtml();
@@ -311,6 +315,10 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
     const fb = s.fieldBoss;
     $('[data-live="fbnow"]').textContent = fb.enteredAt ? (fb.result ? `${fb.result.rank}위로 끝남` : '싸우는 중') : '오늘 아직 안 함';
     const fp = fieldProgress(s);
+    const today = dayKey(Date.now(), s.settings.dayStartHour);
+    const owned = DECO_CATS.reduce((n, { key }) => n + DECO_ITEMS[key].filter((it) => it.price > 0 && s.deco.owned.includes(`${key}:${it.id}`)).length, 0);
+    const paid = DECO_CATS.reduce((n, { key }) => n + DECO_ITEMS[key].length - 1, 0);
+    $('[data-live="deconow"]').textContent = `산 꾸미기 ${owned}/${paid} · 오늘 남은 교환 골드 ${exchangeLeft(s, today, 'gold')}/${DECO_EXCHANGE.gold.perDay} · 보석 ${exchangeLeft(s, today, 'gems')}/${DECO_EXCHANGE.gems.perDay}`;
     $('[data-live="coinnow"]').textContent = `${fmt(s.daily.coins || 0)} / ${fmt(fp.stage.coinCap)}G (${fp.stage.n}단계 한도)`;
     $('[data-live="fieldnow"]').textContent = `지금 ${fp.stage.n}단계 「${fp.stage.name}」 · ${fmt(fp.kills)} / ${fmt(FIELD_KILL_TARGET)}마리${fp.bossReady ? ' · 보스 등장' : ''} · 보스 처치 ${fmt(fp.clears)}회`;
   }
@@ -458,6 +466,20 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
       const n = Number(el.dataset.v);
       if (await run('admin/gems', { gems: Object.fromEntries(GEM_ORDER.map((g) => [g, n])) }, `보석을 모두 ${fmt(n)}개로 정했어요`)) clean('gems');
     },
+
+    // 달력 꾸미기
+    'save-deco': async () => {
+      if (await run('admin/deco', { pieces: num('[data-f="deco.pieces"]') }, '달력조각을 저장했어요')) clean('deco');
+    },
+    pieces: async (el) => {
+      if (await run('admin/deco', { pieces: Number(el.dataset.v) }, `달력조각을 ${fmt(el.dataset.v)}개로 정했어요`)) clean('deco');
+    },
+    'deco-all': () => run('admin/deco', { owned: 'all' }, '달력 꾸미기를 모두 가졌어요'),
+    'deco-none': async () => {
+      if (!(await confirmDialog('산 꾸미기를 모두 비울까요?<br><span style="color:var(--muted)">쓰던 꾸미기는 기본으로 돌아가요.</span>', { ok: '비우기', danger: true }))) return;
+      await run('admin/deco', { owned: 'none' }, '산 꾸미기를 비웠어요');
+    },
+    'deco-ex': () => run('admin/deco', { resetExchange: true }, '오늘 달력조각 교환 횟수를 되돌렸어요'),
 
     // 던전 · 레이드
     'save-tickets': async () => {
@@ -848,6 +870,21 @@ function gemsHtml() {
     <div class="ed-grid three">${GEM_ORDER.map((g) => `<label class="ed-f"><span>${gemIcon(g, 1)} ${GEMS[g].label}</span><input type="number" data-f="gem.${g}" min="0" max="${ADMIN_LIMITS.gems}"></label>`).join('')}</div>
     <div class="ed-quick"><span>모두</span>${[0, 100, 999, 9999].map((n) => `<button type="button" class="btn small ghost" data-ed="gems-all" data-v="${n}">${fmt(n)}개</button>`).join('')}</div>
     ${actions('gems', 'save-gems')}`;
+}
+
+function decoHtml() {
+  return `<h2>${uiIcon('piece', 1)} 달력 꾸미기 <span class="ed-now" data-live="deconow"></span></h2>
+    <div class="ed-grid">
+      <label class="ed-f"><span>${uiIcon('piece', 1)} 달력조각</span><input type="number" data-f="deco.pieces" min="0" max="${ADMIN_LIMITS.pieces}"></label>
+    </div>
+    <div class="ed-quick"><span>조각 바로</span>${[0, 100, 1000, 9999].map((n) => `<button type="button" class="btn small ghost" data-ed="pieces" data-v="${n}">${fmt(n)}개</button>`).join('')}</div>
+    <div class="ed-quick"><span>꾸미기</span>
+      <button type="button" class="btn small ghost" data-ed="deco-all">모두 갖기</button>
+      <button type="button" class="btn small ghost" data-ed="deco-none">산 것 비우기</button>
+      <button type="button" class="btn small ghost" data-ed="deco-ex">오늘 교환 횟수 되돌리기</button>
+    </div>
+    ${actions('deco', 'save-deco')}
+    <p class="ed-note">테마 · 글꼴 · 글색 · 싸인펜은 상점 › 꾸미기에서 골라 써요.</p>`;
 }
 
 function playHtml() {

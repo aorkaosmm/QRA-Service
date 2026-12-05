@@ -207,7 +207,7 @@ function statsHtml(state) {
   const rows = [
     ['완료한 임무', st.questsDone], ['처치한 슬라임', st.slimesDefeated], ['킹 슬라임 토벌', st.kingsDefeated],
     ['획득한 장비', st.itemsFound], ['전설 장비', st.legendaryFound], ['누적 골드', st.goldEarned],
-    ['퍼펙트 데이', Object.keys(state.perfectDays).length], ['기절', st.faints],
+    ['퍼펙트 데이', Object.keys(state.perfectDays).length], ['모은 달력조각', st.piecesEarned], ['기절', st.faints],
   ];
   return rows.map(([k, v]) => `<div><span>${k}</span><b>${Number(v || 0).toLocaleString('ko-KR')}</b></div>`).join('');
 }

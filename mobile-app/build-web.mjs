@@ -48,7 +48,8 @@ let css = [
 css = css.replace(/url\('\.\.\/\.\.\/\.\.\/assets\/fonts\/([^']+)'\)/g, (_, f) => `url('fonts/${f}')`);
 css = (await esbuild.transform(css, { loader: 'css', minify: true })).code;
 fs.writeFileSync(path.join(www, 'app.css'), css);
-for (const f of ['Galmuri11.woff2', 'Galmuri11-Bold.woff2', 'Galmuri9.woff2', 'Galmuri-OFL.txt']) {
+// 글꼴 폴더 통째로 (기본 Galmuri + 달력 꾸미기 글꼴 + 무료 글꼴 저작권 안내)
+for (const f of fs.readdirSync(path.join(desktop, 'assets', 'fonts'))) {
   fs.copyFileSync(path.join(desktop, 'assets', 'fonts', f), path.join(www, 'fonts', f));
 }
 fs.copyFileSync(path.join(here, 'web', 'index.html'), path.join(www, 'index.html'));

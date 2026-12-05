@@ -22,6 +22,9 @@ import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.os.Looper;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -567,6 +570,71 @@ public class NativeTest {
         assertEquals("11월 27일 (금)", ((TextView) v.findViewById(R.id.wq_date)).getText().toString());
         assertEquals("1 / 5", ((TextView) v.findViewById(R.id.wq_progress)).getText().toString());
         assertEquals(View.GONE, v.findViewById(R.id.wq_row3).getVisibility());
+    }
+
+    @Test
+    public void questWidgetWearsCalendarDeco() throws Exception {
+        // 상점 › 꾸미기: 글색 · 싸인펜이 남은 임무 제목에 입혀지고, 끝낸 임무는 흐린 색 그대로
+        JSONObject snap = new JSONObject(SNAP);
+        snap.put("deco", new JSONObject().put("tx", "#8fbaff").put("mk", "#8cffe14d"));
+        Store.saveSnapshot(ctx, snap);
+        FrameLayout parent = new FrameLayout(ctx);
+        View v = QuestWidgetProvider.build(ctx, 7).apply(ctx, parent);
+        TextView t0 = v.findViewById(R.id.wq_title0);
+        assertEquals("점심 식사", t0.getText().toString());
+        assertEquals(Color.parseColor("#8fbaff"), t0.getCurrentTextColor());
+        Spanned s0 = (Spanned) t0.getText();
+        BackgroundColorSpan[] mk = s0.getSpans(0, s0.length(), BackgroundColorSpan.class);
+        assertEquals(1, mk.length);
+        assertEquals(Color.parseColor("#8cffe14d"), mk[0].getBackgroundColor());
+        assertEquals(0, s0.getSpanStart(mk[0]));
+        assertEquals(s0.length(), s0.getSpanEnd(mk[0]));
+        Bitmap shot = drawWidget(v);
+        TextView t2 = v.findViewById(R.id.wq_title2);
+        assertEquals(Color.parseColor("#7d7796"), t2.getCurrentTextColor());
+        assertFalse(t2.getText() instanceof Spanned && ((Spanned) t2.getText()).getSpans(0, t2.length(), BackgroundColorSpan.class).length > 0);
+
+        // 무지개: 공백을 뺀 글자마다 차례로 → 「분기 보고서 제출」 7글자에 6색이 처음부터 끝까지
+        snap.put("deco", new JSONObject().put("tx", "#ffd76b")
+                .put("grad", new JSONArray("[\"#ff8f8f\",\"#ffb870\",\"#ffe46b\",\"#8fe39a\",\"#8fbaff\",\"#c9a2ff\"]")));
+        Store.saveSnapshot(ctx, snap);
+        v = QuestWidgetProvider.build(ctx, 7).apply(ctx, parent);
+        Spanned r = (Spanned) ((TextView) v.findViewById(R.id.wq_title1)).getText();
+        assertEquals("분기 보고서 제출", r.toString());
+        ForegroundColorSpan[] fg = r.getSpans(0, r.length(), ForegroundColorSpan.class);
+        assertEquals(7, fg.length);
+        java.util.Arrays.sort(fg, (a, b) -> r.getSpanStart(a) - r.getSpanStart(b));
+        assertEquals(Color.parseColor("#ff8f8f"), fg[0].getForegroundColor());
+        assertEquals(Color.parseColor("#ffb870"), fg[2].getForegroundColor());
+        assertEquals(Color.parseColor("#c9a2ff"), fg[6].getForegroundColor());
+        for (ForegroundColorSpan f : fg) assertFalse(Character.isWhitespace(r.charAt(r.getSpanStart(f))));
+        assertEquals(0, r.getSpans(0, r.length(), BackgroundColorSpan.class).length);
+        Bitmap shot2 = drawWidget(v);
+        Bitmap pair = Bitmap.createBitmap(shot.getWidth() * 2 + 16, shot.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas pc = new Canvas(pair);
+        pc.drawColor(Color.WHITE);
+        pc.drawBitmap(shot, 0, 0, null);
+        pc.drawBitmap(shot2, shot.getWidth() + 16, 0, null);
+        save(pair, "widget-quests-deco.png");
+
+        // 틀린 색 글자 · 꾸미기 없음 → 기본 글색, 무늬 없음
+        snap.put("deco", new JSONObject().put("tx", "nope").put("mk", "#zz"));
+        Store.saveSnapshot(ctx, snap);
+        v = QuestWidgetProvider.build(ctx, 7).apply(ctx, parent);
+        TextView plain = v.findViewById(R.id.wq_title0);
+        assertEquals(Color.parseColor("#ece9f5"), plain.getCurrentTextColor());
+        assertFalse(plain.getText() instanceof Spanned);
+    }
+
+    /** 위젯 크기(약 250 × 150dp)로 펼쳐 그린다 (눈으로 보는 확인용) */
+    private static Bitmap drawWidget(View v) {
+        float d = v.getResources().getDisplayMetrics().density;
+        int w = Math.round(280 * d), h = Math.round(170 * d);
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, w, h);
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(b));
+        return b;
     }
 
     @Test

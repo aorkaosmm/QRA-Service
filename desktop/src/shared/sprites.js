@@ -501,6 +501,11 @@ export const UI_ICONS = {
     rows: ['.o....o...', 'ooooooooo.', 'orrrrrrro.', 'owwwwwwwo.', 'owkwkwkwo.', 'owwwwwwwo.', 'owkwkwkwo.', 'owwwwwwwo.', 'ooooooooo.', '..........'],
     palette: { o: INK, r: '#ff5c6c', w: '#f4f1ea', k: '#7a7f8c' },
   },
+  // 달력조각: 찢어 낸 달력 한 귀퉁이 + 반짝
+  piece: {
+    rows: ['.o...o....', 'oooooooo..', 'orrrrrro..', 'owwwwwwo..', 'owkwkwko..', 'owwwwwo...', 'owkwwo..y.', 'owwwo..yYy', 'owwo....y.', 'ooo.......'],
+    palette: { o: INK, r: '#ff5c6c', w: '#fff3d6', k: '#e0a419', y: '#ffe680', Y: '#ffffff' },
+  },
   sword: {
     rows: ['.......oo.', '......oxo.', '.....oxmo.', '....oxmo..', '.oo.xmo...', '.oyomo....', '..oyo.....', '.opoyo....', 'opo.oo....', '.o........'],
     palette: { o: INK, x: '#ffffff', m: '#b7c0cc', y: '#ffd447', p: '#8a5a33' },

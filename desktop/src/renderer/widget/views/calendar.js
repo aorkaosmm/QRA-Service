@@ -9,6 +9,7 @@ import { uiIcon, catIcon } from '../../shared/sprite-canvas.js';
 import { esc } from '../ui.js';
 import { taskRow, dailyRow } from './rows.js';
 import { openTaskForm } from '../forms.js';
+import { markText } from '../deco-look.js';
 
 const MAX_LANES = 3;
 
@@ -27,10 +28,12 @@ const md = (key) => {
 };
 
 export const calendarView = {
+  // 달력 꾸미기(테마 · 글꼴 · 글색 · 싸인펜)를 이 화면에 입힌다 (widget.js 의 renderView)
+  deco: true,
   signature(ctx) {
     const { state, ui } = ctx;
     return JSON.stringify([ctx.today, ui.month, ui.selected, ui.compact, state.tasks, state.groups,
-      state.dailies.map((d) => [d.id, d.title, d.days, d.time, d.category, d.history]), state.perfectDays]);
+      state.dailies.map((d) => [d.id, d.title, d.days, d.time, d.category, d.history]), state.perfectDays, state.deco.use]);
   },
 
   render(ctx) {
@@ -78,7 +81,7 @@ export const calendarView = {
           s.contRight ? 'cont-r' : '',
         ].join(' ');
         const label = multi ? `${s.task.title} (${md(s.start)}~${md(s.end)})` : s.task.title;
-        return `<div class="${cls}" style="grid-column:${s.c1 + 1} / ${s.c2 + 2};grid-row:${s.lane + 2};--c:${color};--on:${textOn(color)}" data-act="bar" title="${esc(label)}">${compact ? '' : esc(s.task.title)}</div>`;
+        return `<div class="${cls}" style="grid-column:${s.c1 + 1} / ${s.c2 + 2};grid-row:${s.lane + 2};--c:${color};--on:${textOn(color)}" data-act="bar" title="${esc(label)}">${compact ? '' : markText(esc(s.task.title))}</div>`;
       }).join('');
 
       const more = hidden.map((n, i) => (n

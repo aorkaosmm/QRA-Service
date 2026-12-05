@@ -1086,7 +1086,7 @@ label.field input { width: 100%; }
 .rank-list li .lv small { font-size: 9px; color: var(--faint); }
 
 /* ── 대장간 ─────────────────────────────── */
-.shop-mode { grid-template-columns: 1fr 1fr 1fr; }
+.shop-mode { grid-template-columns: repeat(4, 1fr); }
 .fg-card { position: relative; display: flex; gap: 10px; padding: 8px; border: 2px solid var(--ink); border-radius: 8px; background: var(--panel); }
 .fg-ico { position: relative; display: grid; place-items: center; width: 56px; flex: none; }
 .fg-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -1177,3 +1177,139 @@ label.field input { width: 100%; }
 .stat-more .mod-row.set { margin-top: 3px; color: #6fdc8c; }
 :root[data-theme='light'] .stat-more .mod-list { color: #2b63b8; }
 :root[data-theme='light'] .stat-more .mod-row.set { color: #23824a; }
+
+/* ── 달력 꾸미기 ─────────────────────────────
+   글꼴: 모두 SIL OFL 1.1 무료 글꼴 (assets/fonts/Deco-Fonts-OFL.txt · Galmuri-OFL.txt) */
+@font-face { font-family: 'Galmuri11 Condensed'; src: url('../../../assets/fonts/Galmuri11-Condensed.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'GalmuriMono11'; src: url('../../../assets/fonts/GalmuriMono11.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Galmuri14'; src: url('../../../assets/fonts/Galmuri14.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Single Day'; src: url('../../../assets/fonts/SingleDay.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Dongle'; src: url('../../../assets/fonts/Dongle.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Gaegu'; src: url('../../../assets/fonts/Gaegu.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Poor Story'; src: url('../../../assets/fonts/PoorStory.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Nanum Pen Script'; src: url('../../../assets/fonts/NanumPenScript.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Gamja Flower'; src: url('../../../assets/fonts/GamjaFlower.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Hi Melody'; src: url('../../../assets/fonts/HiMelody.woff2') format('woff2'); font-display: swap; }
+
+/* 달력조각 색 */
+:root { --piece: #ff9fb0; }
+:root[data-theme='light'] { --piece: #c2304f; }
+@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) { --piece: #c2304f; } }
+.hero-sub .pieces { cursor: pointer; }
+.hero-sub .pieces b { color: var(--piece); }
+
+/* 달력 · 오늘 화면(#view.deco)과 상점 미리보기(.deco-prev)에 입히는 꾸미기 (deco-look.js 가 클래스 · 변수를 넣는다).
+   글색 · 싸인펜은 어두운 바탕용(-d) · 밝은 바탕용(-l) 두 가지: 테마가 정하고, 기본 테마는 앱 테마를 따른다 */
+.deco { --deco-tx: var(--deco-tx-d); --mk-c: var(--mk-cd); --deco-grad: var(--deco-grad-d); }
+:root[data-theme='light'] .deco:not(.deco-dark), .deco.deco-light { --deco-tx: var(--deco-tx-l); --mk-c: var(--mk-cl); --deco-grad: var(--deco-grad-l); }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .deco:not(.deco-dark) { --deco-tx: var(--deco-tx-l); --mk-c: var(--mk-cl); --deco-grad: var(--deco-grad-l); }
+}
+/* 테마: 바탕 무늬 (패널 투명도를 따름. 안드로이드 필드 위는 불투명). 글자색은 body 에서 물려받지 않고 테마 색으로 */
+#view.deco-theme { background: var(--deco-bg); color: var(--text); }
+html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
+/* 글꼴: 일정 제목 · 달력 막대 · 날짜 숫자 · 달 제목 */
+.deco-font .q-title, .deco-font .cal-bar, .deco-font .cal-head .title, .deco-font .cal-day .num, .deco-font .day-head .date, .deco-font .progress-card .big {
+  font-family: var(--deco-font), var(--font);
+}
+.deco-font .q-title { font-size: calc(12px * var(--deco-fs)); line-height: 1.3; }
+.deco-font .cal-bar { font-size: calc(9px * var(--deco-bs, var(--deco-fs))); line-height: 11px; }
+.deco-font .cal-day .num { font-size: calc(11px * var(--deco-fs)); }
+.deco-font .cal-head .title, .deco-font .day-head .date { font-size: calc(13px * var(--deco-fs)); font-weight: 400; }
+.deco-font .progress-card .big { font-size: calc(13px * var(--deco-fs)); font-weight: 400; }
+/* 글색 (금색은 은은하게 빛나고, 무지개는 글자에 색이 흐른다) */
+.deco-tx .q-title, .deco-tx .cal-bar.single, .deco-tx .day-head .date { color: var(--deco-tx); }
+.deco-glow .q-title .tx, .deco-glow .cal-bar.single .tx { text-shadow: 0 0 5px color-mix(in srgb, var(--deco-tx) 60%, transparent); }
+.deco-grad .q-title .tx, .deco-grad .cal-bar.single .tx {
+  background: linear-gradient(90deg, var(--deco-grad));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* 싸인펜: 글자 아래에서부터 --mk-h 만큼 칠한다. 꾹꾹은 아래 반을 한 번 더 */
+.deco-mk .q-title .mk, .deco-mk .cal-bar.single .mk {
+  padding: 0 1px;
+  border-radius: 2px;
+  background-image: linear-gradient(to top, var(--mk-c) var(--mk-h), transparent var(--mk-h));
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.deco-mk2 .q-title .mk, .deco-mk2 .cal-bar.single .mk {
+  background-image: linear-gradient(to top, var(--mk-c) 55%, transparent 55%), linear-gradient(to top, var(--mk-c) var(--mk-h), transparent var(--mk-h));
+}
+/* 어두운 바탕: 싸인펜 위 밝은 글자가 묻히지 않게 아래로 1px 그림자 (무지개 글자는 그림자가 색을 덮어서 뺀다) */
+.deco-mk .q-title .mk, .deco-mk .cal-bar.single .mk { text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); }
+:root[data-theme='light'] .deco-mk:not(.deco-dark) .mk, .deco-mk.deco-light .mk { text-shadow: none; }
+@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) .deco-mk:not(.deco-dark) .mk { text-shadow: none; } }
+.deco-grad .q-title .tx, .deco-grad .cal-bar.single .tx { text-shadow: none; }
+
+/* 상점 › 꾸미기 */
+.bar.gold { --fill: var(--gold); }
+.deco-wallet .dw-row { display: flex; align-items: center; gap: 8px; }
+.deco-wallet .lbl { color: var(--muted); font-size: 11px; }
+.deco-wallet .num { color: var(--piece); font-size: 18px; font-weight: 700; line-height: 1.1; }
+.deco-wallet .dw-hint { flex: 1; text-align: right; color: var(--muted); font-family: var(--font-small); font-size: 10px; line-height: 1.35; }
+.deco-ex .ds b { color: var(--text); }
+.deco-ex .ds b.no { color: var(--hp); }
+.deco-ex .ico.gems6 { display: grid; grid-template-columns: repeat(3, 10px); gap: 2px; justify-content: center; }
+.deco-ex .fg-cost { margin-top: 2px; }
+.deco-note { margin: 0 0 4px; padding: 0 2px; color: var(--muted); font-family: var(--font-small); font-size: 10px; line-height: 1.5; }
+.deco-note img { margin-right: 2px; vertical-align: -1px; }
+.deco-prev {
+  padding: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--line-soft);
+  pointer-events: none;
+}
+.deco-prev.deco-theme { background: var(--deco-bg-solid); }
+.deco-prev .cal-head { margin-bottom: 2px; }
+.deco-prev .day-head { margin: 8px 0 4px; }
+.deco-prev .quest:last-child { margin-bottom: 0; }
+.deco-trying { display: flex; align-items: center; gap: 4px; min-height: 24px; margin: 4px 0 0; color: var(--muted); font-family: var(--font-small); font-size: 10px; }
+.deco-trying .spacer { flex: 1; }
+.deco-cats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 6px; }
+.deco-cats button { flex-direction: column; justify-content: center; gap: 0; padding: 3px 0; line-height: 1.25; white-space: nowrap; }
+.deco-cats small { color: var(--faint); font-family: var(--font-small); font-size: 9px; }
+.deco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.deco-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px;
+  border: 2px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.deco-card:hover { border-color: var(--line); }
+.deco-card.on { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.deco-card.try { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 8px color-mix(in srgb, var(--accent) 40%, transparent); }
+.dc-sw {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+.dc-nm { overflow: hidden; font-size: 11px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.dc-ds { min-height: 23px; color: var(--muted); font-family: var(--font-small); font-size: 9px; line-height: 1.28; }
+.dc-act { display: flex; margin-top: auto; }
+.dc-act .btn { flex: 1; justify-content: center; }
+.dc-on { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 2px; padding: 2px 0; color: var(--ok); font-family: var(--font-small); font-size: 10px; }
+.sw-theme { justify-content: flex-start; align-items: stretch; gap: 3px; padding: 4px; background: var(--deco-bg-solid, var(--bg)); }
+.sw-theme i { width: 13px; border: 1px solid var(--line); border-radius: 2px; background: color-mix(in srgb, var(--panel) 80%, transparent); }
+.sw-theme i.on { background: var(--select); box-shadow: inset 0 0 0 1px var(--accent); }
+.sw-theme b { position: absolute; top: 3px; right: 4px; padding: 0 2px; border-radius: 2px; background: var(--accent); color: var(--accent-ink); font-size: 10px; line-height: 13px; }
+.sw-theme u { position: absolute; right: 22px; bottom: 5px; left: 4px; height: 5px; border-radius: 2px; background: var(--sun); }
+.sw-font { padding: 0 2px; white-space: nowrap; }
+.sw-line { background: var(--panel); }
+.sw-line .q-title { font-size: 12px; white-space: nowrap; }

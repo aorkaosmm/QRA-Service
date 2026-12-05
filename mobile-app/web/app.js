@@ -16,6 +16,7 @@ import {
 } from '../../desktop/src/core/selectors.js';
 import { WEEKDAYS_KO, SLOT_ORDER } from '../../desktop/src/core/constants.js';
 import { toast } from '../../desktop/src/renderer/widget/ui.js';
+import { widgetDeco } from '../../desktop/src/renderer/widget/deco-look.js';
 import { startFieldSync } from './field-sync.js';
 
 const SAVE_KEY = 'calendar_rpg_save';
@@ -66,6 +67,7 @@ function buildSnapshot(state, hp) {
       slimes: state.stats.slimesDefeated,
     },
     gear,
+    deco: widgetDeco(state.deco && state.deco.use),
   };
 }
 

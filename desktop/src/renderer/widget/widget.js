@@ -21,6 +21,7 @@ import { rowActions } from './views/rows.js';
 import { mountChat } from './chat.js';
 import { jobReady, jobLabel } from './jobs-ui.js';
 import { openEditor, closeEditorOverlay } from '../editor/editor.js';
+import { paintDeco } from './deco-look.js';
 
 const TABS = [
   { key: 'calendar', label: '캘린더', icon: 'calendar', view: calendarView },
@@ -203,6 +204,21 @@ async function main() {
     $('xp-fill').style.width = `${Math.min(100, (st.xp / st.xpNext) * 100)}%`;
     $('xp-text').textContent = `${st.xp} / ${st.xpNext} EXP`;
     $('gold').textContent = s.hero.gold.toLocaleString('ko-KR');
+    // 달력조각 (누르면 상점 › 꾸미기)
+    let pieces = document.getElementById('pieces-wrap');
+    if (!pieces) {
+      pieces = document.createElement('span');
+      pieces.id = 'pieces-wrap';
+      pieces.className = 'pieces';
+      pieces.title = '달력조각 · 상점 › 꾸미기에서 달력 테마 · 글꼴 · 글색 · 싸인펜을 사요';
+      pieces.innerHTML = `${uiIcon('piece', 1)}<b id="pieces"></b>`;
+      pieces.addEventListener('click', () => {
+        ctx.ui.shopMode = 'deco';
+        switchTab('shop');
+      });
+      $('gold-wrap').after(pieces);
+    }
+    $('pieces').textContent = s.deco.pieces.toLocaleString('ko-KR');
     const dailies = dailiesForDay(s, ctx.today);
     const tasks = tasksForDay(s, ctx.today);
     const done = dailies.filter((d) => isDailyDone(d, ctx.today)).length + tasks.filter((x) => isTaskDone(x, ctx.today)).length;
@@ -282,6 +298,8 @@ async function main() {
     if (!resetScroll && lastTab === ctx.ui.tab) {
       viewEl.querySelectorAll('input[id], textarea[id]').forEach((el) => { drafts[el.id] = el.value; });
     }
+    // 달력 · 오늘 화면에는 산 꾸미기(테마 · 글꼴 · 글색 · 싸인펜)를 입힌다
+    paintDeco(viewEl, view.deco ? ctx.state.deco.use : null);
     viewEl.innerHTML = view.render(ctx);
     if (view.bind) view.bind(viewEl, ctx);
     for (const [id, value] of Object.entries(drafts)) {
@@ -354,6 +372,14 @@ async function main() {
     return ctx.pendingAnchor ? document.querySelector(`[data-key="${ctx.pendingAnchor}"]`) : null;
   }
 
+  function pulse(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('pulse');
+    void el.offsetWidth;
+    el.classList.add('pulse');
+  }
+
   function handleEvents(events) {
     for (const ev of events) {
       switch (ev.type) {
@@ -369,7 +395,8 @@ async function main() {
             $('gold-wrap').classList.add('pulse');
           }
           if (ev.streak >= 3) toast(`${uiIcon('flame', 1)} ${ev.streak}일 연속 달성! 보너스 경험치`, { life: 1800 });
-          if (ev.source === 'perfect') toast(`${uiIcon('crown', 1)} 퍼펙트 데이! 오늘의 일일임무를 모두 끝냈어요`, { kind: 'level', life: 3200 });
+          if (ev.source === 'perfect') toast(`${uiIcon('crown', 1)} 퍼펙트 데이! 오늘의 일일임무를 모두 끝냈어요${ev.pieces ? ` · ${uiIcon('piece', 1)} 달력조각 +${ev.pieces}` : ''}`, { kind: 'level', life: 3600 });
+          if (ev.pieces) pulse('pieces-wrap');
           if (ev.item) {
             const title = ev.source === 'perfect' ? '퍼펙트 데이 보너스 상자!' : ev.source === 'shop' ? `${ev.title} 개봉!` : ev.source === 'fieldBoss' || ev.source === 'raid' ? `${ev.title} 보상!` : ev.source === 'fieldStage' ? `${ev.title}!` : `「${ev.title}」 완료 보상!`;
             lootQueue.push({ item: ev.item, title, kind: chestKindFor(ev.source, ev.key) });
@@ -390,6 +417,15 @@ async function main() {
           void $('hero-lv').offsetWidth;
           $('hero-lv').parentElement.classList.add('pulse');
           if (ev.item) lootQueue.push({ item: ev.item, title: `레벨 ${ev.level} 달성 보상 상자!`, kind: chestKindFor('levelup') });
+          break;
+        case 'pieces':
+          sfx('coin');
+          pulse('pieces-wrap');
+          toast(`${uiIcon('piece', 1)} 달력조각 +${ev.n}${ev.left ? ` · 오늘 ${ev.left}번 더 바꿀 수 있어요` : ' · 오늘 교환은 여기까지'}`, { life: 2400 });
+          break;
+        case 'decoBought':
+          sfx('buy');
+          toast(`${uiIcon('piece', 1)} ${esc(ev.label)} 「${esc(ev.name)}」을(를) 샀어요! 달력에 바로 적용했어요`, { kind: 'level', life: 3000 });
           break;
         case 'sold':
           sfx('coin');
