@@ -93,15 +93,17 @@ test('등급별 옵션 개수: 일반 0 · 희귀 1~2 · 영웅 3~6 · 전설 = 
   }
 });
 
-test('옵션 티어는 아이템 레벨이 되어야 붙고, 같은 묶음은 한 번만', () => {
+test('옵션 티어는 (숨은) 아이템 레벨이 되어야 붙고, 같은 묶음은 한 번만', () => {
   const rng = createRng('affix-tier');
   for (let i = 0; i < 300; i++) {
     const level = 1 + (i % 99);
     const it = generateItem(rng, { level, rarity: 'epic' });
+    assert.ok(it.ilvl >= 1 && it.ilvl <= 100, `ilvl ${it.ilvl}`);
+    assert.ok(BASES.find((b) => b.id === it.base).req <= it.ilvl, `바탕 ${it.base} > ilvl ${it.ilvl}`);
     const fams = new Set();
     for (const m of it.mods.filter((x) => x.id)) {
       const a = affixById(m.id);
-      assert.ok(a.req <= level, `${m.id} req ${a.req} > ${level}`);
+      assert.ok(a.req <= it.ilvl, `${m.id} req ${a.req} > ilvl ${it.ilvl}`);
       assert.ok(a.cats.includes(itemCat(it)), `${m.id} on ${itemCat(it)}`);
       assert.ok(m.v >= a.lo - 0.05 && m.v <= a.hi + 0.05, `${m.id} ${m.v}`);
       assert.ok(!fams.has(a.fam), `${a.fam} twice`);

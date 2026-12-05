@@ -1,8 +1,10 @@
 // 장비 데이터베이스 (1,500종 이상): 기본 아이템 210 · 유니크 1,050 · 세트 160 · 레이드 세트 70 · 직업 무기 84
-// 옵션 체계는 '접두사 · 접미사 + 아이템 레벨별 티어' 방식:
+// 옵션 체계는 '접두사 · 접미사 + 아이템 레벨별 티어' 방식 (패스 오브 엑자일 2 참고):
 //  - 일반(흰색)은 옵션 없음(바탕의 기본 옵션만), 희귀(파랑)는 옵션 1~2개, 영웅(보라)은 3~6개(접두 · 접미 각각 최대 3개)
 //  - 전설(주황)은 이름이 정해진 유니크 또는 세트 장비 (정해진 옵션 + 고유 옵션)
-//  - 옵션마다 티어 T1(가장 좋음) ~ T8. 아이템 레벨이 티어의 요구 레벨 이상이어야 붙는다
+//  - 장비마다 숨은 아이템 레벨(ilvl)이 있다: 떨어진 레벨 + 등급 · 얻은 곳 보너스 + 약간의 흔들림
+//  - 옵션마다 티어 T1(가장 좋음) ~ T8. 아이템 레벨이 티어의 요구 레벨 이상이어야 붙고,
+//    아이템 레벨에 맞는 티어(가장 높은 티어 ~ 한두 단계 아래)가 가장 잘 붙는다 (tierOdds)
 // 이름 · 설명은 모두 이 게임을 위해 새로 지었다.
 
 import { createRng, hashString } from './rng.js';
@@ -19,46 +21,108 @@ export const slotOfCat = (cat) => (WEAPON_CATS.includes(cat) ? 'weapon' : cat);
 /** 아이템 레벨 L 의 기준 힘 */
 export const itemPower = (L) => 3 + Math.max(1, L) * 1.2;
 
-/* ── 옵션 값 ─────────────────────────────── */
+/* ── 숨은 아이템 레벨 ─────────────────────────────── */
 
-/** 티어 요구 레벨 (T1 → T8) · 티어가 붙을 가중치 (높은 티어일수록 드묾) */
-export const TIER_REQ = [82, 66, 52, 38, 26, 16, 8, 1];
-export const TIER_WEIGHT = [8, 14, 22, 32, 45, 60, 80, 100];
+/** 아이템 레벨 상한 */
+export const ILVL_MAX = 100;
+/** 등급 보너스: 높은 등급일수록 조금 더 높은 아이템 레벨로 나온다 */
+export const RARITY_ILVL = { common: 0, rare: 2, epic: 5, legendary: 7 };
+/** 얻은 곳 보너스 (없는 곳 = 0: 일정 · 상점 · 사냥터 처치 · 경매장 · 관리자) */
+export const SOURCE_ILVL = { perfect: 1, levelup: 2, fieldStage: 2, fieldBoss: 3, job: 3, raid: 4 };
+/** 흔들림 (떨어질 때마다 -2 ~ +3) */
+export const ILVL_JITTER = [-2, 3];
+
+const clampIlvl = (v) => Math.max(1, Math.min(ILVL_MAX, v));
+const ilvlMid = (level, rarity, source) => Math.max(1, Math.round(Number(level) || 1)) + (RARITY_ILVL[rarity] || 0) + (SOURCE_ILVL[source] || 0);
+
+/** 흔들림 없는 아이템 레벨 (예전 장비 · 정해진 장비의 기준값) */
+export const itemLevelOf = (level, rarity, source) => clampIlvl(ilvlMid(level, rarity, source));
+
+/** 숨은 아이템 레벨 굴리기: 떨어진 레벨 + 등급 · 얻은 곳 보너스 + 흔들림 (상한 100은 마지막에) */
+export function rollItemLevel(rng, level, rarity, source) {
+  return clampIlvl(ilvlMid(level, rarity, source) + rng.int(ILVL_JITTER[0], ILVL_JITTER[1]));
+}
+
+/* ── 옵션 티어 ─────────────────────────────── */
+
+/** 티어가 붙는 최소 아이템 레벨 (T1 → T8) */
+export const TIER_REQ = [75, 60, 47, 36, 26, 17, 8, 1];
+/** 고정 수치 옵션의 기준 레벨 (티어 구간의 가운데쯤): 값 = 이 레벨의 아이템 힘 × 배율 */
+export const TIER_LV = [92, 67, 53, 41, 31, 21, 12, 5];
+
+/** 아이템 레벨 → 티어 진행도 (T8이 열린 1레벨 = 0, T7 = 1 … T1이 열린 75레벨 = 7, 그 뒤 40레벨마다 +1) */
+export function tierProgress(ilvl) {
+  const I = Math.max(1, Number(ilvl) || 1);
+  for (let i = 0; i < TIER_REQ.length; i++) {
+    if (I < TIER_REQ[i]) continue;
+    const span = i === 0 ? 40 : TIER_REQ[i - 1] - TIER_REQ[i];
+    return 7 - i + (I - TIER_REQ[i]) / span;
+  }
+  return 0;
+}
 
 /**
- * 옵션 열쇠별 값의 범위. flat = 티어 요구 레벨의 아이템 힘 × 배율, 나머지는 T8 · T1 범위 사이를 고르게 나눈다
+ * 열린 지 z 티어 지난 티어의 무게: 막 열린 티어(z=0)는 드물게, 한 단계 아래(z≈1~1.5)가 가장 흔하게,
+ * 세 단계 넘게 아래인 티어는 붙지 않는다 (가장 낮은 티어만 붙는 일이 없도록)
+ */
+const DEPTH_W = [[0, 0.35], [0.5, 0.85], [1, 1.1], [1.5, 1.0], [2, 0.6], [2.5, 0.3], [3, 0.12], [3.5, 0.05], [4, 0]];
+function depthWeight(z) {
+  if (z <= 0) return DEPTH_W[0][1];
+  for (let i = 1; i < DEPTH_W.length; i++) {
+    const [z1, w1] = DEPTH_W[i];
+    if (z <= z1) {
+      const [z0, w0] = DEPTH_W[i - 1];
+      return w0 + ((w1 - w0) * (z - z0)) / (z1 - z0);
+    }
+  }
+  return 0;
+}
+
+/** 아이템 레벨 ilvl 에서 티어별로 붙을 확률 [T1, …, T8] (합 1) */
+export function tierOdds(ilvl) {
+  const I = Math.max(1, Number(ilvl) || 1);
+  const p = tierProgress(I);
+  const w = TIER_REQ.map((req, i) => (I >= req ? depthWeight(p - (7 - i)) : 0));
+  const sum = w.reduce((a, b) => a + b, 0) || 1;
+  return w.map((x) => x / sum);
+}
+
+/**
+ * 옵션 열쇠별 값의 범위.
+ *  - flat(고정 수치) = 티어 기준 레벨(TIER_LV)의 아이템 힘 × 배율 → 그 레벨 장비 바탕 능력치의 약 20~30%
+ *  - 퍼센트 = T8 · T1 범위 사이를 티어마다 고르게 나눈다 (T8도 T1의 약 1/4~1/3은 된다)
  */
 export const KEY_RANGE = {
-  atk: { flat: [0.15, 0.25] },
-  def: { flat: [0.1, 0.18] },
-  hp: { flat: [0.5, 0.9] },
-  luck: { flat: [0.1, 0.16] },
-  fire: { flat: [0.1, 0.2] },
-  cold: { flat: [0.1, 0.2] },
-  lightning: { flat: [0.1, 0.2] },
-  atkLocal: { t8: [6, 10], t1: [51, 60] },
-  defLocal: { t8: [6, 10], t1: [51, 60] },
-  hpLocal: { t8: [6, 10], t1: [51, 60] },
-  atkPct: { t8: [2, 3], t1: [17, 20] },
-  defPct: { t8: [2, 3], t1: [17, 20] },
-  hpPct: { t8: [2, 3], t1: [17, 20] },
-  luckPct: { t8: [3, 5], t1: [20, 25] },
-  crit: { t8: [1, 1.5], t1: [5, 6] },
-  critDmg: { t8: [5, 8], t1: [34, 40] },
-  aspd: { t8: [2, 3], t1: [16, 18] },
-  skillDmg: { t8: [3, 5], t1: [26, 30] },
-  cdr: { t8: [1, 2], t1: [8, 10] },
-  multicast: { t8: [2, 3], t1: [10, 12] },
-  boss: { t8: [3, 4], t1: [18, 21] },
-  range: { t8: [2, 3], t1: [10, 12] },
-  leech: { t8: [0.3, 0.5], t1: [2, 2.5] },
-  regen: { t8: [0.2, 0.3], t1: [1.2, 1.5] },
-  dodge: { t8: [1, 2], t1: [8, 10] },
-  onKill: { t8: [0.5, 1], t1: [4, 5] },
-  move: { t8: [2, 3], t1: [9, 11] },
-  drop: { t8: [2, 3], t1: [10, 12] },
-  gold: { t8: [3, 5], t1: [18, 22] },
-  xp: { t8: [1, 2], t1: [8, 10] },
+  atk: { flat: [0.3, 0.45] },
+  def: { flat: [0.2, 0.3] },
+  hp: { flat: [0.9, 1.35] },
+  luck: { flat: [0.14, 0.21] },
+  fire: { flat: [0.34, 0.52] },
+  cold: { flat: [0.34, 0.52] },
+  lightning: { flat: [0.34, 0.52] },
+  atkLocal: { t8: [10, 15], t1: [62, 72] },
+  defLocal: { t8: [10, 15], t1: [62, 72] },
+  hpLocal: { t8: [10, 15], t1: [62, 72] },
+  atkPct: { t8: [3, 5], t1: [20, 24] },
+  defPct: { t8: [3, 5], t1: [20, 24] },
+  hpPct: { t8: [3, 5], t1: [20, 24] },
+  luckPct: { t8: [5, 8], t1: [26, 30] },
+  crit: { t8: [1.5, 2], t1: [6.5, 7.5] },
+  critDmg: { t8: [8, 12], t1: [40, 46] },
+  aspd: { t8: [3, 5], t1: [18, 21] },
+  skillDmg: { t8: [5, 8], t1: [32, 36] },
+  cdr: { t8: [2, 3], t1: [10, 12] },
+  multicast: { t8: [2, 4], t1: [12, 14] },
+  boss: { t8: [5, 7], t1: [24, 28] },
+  range: { t8: [3, 5], t1: [12, 14] },
+  leech: { t8: [0.4, 0.6], t1: [2.4, 2.8] },
+  regen: { t8: [0.3, 0.4], t1: [1.5, 1.8] },
+  dodge: { t8: [2, 3], t1: [10, 12] },
+  onKill: { t8: [1, 1.5], t1: [5, 6] },
+  move: { t8: [3, 4], t1: [11, 13] },
+  drop: { t8: [3, 4], t1: [12, 14] },
+  gold: { t8: [5, 7], t1: [24, 28] },
+  xp: { t8: [2, 3], t1: [10, 12] },
 };
 
 /** 값 반올림: 고정 수치 · 5 이상은 정수, 작은 퍼센트는 소수 한 자리 */
@@ -73,14 +137,14 @@ export function tierRange(k, tier) {
   const r = KEY_RANGE[k];
   const i = Math.max(1, Math.min(8, tier)) - 1;
   if (r.flat) {
-    const p = itemPower(TIER_REQ[i]);
+    const p = itemPower(TIER_LV[i]);
     return [Math.max(1, Math.round(p * r.flat[0])), Math.max(1, Math.round(p * r.flat[1]))];
   }
   const u = (7 - i) / 7; // T8 = 0, T1 = 1
   return [roundVal(k, r.t8[0] + (r.t1[0] - r.t8[0]) * u), roundVal(k, r.t8[1] + (r.t1[1] - r.t8[1]) * u)];
 }
 
-/** 레벨 L 에서 붙을 수 있는 가장 높은 티어 */
+/** 아이템 레벨 L 에서 붙을 수 있는 가장 높은 티어 */
 export function bestTier(L) {
   for (let i = 0; i < TIER_REQ.length; i++) if (L >= TIER_REQ[i]) return i + 1;
   return 8;

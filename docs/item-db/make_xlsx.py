@@ -2,7 +2,7 @@
 
     python3 docs/item-db/make_xlsx.py <db.json> <out.xlsx>
 
-시트: 개요 · 등급·티어 · 바탕 장비 · 접두·접미 옵션 · 유니크 · 세트 · 세트 장비 · 레이드 장비 · 직업 무기 · 사냥터 드롭 · 사냥터 몬스터
+시트: 개요 · 등급·티어 · 아이템 레벨·티어 확률 · 바탕 장비 · 접두·접미 옵션 · 유니크 · 세트 · 세트 장비 · 레이드 장비 · 직업 무기 · 사냥터 드롭 · 사냥터 몬스터
 개수 · 확률 · 기대값은 엑셀 수식으로 넣어서, 표 값을 고치면 같이 바뀐다.
 """
 import json
@@ -117,7 +117,8 @@ def main(src, out):
         ('세트', '세트 40종의 효과', "=COUNTA('세트'!A:A)-1"),
         ('사냥터 드롭', '사냥터 10단계의 드롭 확률 · 등급 확률 · 보스 보상 (1주일 기대값 수식)', "=COUNTA('사냥터 드롭'!A7:A100)"),
         ('사냥터 몬스터', '단계마다 근거리 2 · 원거리 1 · 필드 보스 1', "=COUNTA('사냥터 몬스터'!A:A)-1"),
-        ('등급·티어', '등급 확률 · 티어 요구 레벨 · 옵션 사전 · 유니크 테마', ''),
+        ('등급·티어', '등급 확률 · 티어 최소 아이템 레벨 · 옵션 사전 · 유니크 테마', ''),
+        ('아이템 레벨·티어 확률', '숨은 아이템 레벨 보너스(등급 · 얻은 곳) · 아이템 레벨별 티어 확률', ''),
     ]
     for name, desc, f in extra:
         r += 1
@@ -130,9 +131,11 @@ def main(src, out):
     r += 2
     ws.cell(row=r, column=1, value='옵션 체계 (패스 오브 엑자일 2 방식 참고)').font = Font(name=FONT, size=11, bold=True, color='2F3B52')
     notes = [
-        '장비 = 바탕(기본 능력치 + 기본 옵션 1줄) + 등급에 따라 붙는 접두 · 접미 옵션.',
-        f'무작위 옵션은 27묶음 × 8티어 = {len(d["affixes"])}줄. 티어 1이 가장 강하고, 아이템 레벨이 그 티어의 요구 레벨 이상일 때만 붙어요 (T1 82 · T2 66 · … · T8 1).',
-        '같은 묶음은 한 장비에 한 번만 붙고, 높은 티어일수록 잘 안 나와요 (가중치 T1 8 ~ T8 100).',
+        '장비 = 바탕(기본 능력치 + 기본 옵션 1줄) + 등급에 따라 붙는 접두 · 접미 옵션. 등급의 힘은 바탕보다 옵션에서 나와요.',
+        f'장비마다 숨은 아이템 레벨이 있어요: 떨어진 레벨 + 등급 보너스(희귀 +{d["ilvl"]["rarity"][1]["bonus"]} · 영웅 +{d["ilvl"]["rarity"][2]["bonus"]} · 전설 +{d["ilvl"]["rarity"][3]["bonus"]}) + 얻은 곳 보너스 + 흔들림({d["ilvl"]["jitter"][0]}~+{d["ilvl"]["jitter"][1]}), 최대 {d["ilvl"]["max"]}.',
+        f'무작위 옵션은 27묶음 × 8티어 = {len(d["affixes"])}줄. 티어 1이 가장 강하고, 아이템 레벨이 그 티어의 최소 아이템 레벨 이상일 때만 붙어요 (T1 {d["tiers"][0]["req"]} · T2 {d["tiers"][1]["req"]} · … · T8 1).',
+        '어떤 티어가 붙을지는 아이템 레벨로 정해져요: 막 열린 티어는 드물고(10~20%), 한 단계 아래가 가장 흔하고, 세 단계 넘게 아래 티어는 붙지 않아요 (등급·티어 시트의 확률 표).',
+        '같은 묶음은 한 장비에 한 번만 붙어요. 바탕도 아이템 레벨 이하의 바탕 중 최근 4종에서 골라요.',
         '일반: 옵션 없음 · 희귀: 1~2개 · 영웅: 3~6개 · 전설: 유니크(정해진 옵션) 또는 세트 장비(25%).',
         '★ = 유니크 고유 옵션 (테마마다 다른 특수 옵션).',
         '"(레벨 비례)" 고정 수치는 장비 레벨이 오를수록 커져요. 표의 값은 그 장비 요구 레벨 기준.',
@@ -156,7 +159,7 @@ def main(src, out):
     ws.sheet_view.showGridLines = False
     ws['A1'] = '등급'
     ws['A1'].font = Font(name=FONT, size=12, bold=True, color='2F3B52')
-    names = ['등급', '기본 드롭 가중치', '확률', '능력치 배율', '바탕 힘 배율', '판매가 (G)', '붙는 옵션']
+    names = ['등급', '기본 드롭 가중치', '확률', '능력치 배율 (옵션 포함 평균)', '바탕 힘 배율', '판매가 (G)', '붙는 옵션']
     header(ws, 2, names, [12, 14, 10, 12, 12, 11, 60])
     for i, rr in enumerate(d['rarities']):
         r = 3 + i
@@ -174,17 +177,16 @@ def main(src, out):
 
     r0 = 9
     ws.cell(row=r0 - 1, column=1, value='옵션 티어').font = Font(name=FONT, size=12, bold=True, color='2F3B52')
-    header(ws, r0, ['티어', '요구 아이템 레벨', '가중치', 'Lv82+ 확률'])
+    header(ws, r0, ['티어', '최소 아이템 레벨', '고정 수치 기준 레벨', '그 레벨 아이템 힘'])
     for i, t in enumerate(d['tiers']):
         r = r0 + 1 + i
-        for j, v in enumerate([f'T{t["tier"]}', t['req'], t['weight'], f'=C{r}/SUM($C${r0 + 1}:$C${r0 + 8})'], start=1):
+        for j, v in enumerate([f'T{t["tier"]}', t['req'], t['flatLv'], t['flatPower']], start=1):
             c = ws.cell(row=r, column=j, value=v)
             c.font = F_BASE
             c.border = BORDER
-        ws.cell(row=r, column=4).number_format = '0.0%'
-    ws.cell(row=r0 + 1, column=4).comment = Comment('아이템 레벨 82 이상이라 모든 티어가 나올 수 있을 때, 한 묶음 안에서 그 티어가 뽑힐 확률', 'Calendar RPG')
+    ws.cell(row=r0, column=3).comment = Comment('공격력 · 방어력 · 체력 · 행운 · 원소 피해 같은 고정 수치 옵션 = 이 레벨의 아이템 힘(3 + 1.2 × 레벨) × 옵션 배율', 'Calendar RPG')
 
-    r0 = 20
+    r0 = r0 + len(d['tiers']) + 3
     ws.cell(row=r0 - 1, column=1, value='옵션 사전').font = Font(name=FONT, size=12, bold=True, color='2F3B52')
     header(ws, r0, ['열쇠', '옵션', '단위', '분류', '합계 상한', '비고'])
     for i, m in enumerate(d['mods']):
@@ -206,6 +208,63 @@ def main(src, out):
             c.alignment = WRAP if j == 2 else TOP
     ws.column_dimensions['B'].width = 30
 
+    # ── 아이템 레벨 · 티어 확률 ─────────────────────────────
+    ws = wb.create_sheet('아이템 레벨·티어 확률')
+    ws.sheet_view.showGridLines = False
+    for col, w in zip('ABCDEFGHIJ', [14, 9, 9, 9, 9, 9, 9, 9, 9, 11]):
+        ws.column_dimensions[col].width = w
+    ws['A1'] = '숨은 아이템 레벨'
+    ws['A1'].font = Font(name=FONT, size=12, bold=True, color='2F3B52')
+    ws['A2'] = f'아이템 레벨 = 떨어진 레벨 + 등급 보너스 + 얻은 곳 보너스 + 흔들림({d["ilvl"]["jitter"][0]}~+{d["ilvl"]["jitter"][1]}), 1~{d["ilvl"]["max"]}. 화면에는 보이지 않아요 (관리자 편집기에서만).'
+    ws['A2'].font = F_SUB
+    r0 = 4
+    header(ws, r0, ['등급', '보너스', '', '얻은 곳', '', '보너스'])
+    rows_r = d['ilvl']['rarity']
+    rows_s = d['ilvl']['source']
+    for i in range(max(len(rows_r), len(rows_s))):
+        r = r0 + 1 + i
+        if i < len(rows_r):
+            c = ws.cell(row=r, column=1, value=rows_r[i]['label'])
+            c.font = F_BASE
+            c.border = BORDER
+            rarity_font(c)
+            c = ws.cell(row=r, column=2, value=rows_r[i]['bonus'])
+            c.font = F_BASE
+            c.border = BORDER
+            c.number_format = '+0;-0;0'
+        if i < len(rows_s):
+            c = ws.cell(row=r, column=4, value=rows_s[i]['label'])
+            c.font = F_BASE
+            c.border = BORDER
+            ws.merge_cells(start_row=r, start_column=4, end_row=r, end_column=5)
+            c = ws.cell(row=r, column=6, value=rows_s[i]['bonus'])
+            c.font = F_BASE
+            c.border = BORDER
+            c.number_format = '+0;-0;0'
+
+    r0 = r0 + max(len(rows_r), len(rows_s)) + 3
+    ws.cell(row=r0 - 1, column=1, value='아이템 레벨별 티어 확률 (옵션 한 줄마다)').font = Font(name=FONT, size=12, bold=True, color='2F3B52')
+    header(ws, r0, ['아이템 레벨'] + [f'T{i}' for i in range(1, 9)] + ['평균 티어'])
+    for i, row in enumerate(d['tierOdds']):
+        r = r0 + 1 + i
+        c = ws.cell(row=r, column=1, value=row['ilvl'])
+        c.font = F_BOLD
+        c.border = BORDER
+        c.alignment = CENTER
+        for j, pr in enumerate(row['odds'], start=2):
+            c = ws.cell(row=r, column=j, value=pr)
+            c.font = F_BASE
+            c.border = BORDER
+            c.alignment = CENTER
+            c.number_format = '0%;-0%;"·"'
+        c = ws.cell(row=r, column=10, value='=' + '+'.join(f'{col}{r}*{t}' for t, col in enumerate('BCDEFGHI', start=1)))
+        c.font = F_BASE
+        c.border = BORDER
+        c.alignment = CENTER
+        c.number_format = '"T"0.0'
+    ws.cell(row=r0, column=1).comment = Comment('막 열린 티어는 드물고, 한 단계 아래가 가장 흔하고, 세 단계 넘게 아래 티어는 붙지 않아요 (item-db.js tierOdds)', 'Calendar RPG')
+    ws.freeze_panes = ws.cell(row=r0 + 1, column=2)
+
     # ── 바탕 장비 ─────────────────────────────
     ws = wb.create_sheet('바탕 장비')
     rows = [[b['id'], b['cat'], b['slot'], b['name'], b['arch'], b['grade'], b['req'], b['implicit'], b['atk'], b['def'], b['hp'], b['luck'], b['mat']] for b in d['bases']]
@@ -221,11 +280,10 @@ def main(src, out):
     rows = []
     for i, a in enumerate(d['affixes']):
         r = i + 2
-        rows.append([a['id'], a['fam'], a['kind'], a['stat'], a['name'], a['tier'], a['req'], a['lo'], a['hi'], a['unit'] or '고정', a['text'], a['weight'],
-                     f'=L{r}/SUMIFS($L$2:$L${n + 1},$B$2:$B${n + 1},B{r})', a['cats']])
-    table(ws, ['ID', '묶음', '종류', '능력치', '옵션 이름', '티어', '요구 아이템 레벨', '최소', '최대', '단위', '표시', '가중치', '묶음 안 확률 (Lv82+)', '붙는 장비'],
-          [10, 9, 6, 22, 12, 6, 10, 8, 8, 6, 30, 8, 12, 30], rows, center_cols=(3, 6, 7, 10), fmt={13: '0.0%'})
-    ws['M1'].comment = Comment('아이템 레벨이 82 이상이라 그 묶음의 8티어가 모두 나올 수 있을 때, 그 티어가 뽑힐 확률 (가중치 ÷ 묶음 가중치 합)', 'Calendar RPG')
+        rows.append([a['id'], a['fam'], a['kind'], a['stat'], a['name'], a['tier'], a['req'], a['lo'], a['hi'], a['unit'] or '고정', a['text'], a['cats']])
+    table(ws, ['ID', '묶음', '종류', '능력치', '옵션 이름', '티어', '최소 아이템 레벨', '최소', '최대', '단위', '표시', '붙는 장비'],
+          [10, 9, 6, 22, 12, 6, 10, 8, 8, 6, 30, 30], rows, center_cols=(3, 6, 7, 10))
+    ws['G1'].comment = Comment('아이템 레벨이 이 값 이상이어야 붙어요. 어떤 티어가 뽑힐지는 등급·티어 시트의 "아이템 레벨별 티어 확률"', 'Calendar RPG')
 
     # ── 유니크 ─────────────────────────────
     ws = wb.create_sheet('유니크')

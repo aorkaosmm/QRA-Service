@@ -12,6 +12,7 @@ import {
   JOBS, CLASS_IDS, WEAPON_TYPES, WEAPON_LABELS, jobPathName, currentJob, jobBonus, jobSkill,
 } from '../../core/jobs.js';
 import { baseItemStats, modLines, itemKindLabel } from '../../core/items.js';
+import { ILVL_MAX } from '../../core/item-db.js';
 import {
   ENHANCE, AWAKEN_MAX, POT_GRADES, POT_ORDER, POT_OPTIONS, enhOf, effectiveStats, potLineText, potLineValue, rollPotLines,
 } from '../../core/forge.js';
@@ -217,6 +218,7 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
     };
     draft.name = val('name');
     draft.level = val('level');
+    draft.ilvl = val('ilvl');
     for (const k of STAT_KEYS) draft[k] = val(k);
     draft.enhLv = val('enhLv');
     draft.breaks = val('breaks');
@@ -247,6 +249,7 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
       rarity: d.rarity,
       name: String(d.name || '').trim(),
       level: clampNum(d.level, 1, ADMIN_LIMITS.level, s.hero.level),
+      ilvl: String(d.ilvl ?? '').trim() === '' ? null : clampNum(d.ilvl, 1, ILVL_MAX, null),
       enh: {
         lv: clampNum(d.enhLv, 0, MAX_ENH, 0),
         breaks: clampNum(d.breaks, 0, ENHANCE.maxBreaks, 0),
@@ -662,7 +665,7 @@ function newDraft(s, prev = null) {
   const weaponType = prev ? prev.weaponType : job ? job.weapon : 'sword';
   const level = s.hero.level;
   return {
-    id: null, slot, weaponType, rarity, name: '', level,
+    id: null, slot, weaponType, rarity, name: '', level, ilvl: '',
     ...baseItemStats({ slot, rarity, level, weaponType }),
     enhLv: 0, breaks: 0, awaken: 0, potGrade: '', lines: [], locked: false, raid: 0, equip: true, statsAuto: true,
   };
@@ -671,7 +674,7 @@ function newDraft(s, prev = null) {
 function draftFromItem(it) {
   const e = enhOf(it);
   return {
-    id: it.id, slot: it.slot, weaponType: it.weaponType || 'sword', rarity: it.rarity, name: it.name, level: it.level,
+    id: it.id, slot: it.slot, weaponType: it.weaponType || 'sword', rarity: it.rarity, name: it.name, level: it.level, ilvl: it.ilvl || '',
     atk: it.atk || 0, def: it.def || 0, hp: it.hp || 0, luck: it.luck || 0,
     enhLv: e.lv, breaks: e.breaks, awaken: e.awaken,
     potGrade: it.pot ? it.pot.grade : '', lines: it.pot ? it.pot.lines.map((l) => ({ k: l.k, v: l.v })) : [],
@@ -793,6 +796,7 @@ function itemFormHtml(d, s) {
     <div class="ed-grid name-row">
       <label class="ed-f"><span>이름 <em>비우면 자동</em></span><input type="text" data-i="name" maxlength="30" value="${esc(d.name)}" placeholder="${editing ? '' : '(부위 · 등급에 맞는 이름)'}"></label>
       ${numIn('level', '장비 레벨', 1, ADMIN_LIMITS.level)}
+      <label class="ed-f"><span>아이템 레벨 <em>숨김 · 1~${ILVL_MAX}</em></span><input type="number" data-i="ilvl" min="1" max="${ILVL_MAX}" value="${esc(d.ilvl)}" placeholder="자동"></label>
     </div>
     <div class="ed-grid four">${STAT_KEYS.map((k) => numIn(k, STAT_LABEL[k], 0, ADMIN_LIMITS.stat)).join('')}</div>
     <div class="ed-actions tight"><button type="button" class="btn small ghost" data-ed="base-stats">레벨 · 등급 기준 능력치로</button>
@@ -844,13 +848,15 @@ function previewHtml(d, real = null) {
     ${lines ? `<br><span style="color:${POT_GRADES[d.potGrade].color}">${POT_GRADES[d.potGrade].label}</span> ${esc(lines)}` : ''}
     ${real ? `<div class="ed-mods"><span>${esc(itemKindLabel(real))} 옵션</span>
       ${mods.length ? mods.map((m) => `<div class="ed-mod ${m.kind}"><em>${MOD_TAG[m.kind] || ''}${m.tier ? ` T${m.tier}` : ''}</em> ${esc(m.text)}</div>`).join('') : '<div class="ed-mod">옵션 없음</div>'}
-      <span>${reshaped(d, real) ? '부위 · 무기 종류 · 등급이 바뀌어서 저장하면 바탕 · 옵션을 새로 굴려요' : '옵션은 장비를 만들 때 정해져요 (부위 · 무기 종류 · 등급을 바꾸면 새로 굴려요)'}</span></div>` : '<br><span>옵션(접두 · 접미)은 만들 때 등급 · 레벨에 맞게 무작위로 붙어요</span>'}`;
+      <span>${real.ilvl ? `숨은 아이템 레벨 ${real.ilvl} · ` : ''}${reshaped(d, real) ? '부위 · 무기 종류 · 등급 · 아이템 레벨이 바뀌어서 저장하면 바탕 · 옵션을 새로 굴려요' : '옵션은 장비를 만들 때 정해져요 (부위 · 무기 종류 · 등급 · 아이템 레벨을 바꾸면 새로 굴려요)'}</span></div>` : '<br><span>옵션(접두 · 접미)은 만들 때 숨은 아이템 레벨에 맞는 티어로 붙어요 (아이템 레벨을 비우면 장비 레벨 + 등급 보너스로 자동)</span>'}`;
 }
 
 /** 저장하면 엔진이 옵션을 다시 굴리는지 (admin/item 과 같은 조건) */
 function reshaped(d, it) {
   const wt = (slot, w) => (slot === 'weapon' ? w || 'sword' : null);
-  return d.slot !== it.slot || d.rarity !== it.rarity || wt(d.slot, d.weaponType) !== wt(it.slot, it.weaponType);
+  const il = String(d.ilvl ?? '').trim() === '' ? null : clampNum(d.ilvl, 1, ILVL_MAX, null);
+  const ilvlMoved = il !== null && il !== (it.ilvl || null) && !(it.uid || it.set || it.jw);
+  return d.slot !== it.slot || d.rarity !== it.rarity || wt(d.slot, d.weaponType) !== wt(it.slot, it.weaponType) || ilvlMoved;
 }
 
 function rowHtml(it, equipped, on) {
@@ -861,7 +867,7 @@ function rowHtml(it, equipped, on) {
     ${itemIcon(it, 2)}
     <span class="ed-iname t-${it.rarity}">${e.lv ? `+${e.lv} ` : ''}${esc(it.name)}</span>
     <span class="ed-itags">${equipped ? '<span class="ed-itag">E</span>' : ''}${it.locked ? uiIcon('lock', 1) : ''}${it.raid ? `<span class="ed-itag raid">R${it.raid}</span>` : ''}${it.pot ? `<i class="ed-pdot" style="background:${POT_GRADES[it.pot.grade].color}"></i>` : ''}</span>
-    <span class="ed-imeta">Lv${it.level} · ${SLOTS[it.slot].label}${wt} · ${STAT_KEYS.filter((k) => st[k]).map((k) => `${STAT_SHORT[k]}${fmt(st[k])}`).join(' ')}</span>
+    <span class="ed-imeta">Lv${it.level}${it.ilvl ? ` (iLv${it.ilvl})` : ''} · ${SLOTS[it.slot].label}${wt} · ${STAT_KEYS.filter((k) => st[k]).map((k) => `${STAT_SHORT[k]}${fmt(st[k])}`).join(' ')}</span>
   </button>`;
 }
 

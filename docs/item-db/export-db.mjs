@@ -4,8 +4,9 @@
 import { writeFileSync } from 'node:fs';
 import {
   BASES, AFFIXES, UNIQUES, SETS, SET_PIECES, RAID_SETS, RAID_PIECES, JOB_WEAPONS, THEMES, CAT_LABELS,
-  TIER_REQ, TIER_WEIGHT, itemPower, baseById, themeById, setById, itemDbCounts,
+  TIER_REQ, TIER_LV, tierOdds, RARITY_ILVL, SOURCE_ILVL, ILVL_JITTER, ILVL_MAX, itemPower, baseById, themeById, setById, itemDbCounts,
 } from '../../desktop/src/core/item-db.js';
+import { RARITY_BASE } from '../../desktop/src/core/items.js';
 import { MOD_DEFS, modText } from '../../desktop/src/core/mods.js';
 import { RARITIES, RARITY_ORDER, PITY, SLOTS, RAID_GEAR_MULT } from '../../desktop/src/core/constants.js';
 import { JOBS, jobPathName } from '../../desktop/src/core/jobs.js';
@@ -46,7 +47,13 @@ function fixedText(d, lv) {
 const bonusText = (b) => (b ? Object.entries(b).map(([k, v]) => modText(k, v)).join(', ') : '');
 const jobName = (id) => (JOBS[id] ? JOBS[id].name : id);
 
-const RARITY_BASE = { common: 1.0, rare: 1.5, epic: 2.1, legendary: 3.1 };  // items.js 와 같은 값
+/** 장비를 얻는 곳 (화면 글자와 같게) */
+const SOURCE_NAMES = {
+  quest: '임무 보상', shop: '상점 상자', field: '사냥터 드랍', auction: '경매장', admin: '관리자',
+  perfect: '퍼펙트 데이', levelup: '레벨 달성 보상', fieldStage: '사냥터 보스', fieldBoss: '필드 보스', job: '전직 기념', raid: '레이드',
+};
+/** 티어 확률 표에 넣을 아이템 레벨 */
+const ODDS_LEVELS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
 const AFFIX_COUNT = {
   common: '없음 (바탕 기본 옵션만)',
   rare: '1~2개 (접두 1 + 접미 1: 50%, 접두만 25%, 접미만 25%)',
@@ -65,7 +72,14 @@ const data = {
     key: k, label: RARITIES[k].label, weight: RARITIES[k].weight, statMult: RARITIES[k].mult, baseMult: RARITY_BASE[k],
     sell: RARITIES[k].sell, color: RARITIES[k].color, affixes: AFFIX_COUNT[k],
   })),
-  tiers: TIER_REQ.map((req, i) => ({ tier: i + 1, req, weight: TIER_WEIGHT[i] })),
+  tiers: TIER_REQ.map((req, i) => ({ tier: i + 1, req, flatLv: TIER_LV[i], flatPower: Math.round(itemPower(TIER_LV[i]) * 10) / 10 })),
+  tierOdds: ODDS_LEVELS.map((ilvl) => ({ ilvl, odds: tierOdds(ilvl).map((p) => Math.round(p * 10000) / 10000) })),
+  ilvl: {
+    max: ILVL_MAX,
+    jitter: ILVL_JITTER,
+    rarity: RARITY_ORDER.map((k) => ({ label: RARITIES[k].label, bonus: RARITY_ILVL[k] || 0 })),
+    source: Object.entries(SOURCE_NAMES).map(([k, label]) => ({ key: k, label, bonus: SOURCE_ILVL[k] || 0 })),
+  },
   mods: Object.entries(MOD_DEFS).map(([k, d]) => ({
     k, label: d.label, unit: d.unit === '%' ? '%' : '고정', group: { offense: '공격', defense: '방어', utility: '편의' }[d.group] || d.group,
     cap: d.cap ?? '', local: d.local ? '이 장비 능력치에 곱함' : '',
@@ -77,7 +91,7 @@ const data = {
   affixes: AFFIXES.map((a) => ({
     id: a.id, fam: a.fam, kind: a.kind === 'p' ? '접두' : '접미', stat: MOD_DEFS[a.k].label + (MOD_DEFS[a.k].local ? ' (이 장비)' : ''),
     name: a.name, tier: a.tier, req: a.req, lo: a.lo, hi: a.hi, unit: MOD_DEFS[a.k].unit === '%' ? '%' : '',
-    text: rangeText(a.k, a.lo, a.hi), weight: TIER_WEIGHT[a.tier - 1], cats: a.cats.map(catLabel).join(', '),
+    text: rangeText(a.k, a.lo, a.hi), cats: a.cats.map(catLabel).join(', '),
   })),
   uniques: UNIQUES.map((u) => ({
     id: u.id, name: u.name, cat: catLabel(u.cat), slot: slotLabel(baseById(u.base).slot), base: baseById(u.base).name, lv: u.lv,

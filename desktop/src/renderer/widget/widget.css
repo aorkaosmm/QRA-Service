@@ -613,6 +613,8 @@ textarea { resize: vertical; min-height: 54px; }
 .icard .mod-special { color: #8ff0d0; font-weight: 700; }
 .icard .mod-sep { height: 1px; margin: 3px 0; background: var(--line); }
 .mod-tag { flex: none; padding: 0 4px; border-radius: 3px; font-family: var(--font-small); font-size: 9px; line-height: 14px; color: var(--ink); }
+.icard .mod-range { flex: none; color: var(--muted); font-family: var(--font-small); font-size: 9px; white-space: nowrap; }
+.icard.compact .mod-range { display: none; }
 .mod-tag.tg { background: #ffd447; }
 .mod-tag.te { background: #c9a0ff; }
 .mod-tag.tr { background: #7fc0ff; }

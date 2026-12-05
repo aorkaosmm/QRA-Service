@@ -1,6 +1,6 @@
 // 게임 밸런스·분류 상수. 메인 프로세스, 렌더러, (향후) 모바일·서버가 함께 쓰는 순수 데이터.
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 /** 임무 분류 */
 export const CATEGORIES = {

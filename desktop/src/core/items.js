@@ -1,5 +1,6 @@
-// 장비 생성: 등급 추첨(천장 포함) → 바탕(기본 아이템) → 등급별 옵션(접두 · 접미 티어) 또는 유니크 · 세트.
+// 장비 생성: 등급 추첨(천장 포함) → 숨은 아이템 레벨 → 바탕(기본 아이템) → 등급별 옵션(접두 · 접미 티어) 또는 유니크 · 세트.
 //  일반 = 옵션 없음, 희귀 = 옵션 1~2개, 영웅 = 옵션 3~6개(무작위 이름), 전설 = 유니크(75%) · 세트(25%)
+//  아이템 레벨(it.ilvl, 화면에는 안 보임) = 떨어진 레벨 + 등급 · 얻은 곳 보너스 + 흔들림 → 바탕과 옵션 티어를 정한다
 // 장비의 공격력 · 방어력 · 체력 · 행운(atk/def/hp/luck)에는 고정 수치 옵션과 '이 장비' 퍼센트 옵션이 이미 들어 있다.
 // 나머지 옵션(치명타 · 공격 속도 · 스킬 피해 …)은 장착하면 용사 능력치에 더해진다 (progression.heroStats).
 
@@ -9,12 +10,15 @@ import { WEAPON_TYPES } from './jobs.js';
 import { effectiveStats, growthValueMult } from './forge.js';
 import { MOD_DEFS, modText, sumMods } from './mods.js';
 import {
-  AFFIXES, TIER_WEIGHT, BASES, RARE_NAME_A, RARE_NAME_B, catOf, itemPower, roundVal, baseById, basesFor, uniqueById, uniquesFor,
-  SETS, setById, RAID_SETS, RAID_PIECE_NAMES, jobWeaponOf, KEY_RANGE, themeById,
+  AFFIXES, BASES, RARE_NAME_A, RARE_NAME_B, catOf, itemPower, roundVal, baseById, basesFor, uniqueById, uniquesFor,
+  SETS, setById, RAID_SETS, RAID_PIECE_NAMES, jobWeaponOf, KEY_RANGE, themeById, tierOdds, rollItemLevel, itemLevelOf, ILVL_MAX, affixById,
 } from './item-db.js';
 
-/** 등급별 바탕 능력치 배율 (옵션은 따로 붙는다) */
-const RARITY_BASE = { common: 1.0, rare: 1.5, epic: 2.1, legendary: 3.1 };
+/**
+ * 등급별 바탕 능력치 배율. 등급의 힘은 바탕보다 옵션에서 나온다 (패스 오브 엑자일 2처럼):
+ * 바탕은 조금만 오르고, 희귀 1~2줄 · 영웅 3~6줄 옵션이 나머지를 채운다
+ */
+export const RARITY_BASE = { common: 1.0, rare: 1.4, epic: 1.85, legendary: 2.9 };
 /** 장비 자체 능력치에 녹아드는 옵션 (고정 수치 · 이 장비 퍼센트) */
 const FOLDED = new Set(['atk', 'def', 'hp', 'luck', 'atkLocal', 'defLocal', 'hpLocal']);
 export const isFoldedMod = (k) => FOLDED.has(k);
@@ -101,9 +105,9 @@ export function makeItem({ slot, rarity, name, level = 1, atk = 0, def = 0, hp =
 
 /* ── 바탕 · 옵션 ─────────────────────────────── */
 
-/** 레벨에 맞는 바탕: 요구 레벨이 높은 쪽(최근 4종)에서 고른다 */
-function pickBase(rng, cat, L) {
-  const pool = basesFor(cat, L).sort((a, b) => b.req - a.req).slice(0, 4);
+/** 아이템 레벨에 맞는 바탕: 요구 레벨이 아이템 레벨 이하인 바탕 중 높은 쪽(최근 4종)에서 고른다 */
+function pickBase(rng, cat, ilvl) {
+  const pool = basesFor(cat, ilvl).sort((a, b) => b.req - a.req).slice(0, 4);
   return pool.length ? rng.pick(pool) : BASES.find((b) => b.cat === cat);
 }
 
@@ -122,19 +126,25 @@ function baseItem(rng, base, L, rarity, { source, now, spread = 0.08 }) {
 
 const rollIn = (rng, k, lo, hi) => roundVal(k, lo + rng.next() * (hi - lo));
 
-/** 접두(p) · 접미(s) 옵션 하나: 아직 없는 묶음 중에서, 레벨이 되는 티어를 가중치로 */
-function rollAffix(rng, cat, L, kind, usedFams) {
+/** 아이템 레벨 ilvl 에서 티어 하나 뽑기 (tierOdds: 막 열린 티어는 드물고, 한 단계 아래가 가장 흔하다) */
+export function rollTier(rng, ilvl) {
+  const odds = tierOdds(ilvl);
+  return Number(rng.weighted(Object.fromEntries(odds.map((w, i) => [i + 1, w]).filter(([, w]) => w > 0))));
+}
+
+/** 접두(p) · 접미(s) 옵션 하나: 아직 없는 묶음 중에서 고르고, 티어는 아이템 레벨로 */
+function rollAffix(rng, cat, ilvl, kind, usedFams) {
   const fams = new Map();
   for (const a of AFFIXES) {
-    if (a.kind !== kind || a.req > L || !a.cats.includes(cat) || usedFams.has(a.fam)) continue;
-    if (!fams.has(a.fam)) fams.set(a.fam, []);
-    fams.get(a.fam).push(a);
+    if (a.kind !== kind || a.req > ilvl || !a.cats.includes(cat) || usedFams.has(a.fam)) continue;
+    if (!fams.has(a.fam)) fams.set(a.fam, new Map());
+    fams.get(a.fam).set(a.tier, a);
   }
   if (!fams.size) return null;
   const famIds = [...fams.keys()];
   const fam = famIds[Math.floor(rng.next() * famIds.length)];
   const tiers = fams.get(fam);
-  const a = tiers.length === 1 ? tiers[0] : tiers[Number(rng.weighted(Object.fromEntries(tiers.map((x, i) => [i, TIER_WEIGHT[x.tier - 1]]))))];
+  const a = tiers.get(rollTier(rng, ilvl)) || tiers.get(Math.max(...tiers.keys()));
   usedFams.add(fam);
   return { k: a.k, v: rollIn(rng, a.k, a.lo, a.hi), a: kind, t: a.tier, id: a.id, n: a.name };
 }
@@ -153,8 +163,9 @@ function rollAffixes(rng, it, cat, rarity, { extra = 0 } = {}) {
   }
   const used = new Set();
   const out = [];
-  for (let i = 0; i < p; i++) { const m = rollAffix(rng, cat, it.level, 'p', used); if (m) out.push(m); }
-  for (let i = 0; i < s; i++) { const m = rollAffix(rng, cat, it.level, 's', used); if (m) out.push(m); }
+  const ilvl = it.ilvl || it.level;
+  for (let i = 0; i < p; i++) { const m = rollAffix(rng, cat, ilvl, 'p', used); if (m) out.push(m); }
+  for (let i = 0; i < s; i++) { const m = rollAffix(rng, cat, ilvl, 's', used); if (m) out.push(m); }
   it.mods.push(...out);
   return out;
 }
@@ -186,25 +197,28 @@ function fixedMod(rng, d, L, a) {
 /**
  * 무작위 장비 생성. 무기는 weaponType 을 정하거나, weaponPref(내 계열 무기)가 있으면 75% 확률로 그 무기
  */
-export function generateItem(rng, { level, rarity, slot, source = 'quest', now = Date.now(), weaponType = null, weaponPref = null }) {
+export function generateItem(rng, { level, rarity, slot, source = 'quest', now = Date.now(), weaponType = null, weaponPref = null, ilvl = null }) {
   const s = slot || rng.pick(SLOT_ORDER);
   let wt = null;
   if (s === 'weapon') wt = weaponType || (weaponPref && rng.chance(0.75) ? weaponPref : rng.pick(WEAPON_TYPES));
   const cat = catOf(s, wt);
   const L = Math.max(1, Math.round(Number(level) || 1));
   const rk = RARITIES[rarity] ? rarity : 'common';
+  // 숨은 아이템 레벨: 떨어진 레벨 + 등급 · 얻은 곳 보너스 + 흔들림 (관리자는 정해서 만들 수 있다)
+  const il = ilvl ? clampIlvl(ilvl) : rollItemLevel(rng, L, rk, source);
   if (rk === 'legendary') {
     if (rng.chance(0.25)) {
       const piece = pickSetPiece(rng, cat, L);
-      if (piece) return setItem(rng, piece, L, { source, now });
+      if (piece) return setItem(rng, piece, L, { source, now, ilvl: il });
     }
     const pool = uniquesFor(cat, L);
     const recent = pool.length > 40 ? pool.slice(-Math.max(40, Math.round(pool.length * 0.6))) : pool;
     const u = recent.length ? rng.pick(recent) : rng.pick(uniquesFor(cat, 999).slice(0, 5));
-    return uniqueItem(rng, u, L, { source, now });
+    return uniqueItem(rng, u, L, { source, now, ilvl: il });
   }
-  const base = pickBase(rng, cat, L);
+  const base = pickBase(rng, cat, il);
   const it = baseItem(rng, base, L, rk, { source, now });
+  it.ilvl = il;
   const added = rollAffixes(rng, it, cat, rk);
   foldLocal(it, it.mods);
   if (rk === 'rare') it.name = magicName(base, added);
@@ -212,11 +226,14 @@ export function generateItem(rng, { level, rarity, slot, source = 'quest', now =
   return it;
 }
 
-/** 유니크 장비 (u = item-db 의 유니크 정의). 아이템 레벨 = max(드롭 레벨, 유니크 요구 레벨) */
-export function uniqueItem(rng, u, L, { source = 'quest', now = Date.now() } = {}) {
+const clampIlvl = (v) => Math.max(1, Math.min(ILVL_MAX, Math.round(Number(v) || 1)));
+
+/** 유니크 장비 (u = item-db 의 유니크 정의). 장비 레벨 = max(드롭 레벨, 유니크 요구 레벨) */
+export function uniqueItem(rng, u, L, { source = 'quest', now = Date.now(), ilvl = null } = {}) {
   const base = baseById(u.base);
   const lv = Math.max(L, u.lv);
   const it = baseItem(rng, base, lv, 'legendary', { source, now, spread: 0.03 });
+  it.ilvl = Math.max(ilvl ? clampIlvl(ilvl) : 0, itemLevelOf(lv, 'legendary', source));
   it.name = u.name;
   it.uid = u.id;
   it.mods.push(...u.mods.map((d) => fixedMod(rng, d, lv, d.x ? 'x' : 'u')));
@@ -230,10 +247,11 @@ function pickSetPiece(rng, cat, L) {
 }
 
 /** 세트 장비 */
-export function setItem(rng, piece, L, { source = 'quest', now = Date.now() } = {}) {
+export function setItem(rng, piece, L, { source = 'quest', now = Date.now(), ilvl = null } = {}) {
   const base = baseById(piece.base);
   const lv = Math.max(L, piece.lv);
   const it = baseItem(rng, base, lv, 'legendary', { source, now, spread: 0.03 });
+  it.ilvl = Math.max(ilvl ? clampIlvl(ilvl) : 0, itemLevelOf(lv, 'legendary', source));
   it.name = piece.name;
   it.set = piece.set;
   it.mods.push(...piece.mods.map((d) => fixedMod(rng, d, lv, 'u')));
@@ -247,8 +265,10 @@ export function raidItem(rng, { tier, level, rarity, slot, weaponPref = null, no
   const wt = s === 'weapon' ? (weaponPref && rng.chance(0.75) ? weaponPref : rng.pick(WEAPON_TYPES)) : null;
   const cat = catOf(s, wt);
   const L = Math.max(1, Math.round(level));
-  const base = pickBase(rng, cat, L);
+  const il = rollItemLevel(rng, L, rarity, source);
+  const base = pickBase(rng, cat, il);
   const it = baseItem(rng, base, L, rarity, { source, now });
+  it.ilvl = il;
   rollAffixes(rng, it, cat, rarity === 'legendary' ? 'epic' : rarity, { extra: rarity === 'legendary' ? 1 : 0 });
   foldLocal(it, it.mods);
   for (const k of ['atk', 'def', 'hp', 'luck']) it[k] = Math.round(it[k] * RAID_GEAR_MULT);
@@ -263,8 +283,10 @@ export function jobWeaponItem(rng, jobId, level, { now = Date.now() } = {}) {
   const w = jobWeaponOf(jobId);
   if (!w) return null;
   const L = Math.max(level, w.lv);
-  const base = pickBase(rng, w.cat, L);
+  const il = itemLevelOf(L, w.rarity, 'job');
+  const base = pickBase(rng, w.cat, il);
   const it = baseItem(rng, base, L, w.rarity, { source: 'job', now, spread: 0.03 });
+  it.ilvl = il;
   it.name = w.name;
   it.jw = w.id;
   it.mods.push(...w.mods.map((d) => fixedMod(rng, d, L, 'u')));
@@ -306,7 +328,14 @@ export function gearMods(items) {
   return sumMods(...lists);
 }
 
-/** 옵션 한 줄 화면용: { text, kind(implicit · prefix · suffix · unique · special), tier } */
+/** 접두 · 접미 옵션의 티어 범위 글자 (예: 7~10) */
+function affixRange(m) {
+  const a = m.id ? affixById(m.id) : null;
+  if (!a) return null;
+  return a.lo === a.hi ? `${a.lo}` : `${a.lo}~${a.hi}`;
+}
+
+/** 옵션 한 줄 화면용: { text, kind(implicit · prefix · suffix · unique · special), tier, range(티어 범위) } */
 export function modLines(item) {
   return itemMods(item).map((m) => ({
     text: modText(m.k, m.v),
@@ -314,6 +343,7 @@ export function modLines(item) {
     tier: m.t || null,
     name: m.n || null,
     key: m.k,
+    range: m.a === 'p' || m.a === 's' ? affixRange(m) : null,
   }));
 }
 

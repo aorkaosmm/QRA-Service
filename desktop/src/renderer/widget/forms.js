@@ -304,8 +304,10 @@ export function modsHtml(item) {
   const rest = lines.filter((l) => l.kind !== 'implicit');
   const row = (l) => {
     const affix = l.kind === 'prefix' || l.kind === 'suffix';
-    const tag = affix ? `<span class="mod-tag ${tierCls(l.tier)}" title="${esc(l.name || '')}">${l.kind === 'prefix' ? '접두' : '접미'} T${l.tier}</span>` : '';
-    return `<div class="mod mod-${l.kind}"><span>${l.kind === 'special' ? '✦ ' : ''}${esc(l.text)}</span>${tag}</div>`;
+    const tip = affix ? `${l.name || ''} · T${l.tier}${l.range ? ` (티어 범위 ${l.range})` : ''}` : '';
+    const tag = affix ? `<span class="mod-tag ${tierCls(l.tier)}" title="${esc(tip)}">${l.kind === 'prefix' ? '접두' : '접미'} T${l.tier}</span>` : '';
+    const range = affix && l.range ? `<span class="mod-range" title="T${l.tier} 범위">${esc(l.range)}</span>` : '';
+    return `<div class="mod mod-${l.kind}"><span>${l.kind === 'special' ? '✦ ' : ''}${esc(l.text)}</span>${range}${tag}</div>`;
   };
   return `<div class="mods">${imp.map(row).join('')}${imp.length && rest.length ? '<div class="mod-sep"></div>' : ''}${rest.map(row).join('')}</div>`;
 }

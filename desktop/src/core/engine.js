@@ -10,6 +10,8 @@ import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
 import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf, baseItemStats, raidItem as makeRaidItem, jobWeaponItem } from './items.js';
 import { botKit } from './skills.js';
+import { upgradeLegacyItems } from './item-upgrade.js';
+import { ILVL_MAX } from './item-db.js';
 import { FIELD_KILL_TARGET, FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, xpPerKill } from './field-stages.js';
 import {
   JOBS, JOB_LEVELS, JOB_RESET_GOLD, WEAPON_LABELS, WEAPON_TYPES, currentJob, classWeapon, jobCost, jobSkill, jobPathName,
@@ -164,6 +166,13 @@ export function migrate(raw, now = Date.now()) {
   s.job.weapons = Array.isArray(raw.job && raw.job.weapons) ? raw.job.weapons.filter((id) => JOBS[id]) : s.job.path.slice(0, 1);
   for (const k of ['listings', 'mailbox']) if (!Array.isArray(s.auction[k])) s.auction[k] = [];
   if (!s.auction.bought || typeof s.auction.bought !== 'object') s.auction.bought = {};
+  // 저장 버전 1 → 2: 장비 옵션 표가 바뀌었다 (숨은 아이템 레벨 · 티어별 새 수치). 받은 원본은 건드리지 않고 복사해서 고친다
+  if ((Number(raw.version) || 1) < 2) {
+    s.inventory = structuredClone(s.inventory);
+    s.auction.listings = structuredClone(s.auction.listings);
+    s.auction.mailbox = structuredClone(s.auction.mailbox);
+    upgradeLegacyItems(s);
+  }
   s.field.stage = clampInt(s.field.stage, 1, FIELD_MAX_STAGE);
   s.field.kills = clampInt(s.field.kills, 0, FIELD_KILL_TARGET);
   s.field.best = Math.max(s.field.stage, clampInt(s.field.best, 1, FIELD_MAX_STAGE));
@@ -964,7 +973,8 @@ const HANDLERS = {
       const level = clampInt(p.level ?? s.hero.level, 1, ADMIN_LIMITS.level);
       const weaponType = slot === 'weapon' ? (WEAPON_TYPES.includes(p.weaponType) ? p.weaponType : 'sword') : null;
       const rng = createRng(`${s.profile.seed}|admin|${c.now}|${s.inventory.length}`);
-      it = generateItem(rng, { level, rarity, slot, weaponType, source: 'admin', now: c.now });
+      const ilvl = p.ilvl !== undefined && p.ilvl !== null && p.ilvl !== '' ? clampInt(p.ilvl, 1, ILVL_MAX) : null;
+      it = generateItem(rng, { level, rarity, slot, weaponType, source: 'admin', now: c.now, ilvl });
       Object.assign(it, baseItemStats({ slot, rarity, level, weaponType }));
       s.inventory.push(it);
     } else {
@@ -1091,15 +1101,24 @@ function adminPatchItem(s, it, p, c) {
     }
   }
   if ('level' in p) it.level = clampInt(p.level, 1, ADMIN_LIMITS.level);
+  // 숨은 아이템 레벨: 바꾸면 접두 · 접미 옵션을 그 레벨로 다시 굴린다 (유니크 · 세트 · 직업 무기는 옵션이 정해져 있어 레벨만 바꾼다)
+  const ilvl = 'ilvl' in p && p.ilvl !== null && p.ilvl !== '' ? clampInt(p.ilvl, 1, ILVL_MAX) : null;
+  const named0 = Boolean(it.uid || it.set || it.jw);
+  const ilvlChanged = ilvl !== null && ilvl !== (it.ilvl || null);
   // 부위 · 무기 종류 · 등급이 바뀌면 바탕 · 옵션(유니크 · 세트 포함)을 새 모양에 맞게 다시 굴린다 (능력치 · 강화 · 잠재는 아래에서 따로)
-  if (it.slot !== before.slot || (it.weaponType || null) !== before.weaponType || it.rarity !== before.rarity) {
+  if (it.slot !== before.slot || (it.weaponType || null) !== before.weaponType || it.rarity !== before.rarity || (ilvlChanged && !named0)) {
     const rng = createRng(`${s.profile.seed}|adminreroll|${it.id}|${c.now}`);
-    const fresh = generateItem(rng, { level: it.level, rarity: it.rarity, slot: it.slot, weaponType: it.weaponType || null, source: it.source || 'admin', now: it.createdAt || c.now });
-    for (const k of ['base', 'mods', 'uid', 'set', 'jw']) {
+    const fresh = generateItem(rng, {
+      level: it.level, rarity: it.rarity, slot: it.slot, weaponType: it.weaponType || null, source: it.source || 'admin', now: it.createdAt || c.now,
+      ilvl: ilvl || it.ilvl || null,
+    });
+    for (const k of ['base', 'mods', 'uid', 'set', 'jw', 'ilvl']) {
       if (fresh[k] !== undefined) it[k] = fresh[k];
       else delete it[k];
     }
     if (!named) it.name = fresh.name;
+  } else if (ilvlChanged) {
+    it.ilvl = ilvl;
   }
   for (const k of ['atk', 'def', 'hp', 'luck']) {
     if (k in p && p[k] !== null && p[k] !== '') it[k] = clampInt(p[k], 0, ADMIN_LIMITS.stat);
