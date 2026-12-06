@@ -1,4 +1,4 @@
-// 상점 탭: 상점(물약·보물 상자, 나만의 보상, 최근 기록) | 경매장 | 대장간 | 꾸미기(달력조각 · 달력 꾸미기)
+// 상점 · 경매장 · 대장간 · 꾸미기: 아래 탭 묶음의 작은 탭 하나씩 (용사 › 대장간 · 상점 · 경매장, 일정 › 꾸미기)
 import { SHOP } from '../../../core/constants.js';
 import { uiIcon, shopIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
@@ -6,18 +6,6 @@ import { sfx } from '../../shared/sfx.js';
 import { auctionRender, auctionSignature, auctionBind, auctionActions } from './auction.js';
 import { forgeRender, forgeSignature, forgeActions, forgeBind } from './forge.js';
 import { decoRender, decoSignature, decoActions } from './deco.js';
-
-/** 상점 | 경매장 전환 */
-function modeSwitch(ctx) {
-  const mail = ctx.state.auction.mailbox.length;
-  const m = ctx.ui.shopMode || 'shop';
-  return `<div class="seg shop-mode">
-    <button data-act="shop-mode" data-v="shop" class="${m === 'shop' ? 'on' : ''}">${uiIcon('shop', 1)} 상점</button>
-    <button data-act="shop-mode" data-v="auction" class="${m === 'auction' ? 'on' : ''}">${uiIcon('coin', 1)} 경매장${mail ? ` <span class="badge-dot">${mail}</span>` : ''}</button>
-    <button data-act="shop-mode" data-v="forge" class="${m === 'forge' ? 'on' : ''}">${uiIcon('star', 1)} 대장간</button>
-    <button data-act="shop-mode" data-v="deco" class="${m === 'deco' ? 'on' : ''}">${uiIcon('piece', 1)} 꾸미기</button>
-  </div>`;
-}
 
 function shopBody(ctx) {
   const { state } = ctx;
@@ -94,42 +82,38 @@ const shopActions = {
   },
 };
 
+/** 네 화면이 서로의 버튼을 그려도 동작하도록 동작은 모두 함께 둔다 */
+const allActions = { ...shopActions, ...auctionActions, ...forgeActions, ...decoActions };
+
 export const shopView = {
   signature(ctx) {
     const { state } = ctx;
-    if (ctx.ui.shopMode === 'auction') return `au|${auctionSignature(ctx)}`;
-    if (ctx.ui.shopMode === 'forge') return `fg|${forgeSignature(ctx)}`;
-    if (ctx.ui.shopMode === 'deco') return `dc|${decoSignature(ctx)}`;
-    return JSON.stringify([state.hero.gold, state.rewards, state.log.slice(0, 15).map((l) => l.id), state.auction.mailbox.length]);
+    return JSON.stringify([state.hero.gold, state.rewards, state.log.slice(0, 15).map((l) => l.id)]);
   },
-
-  render(ctx) {
-    const m = ctx.ui.shopMode;
-    return modeSwitch(ctx) + (m === 'auction' ? auctionRender(ctx) : m === 'forge' ? forgeRender(ctx) : m === 'deco' ? decoRender(ctx) : shopBody(ctx));
-  },
-
+  render: (ctx) => shopBody(ctx),
   bind(root, ctx) {
-    if (ctx.ui.shopMode === 'auction') {
-      auctionBind(root, ctx);
-      return;
-    }
-    if (ctx.ui.shopMode === 'forge') {
-      forgeBind(root, ctx);
-      return;
-    }
-    if (ctx.ui.shopMode === 'deco') return;
     const t = root.querySelector('#reward-title');
     if (t) t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) shopActions['reward-add'](null, ctx); });
   },
+  actions: allActions,
+};
 
-  actions: {
-    ...shopActions,
-    ...auctionActions,
-    ...forgeActions,
-    ...decoActions,
-    'shop-mode': (el, ctx) => {
-      ctx.ui.shopMode = el.dataset.v;
-      ctx.rerender(true);
-    },
-  },
+export const auctionView = {
+  signature: (ctx) => auctionSignature(ctx),
+  render: (ctx) => auctionRender(ctx),
+  bind: (root, ctx) => auctionBind(root, ctx),
+  actions: allActions,
+};
+
+export const forgeView = {
+  signature: (ctx) => forgeSignature(ctx),
+  render: (ctx) => forgeRender(ctx),
+  bind: (root, ctx) => forgeBind(root, ctx),
+  actions: allActions,
+};
+
+export const decoView = {
+  signature: (ctx) => decoSignature(ctx),
+  render: (ctx) => decoRender(ctx),
+  actions: allActions,
 };

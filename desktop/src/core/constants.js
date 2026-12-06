@@ -79,7 +79,8 @@ export const DEFAULT_SETTINGS = {
   spawnRate: 'normal',
   widgetAlwaysOnTop: false,
   widgetOpacity: 0.94,
-  theme: 'dark',
+  theme: 'dark',            // Windows 위젯 테마
+  appTheme: 'system',       // 웹 · 안드로이드 앱 테마: system(기기 설정) · dark · light
   notifications: true,
   notifyLeadMinutes: 0,
   launchAtLogin: false,

@@ -1,4 +1,4 @@
-// 경매장 (상점 탭 안): 구매 · 판매 · 내 등록 · 정산함. 지금은 가상 플레이어와 거래하고, 서버가 생기면 실제 거래소로.
+// 경매장 (용사 › 경매장): 구매 · 판매 · 내 등록 · 정산함. 지금은 가상 플레이어와 거래하고, 서버가 생기면 실제 거래소로.
 import { GEMS, GEM_ORDER, RARITIES, SLOTS, SLOT_ORDER } from '../../../core/constants.js';
 import { AUCTION, botListings, marketSlot, marketValue, gemPrice } from '../../../core/market.js';
 import { WEAPON_LABELS } from '../../../core/jobs.js';

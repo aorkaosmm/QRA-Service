@@ -150,7 +150,7 @@ function scheduleNotifications(state) {
           out.push({
             id: out.length + 1,
             title: '⚔ 필드 보스 5분 전',
-            body: '오후 9시에 거대 황금 슬라임 왕이 나타나요! 던전 탭에서 입장하세요 (5분 · 20명)',
+            body: '오후 9시에 거대 황금 슬라임 왕이 나타나요! 모험 › 던전에서 입장하세요 (5분 · 20명)',
             schedule: { at: fb, allowWhileIdle: true },
             smallIcon: 'ic_stat_quest',
           });
@@ -270,7 +270,7 @@ function scheduleNotifications(state) {
   if (native) {
     App.addListener('resume', () => { handlePending(); restoreOverlay(); if (field) { field.sendRect(); field.take(); } });
     App.addListener('pause', () => { if (field) field.take(); syncWidgets(state, hp, { now: true }); });
-    // 뒤로 가기: 창 닫기 → 캘린더 탭 → 앱 내리기
+    // 뒤로 가기: 창 닫기 → 관리자 편집기 · 던전 전투 화면 → 일정 › 캘린더 → 앱 내리기
     App.addListener('backButton', () => {
       const modal = document.querySelector('#modal-root .modal-backdrop');
       if (modal) {
@@ -279,11 +279,7 @@ function scheduleNotifications(state) {
       }
       // 던전 전투 화면 → 던전 허브
       if (window.__calendarRpgBack && window.__calendarRpgBack()) return;
-      const active = document.querySelector('#tabs button.active');
-      if (active && active.dataset.tab !== 'calendar') {
-        document.querySelector('#tabs button[data-tab="calendar"]').click();
-        return;
-      }
+      if (window.__calendarRpgHome && window.__calendarRpgHome()) return;
       App.minimizeApp();
     });
   }

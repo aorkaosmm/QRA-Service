@@ -1,4 +1,4 @@
-// 랭킹 탭: 전투력 랭킹. 1~3위는 금·은·동 시상대 위에 캐릭터가 서고, 아래는 순위 목록, 맨 아래 줄은 내 순위.
+// 랭킹 (모험 › 랭킹): 전투력 랭킹. 1~3위는 금·은·동 시상대 위에 캐릭터가 서고, 아래는 순위 목록, 맨 아래 줄은 내 순위.
 import { SLOT_ORDER } from '../../../core/constants.js';
 import { combatPower, heroStats, powerBand } from '../../../core/progression.js';
 import { powerRanking, guildById } from '../../../core/world.js';

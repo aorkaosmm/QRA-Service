@@ -91,10 +91,10 @@ html, body { background: transparent; overflow: hidden; }
 .icon-btn:hover { background: var(--panel-2); opacity: 1; }
 .icon-btn.on { opacity: 1; background: var(--select); }
 
-/* ── 탭 ───────────────────────────────────── */
+/* ── 탭: 묶음 4개 (Windows는 위, 안드로이드는 아래) ── */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
   padding: 4px 6px 0;
   border-bottom: 2px solid var(--line-soft);
@@ -138,6 +138,46 @@ html, body { background: transparent; overflow: hidden; }
   font-size: 9px;
   line-height: 12px;
 }
+
+/* ── 작은 탭: 묶음 안의 화면 (본문 바로 위) ─────── */
+.subtabs {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 2px solid var(--line-soft);
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+}
+.subtabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px 2px;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.subtabs button > span:not(.badge-dot) { overflow: hidden; text-overflow: ellipsis; }
+.subtabs button:hover { color: var(--text); background: color-mix(in srgb, var(--panel-2) 60%, transparent); }
+.subtabs button.active { border-color: var(--ink); background: var(--select); color: var(--text); font-weight: 700; box-shadow: inset 0 0 0 1px var(--accent); }
+.subtabs button .badge-dot { position: absolute; top: -6px; right: 1px; }
+
+/* 설정 작은 탭 */
+.row-setting > .seg { flex: none; flex-wrap: nowrap; }
+.set-note { margin: 6px 2px 2px; color: var(--faint); font-family: var(--font-small); font-size: 10px; line-height: 1.5; }
+.set-foot { margin-top: 14px; color: var(--faint); font-family: var(--font-small); font-size: 10px; text-align: center; }
+.key-list { display: flex; flex-direction: column; gap: 5px; padding: 2px; }
+.key-list > div { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.key-list kbd { flex: none; min-width: 84px; padding: 1px 6px; border: 2px solid var(--ink); border-radius: 5px; background: var(--panel-2); color: var(--text); font-family: var(--font-small); font-size: 10px; text-align: center; }
+.key-list span { color: var(--muted); }
 
 /* ── 본문 ─────────────────────────────────── */
 #view {
@@ -1072,8 +1112,6 @@ textarea { resize: vertical; min-height: 54px; }
 .job-celebrate .reward-list { position: relative; }
 
 /* ── 경매장 ─────────────────────────────── */
-.shop-mode { margin-bottom: 8px; display: grid; grid-template-columns: 1fr 1fr; }
-.shop-mode button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 6px 0; }
 .badge-dot { min-width: 16px; padding: 0 4px; border: 1px solid var(--ink); border-radius: 8px; background: var(--hp); color: #fff; font-size: 9px; line-height: 14px; }
 .au-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-bottom: 6px; }
 .au-tabs button { padding: 5px 0; border: 2px solid var(--ink); border-radius: 6px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
@@ -1081,7 +1119,8 @@ textarea { resize: vertical; min-height: 54px; }
 .au-tabs button.has:not(.on) { color: var(--hp); }
 .au-filters { display: flex; flex-direction: column; gap: 5px; margin-bottom: 4px; }
 .au-row2 { display: flex; gap: 4px; }
-.au-row2 select { flex: 0 0 auto; }
+.au-row2 select { flex: 0 1 auto; width: auto; min-width: 0; max-width: 40%; }
+.au-row2 .btn { flex: none; white-space: nowrap; }
 .au-row2 input { flex: 1; min-width: 0; }
 .au-note { margin: 2px 0 6px; }
 .au-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -1111,7 +1150,6 @@ label.field input { width: 100%; }
 .rank-list li .lv small { font-size: 9px; color: var(--faint); }
 
 /* ── 대장간 ─────────────────────────────── */
-.shop-mode { grid-template-columns: repeat(4, 1fr); }
 .fg-card { position: relative; display: flex; gap: 10px; padding: 8px; border: 2px solid var(--ink); border-radius: 8px; background: var(--panel); }
 .fg-ico { position: relative; display: grid; place-items: center; width: 56px; flex: none; }
 .fg-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }

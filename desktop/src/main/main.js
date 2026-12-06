@@ -408,7 +408,7 @@ function checkReminders(today) {
   const entered = fb.enteredAt && new Date(fb.enteredAt).toDateString() === now.toDateString();
   if (!notified.has(fbKey) && !entered && nowMin >= openMin - 5 && nowMin < openMin + 5) {
     notified.add(fbKey);
-    const body = nowMin < openMin ? `오후 9시에 ${FIELD_BOSS.name}이(가) 나타나요! (5분 · 20명)` : `${FIELD_BOSS.name} 출현! 위젯의 던전 탭에서 입장하세요`;
+    const body = nowMin < openMin ? `오후 9시에 ${FIELD_BOSS.name}이(가) 나타나요! (5분 · 20명)` : `${FIELD_BOSS.name} 출현! 위젯의 모험 › 던전에서 입장하세요`;
     const n = new Notification({ title: '⚔ 필드 보스', body, icon: NOTIFY_ICON, silent: false });
     n.on('click', () => showWidget());
     n.show();

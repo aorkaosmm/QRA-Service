@@ -1,4 +1,4 @@
-// 위젯 진입점: 상태 구독, 머리말(용사 정보), 탭 전환, 보상 연출
+// 위젯 진입점: 상태 구독, 머리말(용사 정보), 탭 전환(아래 탭 4묶음 + 작은 탭), 보상 연출
 import { RARITIES } from '../../core/constants.js';
 import { dayKey, parseKey } from '../../core/dates.js';
 import { heroStats } from '../../core/progression.js';
@@ -13,8 +13,8 @@ import { openChest, chestKindFor } from './chest-open.js';
 import { calendarView } from './views/calendar.js';
 import { todayView } from './views/today.js';
 import { bagView } from './views/bag.js';
-import { shopView } from './views/shop.js';
-import { settingsView } from './views/settings.js';
+import { shopView, auctionView, forgeView, decoView } from './views/shop.js';
+import { settingsViews } from './views/settings.js';
 import { dungeonView, dungeonBack, openGuilds } from './views/dungeon.js';
 import { rankingView } from './views/ranking.js';
 import { rowActions } from './views/rows.js';
@@ -23,15 +23,50 @@ import { jobReady, jobLabel } from './jobs-ui.js';
 import { openEditor, closeEditorOverlay } from '../editor/editor.js';
 import { paintDeco } from './deco-look.js';
 
-const TABS = [
-  { key: 'calendar', label: '캘린더', icon: 'calendar', view: calendarView },
-  { key: 'today', label: '오늘', icon: 'sword', view: todayView },
-  { key: 'dungeon', label: '던전', icon: 'dungeon', view: dungeonView },
-  { key: 'ranking', label: '랭킹', icon: 'trophy', view: rankingView },
-  { key: 'bag', label: '가방', icon: 'bag', view: bagView },
-  { key: 'shop', label: '상점', icon: 'shop', view: shopView },
-  { key: 'settings', label: '설정', icon: 'gear', view: settingsView },
+/** 작은 탭 = 화면 하나 */
+const SUBS = {
+  calendar: { label: '캘린더', icon: 'calendar', view: calendarView },
+  today: { label: '오늘', icon: 'sword', view: todayView },
+  deco: { label: '꾸미기', icon: 'piece', view: decoView },
+  dungeon: { label: '던전', icon: 'dungeon', view: dungeonView },
+  ranking: { label: '랭킹', icon: 'trophy', view: rankingView },
+  bag: { label: '가방', icon: 'bag', view: bagView },
+  forge: { label: '대장간', icon: 'flame', view: forgeView },
+  shop: { label: '상점', icon: 'shop', view: shopView },
+  auction: { label: '경매장', icon: 'coin', view: auctionView },
+  'set-graphic': { label: '그래픽', icon: 'star', view: settingsViews.graphic },
+  'set-notify': { label: '알림', icon: 'chat', view: settingsViews.notify },
+  'set-widget': { label: '위젯', icon: 'pin', view: settingsViews.widget },
+  'set-schedule': { label: '일정', icon: 'calendar', view: settingsViews.schedule },
+  'set-account': { label: '계정', icon: 'crown', view: settingsViews.account },
+};
+/** 아래 탭 4개 = 묶음. 묶음을 누르면 그 묶음에서 마지막으로 본 작은 탭으로 */
+const GROUPS = [
+  { key: 'plan', label: '일정', icon: 'calendar', subs: ['calendar', 'today', 'deco'] },
+  { key: 'adventure', label: '모험', icon: 'dungeon', subs: ['dungeon', 'ranking'] },
+  { key: 'hero', label: '용사', icon: 'bag', subs: ['bag', 'forge', 'shop', 'auction'] },
+  { key: 'settings', label: '설정', icon: 'gear', subs: ['set-graphic', 'set-notify', 'set-widget', 'set-schedule', 'set-account'] },
 ];
+const groupOf = (sub) => GROUPS.find((g) => g.subs.includes(sub)) || GROUPS[0];
+/** 탭 이름(작은 탭 또는 묶음, 예전 저장의 'settings' 포함) → 작은 탭 */
+function resolveTab(key, last) {
+  if (SUBS[key]) return key;
+  const g = GROUPS.find((x) => x.key === key);
+  if (!g) return null;
+  return last && g.subs.includes(last[g.key]) ? last[g.key] : g.subs[0];
+}
+/** 묶음 배지: 숫자는 더하고, 숫자가 없으면 '!' */
+function groupBadge(g, badges) {
+  let n = 0;
+  let bang = false;
+  for (const k of g.subs) {
+    const b = badges[k];
+    if (typeof b === 'number') n += b;
+    else if (b) bang = true;
+  }
+  return n || (bang ? '!' : 0);
+}
+const badgeText = (b) => (b > 99 ? '99+' : b);
 
 const UI_KEY = 'calendar-rpg-widget-ui';
 const $ = (id) => document.getElementById(id);
@@ -48,6 +83,13 @@ async function main() {
   const api = await resolveApi();
   const init = await api.init();
   const saved = loadUi();
+  const lastSubs = Object.fromEntries(GROUPS.map((g) => [g.key, g.subs.includes((saved.subs || {})[g.key]) ? saved.subs[g.key] : g.subs[0]]));
+
+  // 묶음 안의 작은 탭 줄 (본문 바로 위). ctx 보다 먼저 만들어 둔다 (처음 실행 때 '새 장비' 정리가 탭을 다시 그림)
+  const subEl = document.createElement('nav');
+  subEl.id = 'subtabs';
+  subEl.className = 'subtabs';
+  $('view').before(subEl);
 
   const ctx = {
     api,
@@ -55,7 +97,8 @@ async function main() {
     isWeb: init.platform === 'web',
     today: dayKey(Date.now(), init.state.settings.dayStartHour),
     ui: {
-      tab: TABS.some((t) => t.key === saved.tab) ? saved.tab : 'calendar',
+      tab: resolveTab(saved.tab, lastSubs) || 'calendar',
+      subs: lastSubs,
       compact: Boolean(saved.compact),
       invSort: saved.invSort || 'rarity',
       invFilter: 'all',
@@ -68,7 +111,7 @@ async function main() {
     saveUi() {
       try {
         localStorage.setItem(UI_KEY, JSON.stringify({
-          tab: ctx.ui.tab, compact: ctx.ui.compact, invSort: ctx.ui.invSort, seen: [...ctx.ui.seen].slice(-400),
+          tab: ctx.ui.tab, subs: ctx.ui.subs, compact: ctx.ui.compact, invSort: ctx.ui.invSort, seen: [...ctx.ui.seen].slice(-400),
         }));
       } catch {
         // 저장소 사용 불가 → 무시
@@ -208,18 +251,15 @@ async function main() {
     $('xp-fill').style.width = `${Math.min(100, (st.xp / st.xpNext) * 100)}%`;
     $('xp-text').textContent = `${st.xp} / ${st.xpNext} EXP`;
     $('gold').textContent = s.hero.gold.toLocaleString('ko-KR');
-    // 달력조각 (누르면 상점 › 꾸미기)
+    // 달력조각 (누르면 일정 › 꾸미기)
     let pieces = document.getElementById('pieces-wrap');
     if (!pieces) {
       pieces = document.createElement('span');
       pieces.id = 'pieces-wrap';
       pieces.className = 'pieces';
-      pieces.title = '달력조각 · 상점 › 꾸미기에서 달력 테마 · 글꼴 · 글색 · 싸인펜을 사요';
+      pieces.title = '달력조각 · 일정 › 꾸미기에서 달력 테마 · 글꼴 · 글색 · 싸인펜을 사요';
       pieces.innerHTML = `${uiIcon('piece', 1)}<b id="pieces"></b>`;
-      pieces.addEventListener('click', () => {
-        ctx.ui.shopMode = 'deco';
-        switchTab('shop');
-      });
+      pieces.addEventListener('click', () => switchTab('deco'));
       $('gold-wrap').after(pieces);
     }
     $('pieces').textContent = s.deco.pieces.toLocaleString('ko-KR');
@@ -228,8 +268,10 @@ async function main() {
     const done = dailies.filter((d) => isDailyDone(d, ctx.today)).length + tasks.filter((x) => isTaskDone(x, ctx.today)).length;
     $('today-prog').textContent = `${done}/${dailies.length + tasks.length}`;
     $('btn-pin').classList.toggle('on', s.settings.widgetAlwaysOnTop);
-    // 웹(모바일 시안)에서는 보는 사람의 화면 테마를 따른다
+    // Windows는 위젯 테마, 웹 · 안드로이드는 '기기 설정'(보는 사람의 화면 테마)이 기본이고 다크 · 라이트를 고를 수 있다
     if (!ctx.isWeb) document.documentElement.dataset.theme = s.settings.theme;
+    else if (s.settings.appTheme === 'dark' || s.settings.appTheme === 'light') document.documentElement.dataset.theme = s.settings.appTheme;
+    else delete document.documentElement.dataset.theme;
     document.documentElement.style.setProperty('--opacity', String(s.settings.widgetOpacity));
     setSoundEnabled(s.settings.sound);
     renderHp();
@@ -247,7 +289,7 @@ async function main() {
   if (api.onHp) api.onHp((v) => { hpInfo = v; renderHp(); });
   if (api.getHp) api.getHp().then((v) => { if (v) { hpInfo = v; renderHp(); } }).catch(() => {});
 
-  /* ── 탭 ───────────────────────────── */
+  /* ── 탭: 아래 탭 4묶음 + 묶음 안의 작은 탭 ─────────── */
   function renderTabs() {
     const unseen = ctx.state.inventory.filter((it) => !ctx.ui.seen.has(it.id)).length;
     const dailies = dailiesForDay(ctx.state, ctx.today);
@@ -256,26 +298,41 @@ async function main() {
     const w = fieldBossWindow(Date.now());
     const fb = ctx.state.fieldBoss;
     const bossCall = w.phase === 'open' && !(fb.enteredAt && fb.day === w.day);
-    const badges = { bag: unseen || (jobReady(ctx.state) ? '!' : 0), today: left, dungeon: bossCall ? '!' : 0, shop: ctx.state.auction.mailbox.length };
-    $('tabs').innerHTML = TABS.map((tab) => `
-      <button data-tab="${tab.key}" class="${ctx.ui.tab === tab.key ? 'active' : ''}" title="${tab.label} (Ctrl+${TABS.indexOf(tab) + 1})">
-        ${uiIcon(tab.icon, 2)}<span>${tab.label}</span>
-        ${badges[tab.key] ? `<span class="badge">${badges[tab.key] > 99 ? '99+' : badges[tab.key]}</span>` : ''}
-      </button>`).join('');
+    const badges = { bag: unseen || (jobReady(ctx.state) ? '!' : 0), today: left, dungeon: bossCall ? '!' : 0, auction: ctx.state.auction.mailbox.length };
+    const cur = groupOf(ctx.ui.tab);
+    $('tabs').innerHTML = GROUPS.map((g, i) => {
+      const b = groupBadge(g, badges);
+      return `
+      <button data-tab="${g.key}" class="${g === cur ? 'active' : ''}" title="${g.label} (Ctrl+${i + 1})">
+        ${uiIcon(g.icon, 2)}<span>${g.label}</span>
+        ${b ? `<span class="badge">${badgeText(b)}</span>` : ''}
+      </button>`;
+    }).join('');
+    subEl.dataset.group = cur.key;
+    subEl.style.setProperty('--n', String(cur.subs.length));
+    subEl.innerHTML = cur.subs.map((k) => {
+      const t = SUBS[k];
+      const b = badges[k];
+      return `<button data-tab="${k}" class="${k === ctx.ui.tab ? 'active' : ''}">${uiIcon(t.icon, 1)}<span>${t.label}</span>${b ? `<span class="badge-dot">${badgeText(b)}</span>` : ''}</button>`;
+    }).join('');
   }
 
   function switchTab(key) {
-    if (!TABS.some((t) => t.key === key)) return;
-    ctx.ui.tab = key;
+    const sub = resolveTab(key, ctx.ui.subs);
+    if (!sub) return;
+    ctx.ui.tab = sub;
+    ctx.ui.subs[groupOf(sub).key] = sub;
     ctx.saveUi();
     renderTabs();
     renderView(true, { resetScroll: true });
   }
 
-  $('tabs').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-tab]');
-    if (b) switchTab(b.dataset.tab);
-  });
+  for (const nav of [$('tabs'), subEl]) {
+    nav.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-tab]');
+      if (b) switchTab(b.dataset.tab);
+    });
+  }
 
   /* ── 본문 ─────────────────────────── */
   const viewEl = $('view');
@@ -283,7 +340,7 @@ async function main() {
   let lastTab = null;
 
   function currentView() {
-    return TABS.find((t) => t.key === ctx.ui.tab).view;
+    return SUBS[ctx.ui.tab].view;
   }
 
   function renderView(force = false, { resetScroll = false } = {}) {
@@ -341,10 +398,17 @@ async function main() {
     if (view.onWheel) view.onWheel(e, ctx);
   }, { passive: false });
 
+  // Ctrl+1~4: 아래 탭 묶음 · Ctrl+Tab: 묶음 안의 다음 작은 탭 (Shift는 이전)
   document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && !e.altKey && /^[1-7]$/.test(e.key)) {
+    if (!e.ctrlKey || e.altKey) return;
+    if (/^[1-4]$/.test(e.key)) {
       e.preventDefault();
-      switchTab(TABS[Number(e.key) - 1].key);
+      switchTab(GROUPS[Number(e.key) - 1].key);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const g = groupOf(ctx.ui.tab);
+      const i = g.subs.indexOf(ctx.ui.tab);
+      switchTab(g.subs[(i + (e.shiftKey ? -1 : 1) + g.subs.length) % g.subs.length]);
     }
   });
 
@@ -498,6 +562,12 @@ async function main() {
   // 채팅(아래 한 줄 + 채팅 창), 안드로이드 뒤로 가기: 던전 전투 화면이면 허브로
   ctx.chat = mountChat(ctx, api, { openGuilds });
   window.__calendarRpgBack = () => closeEditorOverlay() || (ctx.ui.tab === 'dungeon' && dungeonBack(ctx));
+  // 안드로이드 뒤로 가기: 일정 › 캘린더가 아니면 그리로 (옮겼으면 true)
+  window.__calendarRpgHome = () => {
+    if (ctx.ui.tab === 'calendar') return false;
+    switchTab('calendar');
+    return true;
+  };
 
   // 날짜가 바뀌었는지 1분마다 확인 (화면 갱신). 필드 보스 '!' 표시, 경매장 판매 판정도 같이
   setInterval(() => {

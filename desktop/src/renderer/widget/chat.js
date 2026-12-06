@@ -155,7 +155,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
             return `<li class="${me ? 'me' : ''} ${m.from ? '' : 'sys'}">${name ? `<b class="who">${esc(name)}${gg && ch !== 'guild' ? `<small style="color:${gg.color}"> ${esc(gg.name)}</small>` : ''}</b>` : ''}<span class="txt">${esc(m.text)}</span><time>${timeOf(m.at)}</time></li>`;
           }).join('');
           let hint = '';
-          if (ch === 'party' && !s.social.party.length) hint = '파티가 없어요. 던전 탭에서 파티원을 초대하면 파티 채팅을 할 수 있어요.';
+          if (ch === 'party' && !s.social.party.length) hint = '파티가 없어요. 모험 › 던전에서 파티원을 초대하면 파티 채팅을 할 수 있어요.';
           if (ch === 'guild' && !s.social.guild) hint = '길드에 가입하면 길드원과 대화할 수 있어요. <button class="btn small primary" data-a="guilds">길드 찾기</button>';
           empty.hidden = !hint;
           empty.innerHTML = hint;
@@ -279,7 +279,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
     const tag = mins > 0 && mins <= 5 ? `soon|${w.day}` : w.phase === 'open' ? `open|${w.day}` : '';
     if (tag && tag !== announced) {
       announced = tag;
-      push('system', null, tag.startsWith('soon') ? `곧 ${FIELD_BOSS.name}이(가) 나타나요! (오후 9시)` : `${FIELD_BOSS.name} 출현! 던전 탭에서 입장하세요 (5분)`);
+      push('system', null, tag.startsWith('soon') ? `곧 ${FIELD_BOSS.name}이(가) 나타나요! (오후 9시)` : `${FIELD_BOSS.name} 출현! 모험 › 던전에서 입장하세요 (5분)`);
     }
     setTimeout(loop, 7000 + rng.next() * 9000);
   };

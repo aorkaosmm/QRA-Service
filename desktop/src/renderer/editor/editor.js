@@ -334,7 +334,7 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
     },
     close: () => close(),
     lock: async () => {
-      if (!(await confirmDialog('관리자 모드를 끌까요?<br><span style="color:var(--muted)">다시 켜려면 설정에서 관리자 키를 넣어요.</span>', { ok: '끄기', danger: true }))) return;
+      if (!(await confirmDialog('관리자 모드를 끌까요?<br><span style="color:var(--muted)">다시 켜려면 설정 › 계정에서 관리자 키를 넣어요.</span>', { ok: '끄기', danger: true }))) return;
       await run('admin/lock', {}, '관리자 모드를 껐어요');
     },
     revert: (el) => clean(el.dataset.sec),
@@ -890,7 +890,7 @@ function decoHtml() {
       <button type="button" class="btn small ghost" data-ed="deco-ex">오늘 교환 횟수 되돌리기</button>
     </div>
     ${actions('deco', 'save-deco')}
-    <p class="ed-note">테마 · 글꼴 · 글색 · 싸인펜은 상점 › 꾸미기에서 골라 써요.</p>`;
+    <p class="ed-note">테마 · 글꼴 · 글색 · 싸인펜은 일정 › 꾸미기에서 골라 써요.</p>`;
 }
 
 function playHtml() {

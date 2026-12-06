@@ -1,4 +1,4 @@
-// 대장간 (상점 탭 안): 강화 · 돌파 · 각성 · 잠재능력(큐브)
+// 대장간 (용사 › 대장간): 강화 · 돌파 · 각성 · 잠재능력(큐브)
 import { RARITIES, SLOTS, SLOT_ORDER } from '../../../core/constants.js';
 import {
   ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
@@ -269,7 +269,6 @@ export const forgeActions = {
 /** 장비 상세 등에서 대장간으로 */
 export function openForgeFor(ctx, id, tab = 'enhance') {
   forgeSelect(ctx, id, tab);
-  ctx.ui.shopMode = 'forge';
-  if (ctx.switchTab) ctx.switchTab('shop');
+  if (ctx.switchTab) ctx.switchTab('forge');
 }
 

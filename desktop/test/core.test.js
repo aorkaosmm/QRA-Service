@@ -362,6 +362,13 @@ test('데이터 교체·초기화 액션', () => {
   assert.equal(t.settings.spawnRate, 'high');
   assert.equal(t.settings.widgetOpacity, 0.5);
   assert.equal(t.settings.bogus, undefined);
+  // 웹 · 안드로이드 앱 테마: 기본은 기기 설정, 다크 · 라이트만 받고 나머지는 기본값
+  assert.equal(t.settings.appTheme, 'system');
+  t = act(t, 'settings/update', { patch: { appTheme: 'light' } }).state;
+  assert.equal(t.settings.appTheme, 'light');
+  t = act(t, 'settings/update', { patch: { appTheme: 'neon' } }).state;
+  assert.equal(t.settings.appTheme, 'system');
+  assert.equal(migrate({ ...JSON.parse(JSON.stringify(copy)), settings: { theme: 'light' } }).settings.appTheme, 'system');
   const r = act(t, 'data/reset', {}).state;
   assert.equal(r.hero.gold, 30);
   assert.equal(r.settings.spawnRate, 'high');

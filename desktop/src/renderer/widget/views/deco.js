@@ -1,4 +1,4 @@
-// 상점 › 꾸미기: 달력조각 교환(하루 한도) · 미리보기 · 달력 꾸미기 상점(테마 · 글꼴 · 글색 · 싸인펜 강도 · 싸인펜 색)
+// 일정 › 꾸미기: 달력조각 교환(하루 한도) · 미리보기 · 달력 꾸미기 상점(테마 · 글꼴 · 글색 · 싸인펜 강도 · 싸인펜 색)
 import { GEM_ORDER, WEEKDAYS_KO } from '../../../core/constants.js';
 import {
   DECO_CATS, DECO_ITEMS, DECO_EXCHANGE, PERFECT_DAY_PIECES, DECO_TOTAL_PRICE, decoItem, decoOwns, exchangeLeft,

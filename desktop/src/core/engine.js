@@ -1079,7 +1079,7 @@ function adminRefill(s, c, maxHpBefore, p) {
 }
 
 function needAdmin(s) {
-  if (!isAdmin(s)) throw new ActionError('관리자 모드에서만 할 수 있어요. 설정에서 관리자 키를 넣어 주세요.');
+  if (!isAdmin(s)) throw new ActionError('관리자 모드에서만 할 수 있어요. 설정 › 계정에서 관리자 키를 넣어 주세요.');
 }
 
 /** 관리자 편집기의 장비 값 반영 (준 값만) */
@@ -1581,6 +1581,7 @@ function cleanSetting(key, v) {
     case 'spawnRate': return BATTLE.spawnRates[v] ? v : def;
     case 'widgetOpacity': return Math.min(1, Math.max(0.5, Number(v) || def));
     case 'theme': return v === 'light' ? 'light' : 'dark';
+    case 'appTheme': return ['system', 'dark', 'light'].includes(v) ? v : def;
     case 'notifyLeadMinutes': return [0, 5, 10, 15, 30].includes(Number(v)) ? Number(v) : def;
     default: return typeof def === 'boolean' ? Boolean(v) : def;
   }

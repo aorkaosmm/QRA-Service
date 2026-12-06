@@ -1,4 +1,4 @@
-// 던전 탭: 필드 보스(매일 21시) · 요일 던전(하루 1시간) · 레이드(입장권), 파티 · 길드 · 보석 지갑
+// 던전 (모험 › 던전): 필드 보스(매일 21시) · 요일 던전(하루 1시간) · 레이드(입장권), 파티 · 길드 · 보석 지갑
 import {
   GEMS, GEM_ORDER, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, DAY_DUNGEON, DAY_DUNGEONS, SLOT_ORDER, WEEKDAYS_KO, RARITIES, RARITY_ORDER,
 } from '../../../core/constants.js';

@@ -1,4 +1,4 @@
-// 가방 탭: 용사 능력치, 장착 슬롯, 장비 목록
+// 가방 (용사 › 가방): 용사 능력치, 장착 슬롯, 장비 목록
 import { SLOTS, SLOT_ORDER, RARITIES, PITY } from '../../../core/constants.js';
 import { heroStats, combatPower } from '../../../core/progression.js';
 import { WEAPON_LABELS } from '../../../core/jobs.js';

@@ -1,4 +1,4 @@
-// 오늘 탭: 진행도, 빠른 추가, 일정·할 일·일일임무(분류별)
+// 오늘 (일정 › 오늘): 진행도, 빠른 추가, 일정·할 일·일일임무(분류별)
 import { CATEGORIES, CATEGORY_ORDER } from '../../../core/constants.js';
 import { dailiesForDay, isDailyDone, overdueTodos, isTaskDone } from '../../../core/selectors.js';
 import { formatKo } from '../../../core/dates.js';

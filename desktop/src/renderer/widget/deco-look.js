@@ -1,5 +1,5 @@
 // 달력 꾸미기를 화면에 입히기: 지금 쓰는 꾸미기(use) → 클래스 + CSS 변수.
-// 달력 · 오늘 탭(#view)과 상점 미리보기가 같은 함수를 쓴다. 실제 모양은 widget.css 의 .deco-* 규칙.
+// 달력 · 오늘 탭(#view)과 꾸미기 미리보기가 같은 함수를 쓴다. 실제 모양은 widget.css 의 .deco-* 규칙.
 import { DECO_DEFAULT_USE, DECO_MARKER_COLORS, MARKER_DARK_MUL, decoItem } from '../../core/deco.js';
 import { rgba } from '../../shared/job-looks.js';
 
