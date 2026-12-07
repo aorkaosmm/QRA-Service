@@ -24,7 +24,7 @@ import {
 import { findPlayer, playersById, guildById } from './world.js';
 import { normalizeUrl, URL_MAX } from './links.js';
 import { CIRCLE_KEYS, FRIEND_MAX, SHARED_MAX, SHARED_KEEP_DAYS, circleLabel } from './social.js';
-import { AUCTION, marketSlot, findBotListing, listingValue, saleDelayMs, buyerName } from './market.js';
+import { AUCTION, listingValue } from './market.js';
 import {
   ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, POT_OPTIONS, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
   canAwakenRarity, awakenCost, potUnlockCost, rollUnlockGrade, rollPotLines, cubeCost, rollCube, potLineCount,
@@ -182,6 +182,14 @@ export function migrate(raw, now = Date.now()) {
   s.job.weapons = Array.isArray(raw.job && raw.job.weapons) ? raw.job.weapons.filter((id) => JOBS[id]) : s.job.path.slice(0, 1);
   for (const k of ['listings', 'mailbox']) if (!Array.isArray(s.auction[k])) s.auction[k] = [];
   if (!s.auction.bought || typeof s.auction.bought !== 'object') s.auction.bought = {};
+  // 가상 경매장 때 올린 매물(서버 번호 없음)은 정산함으로 돌려준다
+  if (s.auction.listings.some((l) => l && !('serverId' in l))) {
+    s.auction = { ...s.auction, listings: s.auction.listings.filter((l) => 'serverId' in l), mailbox: [...s.auction.mailbox] };
+    for (const l of (raw.auction && raw.auction.listings) || []) {
+      if (!l || 'serverId' in l) continue;
+      s.auction.mailbox.push({ id: newId('m_'), kind: l.kind, item: l.item, gem: l.gem, qty: l.qty, text: `${l.kind === 'gem' ? '보석' : (l.item && l.item.name) || '장비'} · 경매장이 실서버로 바뀌어 돌려받음`, at: now });
+    }
+  }
   // 저장 버전 1 → 2: 장비 옵션 표가 바뀌었다 (숨은 아이템 레벨 · 티어별 새 수치). 받은 원본은 건드리지 않고 복사해서 고친다
   if ((Number(raw.version) || 1) < 2) {
     s.inventory = structuredClone(s.inventory);
@@ -743,27 +751,32 @@ const HANDLERS = {
 
 
 
-  /* 경매장 (지금은 가상 플레이어와 거래) */
+  /* 경매장 (실서버 거래소): 서버에서 먼저 사고 · 올리고 · 취소한 뒤, 그 결과를 저장에 반영한다 */
+  /** 서버에서 산 매물을 받는다 (payload.listing = market_buy 결과) */
   'auction/buy'(s, p, c) {
-    const l = findBotListing(p.id);
-    if (!l) throw new ActionError('매물을 찾을 수 없어요.');
-    const key = String(p.id).split('|')[1];
-    if (key !== marketSlot(c.now).key && key !== marketSlot(c.now - 3600 * 1000).key) throw new ActionError('이미 내려간 매물이에요. 목록을 새로 볼게요.');
-    if (s.auction.bought[p.id]) throw new ActionError('이미 팔린 매물이에요.');
-    if (l.kind === 'item' && s.inventory.length >= INVENTORY_CAP) throw new ActionError('가방이 가득 찼어요.');
-    spendGold(s, l.price);
-    s.auction.bought[p.id] = c.today;
+    const l = p.listing;
+    if (!l || !l.ok || (l.kind !== 'item' && l.kind !== 'gem')) throw new ActionError('매물을 찾을 수 없어요.');
+    const price = Math.max(0, Math.floor(Number(l.price) || 0));
+    spendGold(s, price);
     s.stats.auctionBought += 1;
     let item = null;
+    let gem = null;
+    let qty = 0;
     if (l.kind === 'gem') {
-      s.gems[l.gem] = (s.gems[l.gem] || 0) + l.qty;
+      if (!GEMS[l.gem]) throw new ActionError('보석을 알 수 없어요.');
+      gem = l.gem;
+      qty = Math.max(1, Math.floor(Number(l.qty) || 1));
+      s.gems[gem] = (s.gems[gem] || 0) + qty;
     } else {
       item = { ...structuredClone(l.item), id: newId('it_'), createdAt: c.now, source: 'auction', locked: false };
-      s.inventory.push(item);
+      delete item.potNext;
+      if (!SLOTS[item.slot] || !RARITIES[item.rarity]) throw new ActionError('장비 정보가 이상해요.');
+      if (s.inventory.length < INVENTORY_CAP) s.inventory.push(item);
+      else mail(s, { kind: 'item', item, text: `${item.name} 구매 (가방이 가득 차서 정산함으로)`, at: c.now });
     }
-    const name = l.kind === 'gem' ? `${GEMS[l.gem].label} ${l.qty}개` : l.item.name;
-    pushLog(s, c.now, { kind: 'auction', text: `경매장 구매: ${name} (-${l.price}G)`, rarity: item ? item.rarity : undefined });
-    c.events.push({ type: 'auctionBuy', id: p.id, name, price: l.price, item, gem: l.gem, qty: l.qty, seller: l.seller });
+    const name = l.kind === 'gem' ? `${GEMS[gem].label} ${qty}개` : item.name;
+    pushLog(s, c.now, { kind: 'auction', text: `경매장 구매: ${name} (-${price}G)`, rarity: item ? item.rarity : undefined });
+    c.events.push({ type: 'auctionBuy', id: l.id, name, price, item, gem, qty, seller: l.seller_name || '' });
   },
   'auction/list'(s, p, c) {
     if (s.auction.listings.length >= AUCTION.maxListings) throw new ActionError(`경매장에는 ${AUCTION.maxListings}개까지 올릴 수 있어요.`);
@@ -790,20 +803,42 @@ const HANDLERS = {
     else s.gems[listing.gem] -= listing.qty;
     const id = newId('al_');
     const value = listingValue(listing, c.today);
-    const delay = saleDelayMs(`${s.profile.seed}|${id}`, price / value);
     const expiresAt = c.now + hours * 3600 * 1000;
-    const sellAt = delay !== null && c.now + delay < expiresAt ? c.now + delay : null;
-    s.auction.listings.push({ id, ...listing, price, fee, hours, value, createdAt: c.now, expiresAt, sellAt });
+    // 서버에 올라가면 serverId 가 붙는다 (auction/linked). 팔렸는지는 서버가 알려 준다 (auction/sold)
+    s.auction.listings.push({ id, ...listing, price, fee, hours, value, createdAt: c.now, expiresAt, sellAt: null, serverId: null });
     c.events.push({ type: 'auctionListed', id, name: listingName(listing), price, fee });
   },
   'auction/cancel'(s, p, c) {
     const l = s.auction.listings.find((x) => x.id === p.id);
     if (!l) throw new ActionError('등록한 매물을 찾을 수 없어요.');
     s.auction.listings = s.auction.listings.filter((x) => x.id !== l.id);
-    if (l.kind === 'gem') s.gems[l.gem] = (s.gems[l.gem] || 0) + l.qty;
+    if (p.refundFee) s.hero.gold += l.fee || 0; // 서버에 올리지 못함: 등록비도 돌려준다
+    if (p.expired) mail(s, { kind: l.kind, item: l.item, gem: l.gem, qty: l.qty, text: `${listingName(l)} 기간 만료`, at: c.now });
+    else if (l.kind === 'gem') s.gems[l.gem] = (s.gems[l.gem] || 0) + l.qty;
     else if (s.inventory.length < INVENTORY_CAP) s.inventory.push(l.item);
     else mail(s, { kind: 'item', item: l.item, text: `${l.item.name} 등록 취소`, at: c.now });
-    c.events.push({ type: 'auctionCancel', id: l.id, name: listingName(l) });
+    c.events.push({ type: p.expired ? 'auctionExpired' : 'auctionCancel', id: l.id, name: listingName(l), refund: Boolean(p.refundFee) });
+  },
+  /** 서버에 올라간 매물 번호를 붙인다 */
+  'auction/linked'(s, p) {
+    const l = s.auction.listings.find((x) => x.id === p.id);
+    if (!l) throw new ActionError('등록한 매물을 찾을 수 없어요.');
+    l.serverId = String(p.serverId || '');
+  },
+  /** 서버에서 다른 용사가 산 내 매물 → 수수료를 뺀 골드를 정산함으로 (payload.sales = market_claim 결과) */
+  'auction/sold'(s, p, c) {
+    for (const sale of Array.isArray(p.sales) ? p.sales : []) {
+      const l = s.auction.listings.find((x) => x.serverId && x.serverId === sale.id);
+      const price = Math.max(0, Math.floor(Number(sale.price) || 0));
+      const net = price - Math.round(price * AUCTION.commission);
+      const name = l ? listingName(l) : String(sale.name || '매물');
+      const buyer = String(sale.buyer_name || '다른 용사');
+      if (l) s.auction.listings = s.auction.listings.filter((x) => x.id !== l.id);
+      mail(s, { kind: 'gold', amount: net, text: `${name} 판매 · ${buyer}님 구매`, at: c.now });
+      s.stats.auctionSold += 1;
+      pushLog(s, c.now, { kind: 'auction', text: `경매장 판매: ${name} (+${net}G, 정산함)` });
+      c.events.push({ type: 'auctionSold', id: l ? l.id : sale.id, name, price, net, buyer });
+    }
   },
   'auction/claim'(s, p, c) {
     const targets = p.id ? s.auction.mailbox.filter((m) => m.id === p.id) : [...s.auction.mailbox];
@@ -1557,21 +1592,7 @@ function mail(s, entry) {
 
 /** 팔렸거나 기간이 끝난 내 매물을 정산함으로, 오래된 구매 기록 정리 */
 function settleAuction(s, c) {
-  for (const l of [...s.auction.listings]) {
-    if (l.sellAt && c.now >= l.sellAt) {
-      const net = l.price - Math.round(l.price * AUCTION.commission);
-      const buyer = buyerName(`${s.profile.seed}|${l.id}`);
-      s.auction.listings = s.auction.listings.filter((x) => x.id !== l.id);
-      mail(s, { kind: 'gold', amount: net, text: `${listingName(l)} 판매 · ${buyer}님 구매`, at: l.sellAt });
-      s.stats.auctionSold += 1;
-      pushLog(s, c.now, { kind: 'auction', text: `경매장 판매: ${listingName(l)} (+${net}G, 정산함)` });
-      c.events.push({ type: 'auctionSold', id: l.id, name: listingName(l), price: l.price, net, buyer });
-    } else if (c.now >= l.expiresAt) {
-      s.auction.listings = s.auction.listings.filter((x) => x.id !== l.id);
-      mail(s, { kind: l.kind, item: l.item, gem: l.gem, qty: l.qty, text: `${listingName(l)} 기간 만료`, at: l.expiresAt });
-      c.events.push({ type: 'auctionExpired', id: l.id, name: listingName(l) });
-    }
-  }
+  // 판매 · 기간 만료는 서버가 정한다 (auction/sold · 만료 회수). 여기서는 예전 구매 기록만 정리
   const keep = addDays(c.today, -1);
   for (const [id, day] of Object.entries(s.auction.bought)) if (day < keep) delete s.auction.bought[id];
 }

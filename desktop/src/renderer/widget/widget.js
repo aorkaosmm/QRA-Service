@@ -28,6 +28,7 @@ import { paintDeco } from './deco-look.js';
 import { ensureLogin, getAuth } from './login.js';
 import { TEST_PERIOD, TEST_GRANT } from '../../core/engine.js';
 import { createSync } from '../shared/cloud-sync.js';
+import { createMarket } from '../shared/market-live.js';
 import { APP_NAME, navLabel, getLang, t as tr } from '../shared/i18n.js';
 
 /** 작은 탭 = 화면 하나 */
@@ -651,8 +652,11 @@ async function main() {
   }
   function startSync() {
     if (ctx.sync) { ctx.sync.dispose(); ctx.sync = null; }
+    ctx.market = null;
+    ctx.ui.mk = null;
     const auth = getAuth();
     if (!auth.cloud || !ctx.session) return;
+    ctx.market = createMarket({ cloud: auth, ctx });
     let storage = null;
     try { storage = window.localStorage; } catch { storage = null; }
     ctx.sync = createSync({
@@ -663,7 +667,7 @@ async function main() {
         if (box) box.textContent = syncStatusText(ctx);
       },
     });
-    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => testGrant());
+    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => testGrant()).then(() => ctx.market && ctx.market.reconcile()).catch(() => {});
   }
   /** 테스트 기간: 로그인할 때마다 안내 팝업 + 모든 재화 · 만렙 지급 */
   async function testGrant() {
@@ -695,8 +699,7 @@ async function main() {
   // 날짜가 바뀌었는지 1분마다 확인 (화면 갱신). 필드 보스 '!' 표시, 경매장 판매 판정도 같이
   setInterval(() => {
     renderTabs();
-    const nowMs = Date.now();
-    if (ctx.state.auction.listings.some((l) => (l.sellAt && nowMs >= l.sellAt) || nowMs >= l.expiresAt)) ctx.act('system/tick', {});
+    if (ctx.market && ctx.state.auction.listings.length) ctx.market.reconcile().catch(() => {});
     const now = dayKey(Date.now(), ctx.state.settings.dayStartHour);
     if (now !== ctx.today) {
       ctx.today = now;

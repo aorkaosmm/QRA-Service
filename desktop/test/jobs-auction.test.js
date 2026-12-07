@@ -11,7 +11,7 @@ import {
 import { simulateFieldBoss } from '../src/core/adventure.js';
 import { worldPlayers, playerView } from '../src/core/world.js';
 import {
-  AUCTION, botListings, findBotListing, marketSlot, marketValue, gemPrice, saleDelayMs,
+  AUCTION, botListings, findBotListing, marketSlot, marketValue, gemPrice,
 } from '../src/core/market.js';
 
 const at = (h, m = 0, d = 28) => new Date(2026, 10, d, h, m, 0).getTime();
@@ -162,50 +162,49 @@ test('가상 매물: 같은 시간대는 같고, id 로 다시 찾을 수 있다
   assert.ok(gemPrice('ruby', '2026-11-28') >= 8 && gemPrice('ruby', '2026-11-28') <= 13);
 });
 
-test('경매장 구매: 골드를 내고 새 id 로 가방에, 같은 매물은 한 번만', () => {
+test('경매장 구매(실서버): 서버에서 산 매물을 골드를 내고 새 id 로 받는다', () => {
   let s = hero(12, 100000);
-  const list = botListings(marketSlot(NOW).key, 12);
-  const it = list.find((l) => l.kind === 'item');
-  const gem = list.find((l) => l.kind === 'gem');
-  const r = act(s, 'auction/buy', { id: it.id });
+  const sample = botListings(marketSlot(NOW).key, 12).find((l) => l.kind === 'item');
+  const listing = { ok: true, id: 'srv-1', kind: 'item', item: sample.item, price: 1234, seller_name: '다른용사' };
+  const r = act(s, 'auction/buy', { listing });
   s = r.state;
-  const got = s.inventory.find((x) => x.name === it.item.name && x.source === 'auction');
-  assert.ok(got && got.id !== it.item.id);
-  assert.equal(s.hero.gold, 100000 - it.price);
-  assert.throws(() => act(s, 'auction/buy', { id: it.id }), /이미 팔린/);
-  const before = s.gems[gem.gem];
-  s = act(s, 'auction/buy', { id: gem.id }).state;
-  assert.equal(s.gems[gem.gem], before + gem.qty);
-  // 두 시간 지나면 그 매물은 내려감
-  assert.throws(() => act(s, 'auction/buy', { id: list[5].id }, NOW + 2 * H), /내려간/);
+  const got = s.inventory.find((x) => x.source === 'auction');
+  assert.ok(got && got.id !== sample.item.id && got.name === sample.item.name);
+  assert.equal(s.hero.gold, 100000 - 1234);
+  const ruby = s.gems.ruby;
+  s = act(s, 'auction/buy', { listing: { ok: true, id: 'srv-2', kind: 'gem', gem: 'ruby', qty: 7, price: 70 } }).state;
+  assert.equal(s.gems.ruby, ruby + 7);
+  assert.throws(() => act(hero(12, 10), 'auction/buy', { listing }), /골드/);
+  assert.throws(() => act(s, 'auction/buy', { listing: { ok: false } }), /찾을 수 없/);
 });
 
-test('경매장 판매: 싸게 올리면 금방 팔려 정산함에, 수수료 5%', () => {
+test('경매장 판매(실서버): 올리면 가방에서 빠지고, 서버 번호가 붙고, 팔리면 수수료 5%를 뺀 골드가 정산함에', () => {
   let s = hero(12, 1000);
   const item = s.inventory.find((x) => x.slot === 'weapon');
   s.hero.equipment.weapon = null;
   assert.throws(() => act(s, 'auction/list', { itemId: 'nope', price: 10, hours: 12 }), /찾을 수 없/);
-  const value = marketValue(item);
-  const price = Math.max(1, Math.floor(value * 0.5));
-  const r = act(s, 'auction/list', { itemId: item.id, price, hours: 12 });
-  s = r.state;
+  const price = 500;
+  s = act(s, 'auction/list', { itemId: item.id, price, hours: 12 }).state;
   const l = s.auction.listings[0];
   assert.ok(!s.inventory.some((x) => x.id === item.id), '올린 장비는 가방에서 빠진다');
   assert.equal(s.hero.gold, 1000 - Math.max(AUCTION.minFee, Math.round(price * AUCTION.feeRate)));
-  assert.ok(l.sellAt && l.sellAt - NOW <= 10 * 60 * 1000, '시세의 절반이면 10분 안에 팔림');
-  const t = act(s, 'system/tick', {}, NOW + 11 * 60 * 1000);
+  assert.equal(l.sellAt, null, '저절로 팔리지 않는다');
+  s = act(s, 'system/tick', {}, NOW + 13 * H).state;
+  assert.equal(s.auction.listings.length, 1, '기간 만료도 서버가 정한다');
+  s = act(s, 'auction/linked', { id: l.id, serverId: 'srv-9' }).state;
+  const t = act(s, 'auction/sold', { sales: [{ id: 'srv-9', price, buyer_name: '구매자' }] });
   s = t.state;
   assert.equal(s.auction.listings.length, 0);
   const sold = t.events.find((e) => e.type === 'auctionSold');
   assert.equal(sold.net, price - Math.round(price * AUCTION.commission));
+  assert.equal(sold.buyer, '구매자');
   const gold = s.hero.gold;
-  s = act(s, 'auction/claim', {}, NOW + 12 * 60 * 1000).state;
+  s = act(s, 'auction/claim', {}).state;
   assert.equal(s.hero.gold, gold + sold.net);
-  assert.equal(s.auction.mailbox.length, 0);
   assert.throws(() => act(s, 'auction/claim', {}), /받을 것이 없/);
 });
 
-test('경매장: 너무 비싸면 안 팔리고 기간이 끝나면 돌아온다, 장착·잠금은 못 올림', () => {
+test('경매장: 서버 등록 실패면 물건 · 등록비를 돌려받고, 기간 만료 회수는 정산함으로, 장착·잠금은 못 올림', () => {
   let s = hero(12, 1000);
   const w = s.inventory.find((x) => x.slot === 'weapon');
   assert.throws(() => act(s, 'auction/list', { itemId: w.id, price: 100, hours: 12 }), /장착 중/);
@@ -213,14 +212,24 @@ test('경매장: 너무 비싸면 안 팔리고 기간이 끝나면 돌아온다
   s.inventory[0].locked = true;
   assert.throws(() => act(s, 'auction/list', { itemId: w.id, price: 100, hours: 12 }), /잠긴/);
   s.inventory[0].locked = false;
-  s = act(s, 'auction/list', { itemId: w.id, price: marketValue(w) * 10, hours: 12 }).state;
-  assert.equal(s.auction.listings[0].sellAt, null);
-  const r = act(s, 'system/tick', {}, NOW + 13 * H);
-  s = r.state;
-  assert.ok(r.events.some((e) => e.type === 'auctionExpired'));
-  assert.equal(s.auction.mailbox[0].kind, 'item');
-  s = act(s, 'auction/claim', { id: s.auction.mailbox[0].id }, NOW + 13 * H).state;
+  s = act(s, 'auction/list', { itemId: w.id, price: 1000, hours: 12 }).state;
+  s = act(s, 'auction/cancel', { id: s.auction.listings[0].id, refundFee: true }).state;
+  assert.equal(s.hero.gold, 1000);
   assert.ok(s.inventory.some((x) => x.id === w.id));
+  s = act(s, 'auction/list', { itemId: w.id, price: 1000, hours: 12 }).state;
+  const r = act(s, 'auction/cancel', { id: s.auction.listings[0].id, expired: true });
+  assert.ok(r.events.some((e) => e.type === 'auctionExpired'));
+  assert.equal(r.state.auction.mailbox[0].kind, 'item');
+});
+
+test('예전 가상 경매장에 올린 매물은 정산함으로 돌아온다', () => {
+  const old = hero(12, 1000);
+  const w = old.inventory.find((x) => x.slot === 'weapon');
+  old.auction.listings = [{ id: 'al_old', kind: 'item', item: w, price: 10, fee: 5, expiresAt: NOW + H, sellAt: NOW + 60000 }];
+  const m = migrate(JSON.parse(JSON.stringify(old)), NOW);
+  assert.equal(m.auction.listings.length, 0);
+  assert.equal(m.auction.mailbox.length, 1);
+  assert.equal(m.auction.mailbox[0].item.name, w.name);
 });
 
 test('경매장: 보석 올리기·취소, 최대 10개', () => {
@@ -232,9 +241,6 @@ test('경매장: 보석 올리기·취소, 최대 10개', () => {
   assert.equal(s.gems.ruby, 100);
   for (let i = 0; i < 10; i++) s = act(s, 'auction/list', { gem: 'topaz', qty: 1, price: 5000, hours: 48 }).state;
   assert.throws(() => act(s, 'auction/list', { gem: 'topaz', qty: 1, price: 5000, hours: 48 }), /10개까지/);
-  // 판매 시간 표: 싸면 빨리, 비싸면 안 팔림
-  assert.ok(saleDelayMs('a', 0.5) < 10 * 60 * 1000);
-  assert.equal(saleDelayMs('a', 3), null);
 });
 
 test('예전 저장 파일에 경매장·직업이 채워진다', () => {

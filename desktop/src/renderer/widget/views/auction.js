@@ -1,6 +1,6 @@
-// 경매장 (용사 › 경매장): 구매 · 판매 · 내 등록 · 정산함. 지금은 가상 플레이어와 거래하고, 서버가 생기면 실제 거래소로.
+// 경매장 (용사 › 경매장): 구매 · 판매 · 내 등록 · 정산함. 실서버 거래소 — 다른 용사가 올린 매물을 사고, 내 매물은 다른 용사가 산다.
 import { GEMS, GEM_ORDER, RARITIES, SLOTS, SLOT_ORDER } from '../../../core/constants.js';
-import { AUCTION, botListings, marketSlot, marketValue, gemPrice } from '../../../core/market.js';
+import { AUCTION, marketSlot, marketValue, gemPrice } from '../../../core/market.js';
 import { WEAPON_LABELS } from '../../../core/jobs.js';
 import { weaponTypeOf } from '../../../core/items.js';
 import { uiIcon, gemIcon, itemIcon } from '../../shared/sprite-canvas.js';
@@ -43,42 +43,58 @@ function deal(price, value) {
   return '<span class="deal">시세</span>';
 }
 
-function speedHint(ratio) {
-  if (ratio <= 0.7) return '몇 분 안에 팔릴 거예요';
-  if (ratio <= 1.0) return '몇 시간 안에 팔릴 거예요';
-  if (ratio <= 1.3) return '하루 안에 팔릴 수도 있어요';
-  if (ratio <= 1.8) return '팔릴지 모르겠어요 (비싼 편)';
-  return '너무 비싸서 안 팔릴 거예요';
-}
 
 /* ── 구매 ─────────────────────────────── */
+
+/** 서버 매물 목록 (15초마다 새로) */
+function mk(ctx) {
+  if (!ctx.ui.mk) ctx.ui.mk = { list: [], at: 0, loading: false, error: '' };
+  return ctx.ui.mk;
+}
+export function loadMarket(ctx, force = false) {
+  const m = mk(ctx);
+  if (!ctx.market || m.loading || (!force && Date.now() - m.at < 15000)) return;
+  m.loading = true;
+  ctx.market.listOpen().then((list) => { m.list = list; m.error = ''; })
+    .catch(() => { m.error = '서버에 연결하지 못했어요. 잠시 뒤 다시 볼게요.'; })
+    .finally(() => { m.at = Date.now(); m.loading = false; m.rev = (m.rev || 0) + 1; if (ctx.ui.tab === 'auction') ctx.rerender(true); });
+  ctx.market.reconcile().catch(() => {});
+}
 
 function buyTab(ctx) {
   const s = ctx.state;
   const a = au(ctx);
-  const slot = marketSlot(Date.now());
-  let list = botListings(slot.key, s.hero.level).filter((l) => !s.auction.bought[l.id]);
+  const m = mk(ctx);
+  if (!ctx.market) return '<div class="soc-card soon"><b>경매장은 서버 계정에서 열려요</b><p class="muted small">로그인하면 다른 용사들과 사고팔 수 있어요.</p></div>';
+  loadMarket(ctx);
+  const day = marketSlot(Date.now()).day;
+  let list = [...m.list];
   if (a.cat === 'gem') list = list.filter((l) => l.kind === 'gem');
-  else if (a.cat !== 'all') list = list.filter((l) => l.kind === 'item' && l.item.slot === a.cat);
-  if (a.rarity !== 'all') list = list.filter((l) => l.kind === 'item' && l.item.rarity === a.rarity);
+  else if (a.cat !== 'all') list = list.filter((l) => l.kind === 'item' && l.item && l.item.slot === a.cat);
+  if (a.rarity !== 'all') list = list.filter((l) => l.kind === 'item' && l.item && l.item.rarity === a.rarity);
   const q = a.q.trim();
-  if (q) list = list.filter((l) => (l.kind === 'gem' ? GEMS[l.gem].label : l.item.name).includes(q));
-  const lv = (l) => (l.kind === 'item' ? l.item.level : 0);
+  if (q) list = list.filter((l) => (l.kind === 'gem' ? (GEMS[l.gem] || {}).label || '' : l.name || '').includes(q));
+  const lv = (l) => (l.kind === 'item' && l.item ? l.item.level : 0);
   list.sort(a.sort === '-price' ? (x, y) => y.price - x.price : a.sort === 'level' ? (x, y) => lv(y) - lv(x) : (x, y) => x.price - y.price);
+  const now = Date.now();
   const rows = list.map((l) => {
+    const leftTxt = left(Date.parse(l.expires_at) - now);
     if (l.kind === 'gem') {
-      const each = gemPrice(l.gem, slot.day);
+      if (!GEMS[l.gem]) return '';
+      const each = gemPrice(l.gem, day);
       return `<li class="au-row">${gemIcon(l.gem, 3)}
-        <div class="au-info"><b>${GEMS[l.gem].label} ×${l.qty}</b><small>개당 ${fmt(l.price / l.qty)}G (시세 ${each}G) · ${esc(l.seller)}</small></div>
+        <div class="au-info"><b>${GEMS[l.gem].label} ×${fmt(l.qty)}</b><small>개당 ${fmt(Math.round(l.price / l.qty))}G (시세 ${each}G) · ${esc(l.seller_name || '용사')} · ${leftTxt} 남음</small></div>
         <div class="au-price">${deal(l.price, each * l.qty)}<b>${fmt(l.price)}G</b></div>
         <button class="btn small gold" data-act="au-buy" data-id="${esc(l.id)}" ${s.hero.gold < l.price ? 'disabled' : ''}>구매</button></li>`;
     }
     const it = l.item;
+    if (!it || !RARITIES[it.rarity] || !SLOTS[it.slot]) return '';
     return `<li class="au-row" data-act="au-view" data-id="${esc(l.id)}">${itemIcon(it, 2)}
-      <div class="au-info"><b class="t-${it.rarity}">${esc(it.name)}${it.raid ? ' <span class="raid-chip">레이드</span>' : ''}</b><small>${RARITIES[it.rarity].label} · ${slotLabel(it)} · Lv ${it.level} · ${statLine(it)}</small><small>${esc(l.seller)}</small></div>
+      <div class="au-info"><b class="t-${it.rarity}">${esc(it.name)}${it.raid ? ' <span class="raid-chip">레이드</span>' : ''}</b><small>${RARITIES[it.rarity].label} · ${slotLabel(it)} · Lv ${it.level} · ${statLine(it)}</small><small>${esc(l.seller_name || '용사')} · ${leftTxt} 남음</small></div>
       <div class="au-price">${deal(l.price, marketValue(it))}<b>${fmt(l.price)}G</b></div>
       <button class="btn small gold" data-act="au-buy" data-id="${esc(l.id)}" ${s.hero.gold < l.price ? 'disabled' : ''}>구매</button></li>`;
   }).join('');
+  const status = m.error ? m.error : !m.at ? '매물을 불러오는 중…' : `다른 용사들이 올린 매물 ${fmt(m.list.length)}개 · 보유 ${fmt(s.hero.gold)}G`;
   return `
     <div class="au-filters">
       <div class="seg wrap">${CATS.map(([k, label]) => `<button data-act="au-cat" data-v="${k}" class="${a.cat === k ? 'on' : ''}">${label}</button>`).join('')}</div>
@@ -88,8 +104,8 @@ function buyTab(ctx) {
         <button class="btn small ghost" data-act="au-sort">${SORTS[a.sort]} ▾</button>
       </div>
     </div>
-    <div class="muted small au-note">매물은 매시간 바뀌어요 (${left(slot.end - Date.now())} 뒤) · 보유 ${fmt(s.hero.gold)}G</div>
-    ${rows ? `<ul class="au-list">${rows}</ul>` : '<div class="empty">조건에 맞는 매물이 없어요.</div>'}`;
+    <div class="muted small au-note">${esc(status)} <button class="btn small ghost" data-act="au-refresh">새로고침</button></div>
+    ${rows ? `<ul class="au-list">${rows}</ul>` : `<div class="empty">${m.at ? '아직 올라온 매물이 없어요. 내 물건을 먼저 올려 보세요!' : '불러오는 중…'}</div>`}`;
 }
 
 /* ── 판매 ─────────────────────────────── */
@@ -137,7 +153,7 @@ function openSellModal(ctx, { item = null, gem = null }) {
       const v = item ? marketValue(item) : unit * q;
       const fee = Math.max(AUCTION.minFee, Math.round(p * AUCTION.feeRate));
       const net = p - Math.round(p * AUCTION.commission);
-      el.querySelector('#au-preview').innerHTML = `시세 ${fmt(v)}G · 등록비 ${fmt(fee)}G · 팔리면 ${fmt(net)}G 받음<br><b>${p ? speedHint(p / v) : '가격을 입력해 주세요'}</b>`;
+      el.querySelector('#au-preview').innerHTML = `시세 ${fmt(v)}G · 등록비 ${fmt(fee)}G · 팔리면 ${fmt(net)}G 받음<br><b>${p ? '다른 용사가 사면 정산함으로 들어와요' : '가격을 입력해 주세요'}</b>`;
     };
     preview();
     price.addEventListener('input', preview);
@@ -156,11 +172,20 @@ function openSellModal(ctx, { item = null, gem = null }) {
       const payload = { price: Math.floor(Number(price.value) || 0), hours };
       if (item) payload.itemId = item.id;
       else Object.assign(payload, { gem, qty: Math.floor(Number(qty.value) || 0) });
-      const res = await ctx.act('auction/list', payload);
-      if (!res.ok) return;
+      if (!ctx.market) { toast('경매장은 서버 계정에서 쓸 수 있어요.', { kind: 'error' }); return; }
+      const ok = el.querySelector('[data-a=ok]');
+      ok.disabled = true;
+      try {
+        const res = await ctx.market.list(payload);
+        if (!res || !res.ok) { ok.disabled = false; return; }
+      } catch (e) {
+        toast(esc(e.message || '서버에 올리지 못했어요.'), { kind: 'error', life: 4200 });
+        close();
+        return;
+      }
       close();
       sfx('buy');
-      toast('경매장에 올렸어요. 팔리면 정산함으로 들어와요.');
+      toast('경매장에 올렸어요. 다른 용사가 사면 정산함으로 들어와요.');
     });
     setTimeout(() => price.focus(), 40);
   });
@@ -175,8 +200,10 @@ function mineTab(ctx) {
     <li class="au-row">${l.kind === 'gem' ? gemIcon(l.gem, 3) : itemIcon(l.item, 2)}
       <div class="au-info"><b class="${l.kind === 'item' ? `t-${l.item.rarity}` : ''}">${esc(l.kind === 'gem' ? `${GEMS[l.gem].label} ×${l.qty}` : l.item.name)}</b>
         <small>${fmt(l.price)}G · 남은 시간 ${left(l.expiresAt - now)} · 시세 ${fmt(l.value)}G</small></div>
-      <button class="btn small ghost" data-act="au-cancel" data-id="${l.id}">취소</button></li>`).join('');
-  return `<div class="muted small au-note">시세보다 싸면 빨리, 비싸면 늦게 팔려요. 취소하면 물건은 바로 돌아오고 등록비는 돌려받지 못해요.</div>
+      ${l.serverId ? '' : '<span class="muted small">올리는 중…</span>'}
+      <button class="btn small ghost" data-act="au-cancel" data-id="${l.id}">${now >= l.expiresAt ? '회수' : '취소'}</button></li>`).join('');
+  if (ctx.market) ctx.market.reconcile().catch(() => {});
+  return `<div class="muted small au-note">다른 용사가 사면 수수료를 뺀 골드가 정산함으로 들어와요. 취소하면 물건은 바로 돌아오고 등록비는 돌려받지 못해요.</div>
     ${rows ? `<ul class="au-list">${rows}</ul>` : '<div class="empty">올린 물건이 없어요. [판매]에서 올려 보세요.</div>'}`;
 }
 
@@ -196,7 +223,7 @@ function mailTab(ctx) {
 
 export function auctionSignature(ctx) {
   const s = ctx.state;
-  return JSON.stringify([au(ctx), s.hero.gold, s.hero.level, s.auction, s.gems, s.inventory.length, s.inventory.map((i) => [i.id, i.locked]), s.hero.equipment, marketSlot(Date.now()).key]);
+  return JSON.stringify([au(ctx), (ctx.ui.mk && ctx.ui.mk.rev) || 0, s.hero.gold, s.hero.level, s.auction, s.gems, s.inventory.length, s.inventory.map((i) => [i.id, i.locked]), s.hero.equipment, Math.floor(Date.now() / 60000)]);
 }
 
 export function auctionRender(ctx) {
@@ -207,7 +234,7 @@ export function auctionRender(ctx) {
   return `
     <div class="au-tabs">${tabs.map(([k, label]) => `<button data-act="au-tab" data-v="${k}" class="${a.tab === k ? 'on' : ''} ${k === 'mail' && s.auction.mailbox.length ? 'has' : ''}">${label}</button>`).join('')}</div>
     ${body}
-    <p class="muted small rank-note">지금은 계정 서버 연결 전이라 가상 플레이어와 사고팔아요.</p>`;
+    <p class="muted small rank-note">실서버 경매장: 모든 용사가 같은 매물을 봐요.</p>`;
 }
 
 export function auctionBind(root, ctx) {
@@ -234,16 +261,26 @@ export const auctionActions = {
   },
   'au-view': (el, ctx, e) => {
     if (e && e.target.closest('button')) return;
-    const l = botListings(marketSlot(Date.now()).key, ctx.state.hero.level).find((x) => x.id === el.dataset.id);
-    if (l && l.kind === 'item') openItemDetail(ctx, l.item, { preview: true });
+    const l = mk(ctx).list.find((x) => x.id === el.dataset.id);
+    if (l && l.kind === 'item' && l.item) openItemDetail(ctx, l.item, { preview: true });
   },
+  'au-refresh': (_el, ctx) => loadMarket(ctx, true),
   'au-buy': async (el, ctx) => {
-    const res = await ctx.act('auction/buy', { id: el.dataset.id });
-    if (res.ok) {
-      sfx('buy');
-      const ev = res.events.find((x) => x.type === 'auctionBuy');
-      toast(`${esc(ev.name)} 구매! (-${fmt(ev.price)}G)`);
-    } else ctx.rerender(true);
+    const row = mk(ctx).list.find((x) => x.id === el.dataset.id);
+    if (!row || !ctx.market) return;
+    el.disabled = true;
+    try {
+      const res = await ctx.market.buy(row);
+      if (res && res.ok) {
+        sfx('buy');
+        const ev = res.events.find((x) => x.type === 'auctionBuy');
+        toast(`${esc(ev.name)} 구매! (-${fmt(ev.price)}G)`);
+      }
+    } catch (e) {
+      toast(esc(e.message || '사지 못했어요.'), { kind: 'error' });
+    }
+    mk(ctx).list = mk(ctx).list.filter((x) => x.id !== row.id);
+    loadMarket(ctx, true);
   },
   'au-sell-item': (el, ctx) => {
     const it = ctx.state.inventory.find((x) => x.id === el.dataset.id);
@@ -251,8 +288,15 @@ export const auctionActions = {
   },
   'au-sell-gem': (el, ctx) => openSellModal(ctx, { gem: el.dataset.gem }),
   'au-cancel': async (el, ctx) => {
-    const res = await ctx.act('auction/cancel', { id: el.dataset.id });
-    if (res.ok) toast('등록을 취소했어요. 물건이 돌아왔어요.');
+    if (!ctx.market) return;
+    el.disabled = true;
+    try {
+      const res = await ctx.market.cancel(el.dataset.id);
+      if (res && res.ok) toast(res.events.some((x) => x.type === 'auctionExpired') ? '기간이 끝난 매물을 정산함으로 회수했어요.' : '등록을 취소했어요. 물건이 돌아왔어요.');
+    } catch (e) {
+      toast(esc(e.message || '취소하지 못했어요.'), { kind: 'error' });
+    }
+    ctx.rerender(true);
   },
   'au-claim': async (el, ctx) => {
     const res = await ctx.act('auction/claim', { id: el.dataset.id });
