@@ -18,6 +18,7 @@ import { WEEKDAYS_KO } from '../../desktop/src/core/constants.js';
 import { toast } from '../../desktop/src/renderer/widget/ui.js';
 import { widgetDeco } from '../../desktop/src/renderer/widget/deco-look.js';
 import { startFieldSync, gearForField } from './field-sync.js';
+import { calendarShot, shotSignature } from './calendar-shot.js';
 
 const SAVE_KEY = 'calendar_rpg_save';
 const SNAPSHOT_KEY = 'widget_snapshot';
@@ -101,6 +102,37 @@ function syncWidgets(state, hp, { now = false } = {}) {
     await Preferences.set({ key: SNAPSHOT_KEY, value: snap });
     try { await WidgetBridge.refresh(); } catch { /* 위젯 없음 */ }
   }, now ? 0 : 600);
+}
+
+/* ── 달력 위젯: 앱 달력 그대로 그림으로 ───── */
+
+let shotTimer = null;
+let shotSig = '';
+let shotBusy = false;
+function syncCalendarShot(state, { now = false } = {}) {
+  if (!native || !state) return;
+  clearTimeout(shotTimer);
+  shotTimer = setTimeout(async () => {
+    if (shotBusy) { syncCalendarShot(state); return; }
+    shotBusy = true;
+    try {
+      const size = await WidgetBridge.calendarWidgetSize();
+      if (!size || !size.count) return; // 달력 위젯이 없으면 그리지 않는다
+      const today = dayKey(Date.now(), state.settings.dayStartHour);
+      let compact = false;
+      try { compact = Boolean((JSON.parse(local.get('calendar-rpg-widget-ui')) || {}).compact); } catch { /* 기본 */ }
+      const o = { state, today, compact, wDp: size.w, hDp: size.h, px: size.density || window.devicePixelRatio || 2 };
+      const sig = shotSignature(o);
+      if (sig === shotSig) return;
+      const png = await calendarShot(o);
+      await WidgetBridge.calendarShot({ png, day: today, dayStartHour: state.settings.dayStartHour || 0 });
+      shotSig = sig;
+    } catch (e) {
+      console.warn('calendar shot', e);
+    } finally {
+      shotBusy = false;
+    }
+  }, now ? 300 : 1500);
 }
 
 /* ── 위젯에서 체크한 것 처리 ─────────────── */
@@ -274,7 +306,12 @@ function scheduleNotifications(state) {
   // 저장 전에 앱이 꺼지면 다음 실행 때 ID가 달라져 위젯 체크가 엇갈릴 수 있다.
   if (!saved) storage.set(SAVE_KEY, JSON.stringify(state));
   let hp = null;
-  api.onState((s) => { state = s; syncWidgets(s, hp); scheduleNotifications(s); });
+  api.onState((s) => { state = s; syncWidgets(s, hp); syncCalendarShot(s); scheduleNotifications(s); });
+  // 웹(브라우저)에서만: 달력 위젯 그림 확인용
+  if (!native) {
+    window.__calendarRpgShot = (wDp, hDp, px = 2) => calendarShot({ state, today: dayKey(Date.now(), state.settings.dayStartHour), wDp, hDp, px });
+    window.__calendarRpgAct = (type, payload) => api.dispatch(type, payload);
+  }
   // 안드로이드 위젯은 체력을 필드에서 바로 읽으므로 체력만 바뀌었을 때는 위젯을 다시 그리지 않는다
   if (api.onHp) api.onHp((v) => { hp = v; if (!native) syncWidgets(state, hp); });
 
@@ -289,6 +326,7 @@ function scheduleNotifications(state) {
   const handlePending = async () => {
     const n = await applyWidgetPending(api, () => state);
     syncWidgets(state, hp, { now: true });
+    syncCalendarShot(state, { now: true });
     return n;
   };
   // 화면 위 용사: 허용하고 돌아왔거나, 켜 두었는데 꺼져 있으면(재부팅 등) 다시 켠다

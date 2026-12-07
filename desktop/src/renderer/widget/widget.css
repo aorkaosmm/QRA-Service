@@ -1711,3 +1711,13 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .gd-lead { color: var(--gold); font-size: 10px; font-weight: 400; }
 .soc-card.invite { border-color: var(--gold); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 35%, transparent); }
 .pl-acts { display: flex; gap: 4px; align-items: center; flex: none; }
+
+/* 달력 위젯 그림 (mobile-app/web/calendar-shot.js): 앱 달력 그대로, 위젯 높이가 남으면 주마다 아래로 늘린다 */
+.cal-shot { box-sizing: border-box; padding: 8px 8px 6px; border-radius: 16px; color: var(--text); font-family: var(--font); pointer-events: none; }
+.cal-shot.deco-theme { background: var(--deco-bg-solid); }
+.cal-shot .cal-head .title { cursor: default; }
+.cal-shot.fill { display: flex; flex-direction: column; }
+.cal-shot.fill .cal-grid { flex: 1; min-height: 0; }
+.cal-shot.fill .cal-wk { flex: 1; grid-template-rows: 17px repeat(3, 14px) minmax(11px, 1fr); }
+.cal-shot.fill .cal-compact .cal-wk { grid-template-rows: 17px repeat(3, 5px) minmax(9px, 1fr); }
+.cal-shot.fill .cal-more { align-self: start; }

@@ -28,6 +28,37 @@ public class WidgetBridgePlugin extends Plugin {
         call.resolve();
     }
 
+    /** 놓인 달력 위젯 크기 (가장 큰 것, dp) — 없으면 count 0 */
+    @PluginMethod
+    public void calendarWidgetSize(PluginCall call) {
+        int[] l = CalendarWidgetProvider.largest(getContext());
+        JSObject r = new JSObject();
+        r.put("count", l[0]);
+        r.put("w", l[1]);
+        r.put("h", l[2]);
+        r.put("density", getContext().getResources().getDisplayMetrics().density);
+        call.resolve(r);
+    }
+
+    /** 앱 달력을 그대로 뜬 그림 (PNG base64) → 달력 위젯 */
+    @PluginMethod
+    public void calendarShot(PluginCall call) {
+        String png = call.getString("png", null);
+        String day = call.getString("day", null);
+        if (png == null || day == null) {
+            call.reject("png/day");
+            return;
+        }
+        try {
+            CalendarWidgetProvider.saveShot(getContext(), png, day, call.getInt("dayStartHour", 0));
+        } catch (Exception e) {
+            call.reject("save", e);
+            return;
+        }
+        WidgetUpdater.updateAll(getContext());
+        call.resolve();
+    }
+
     /* ── 하나뿐인 필드 ─────────────────────────────── */
 
     /** 용사 능력치 · 장비 · 말풍선 · 오늘 남은 동전 */

@@ -224,6 +224,29 @@ public class NativeTest {
     }
 
     @Test
+    public void calendarWidgetShowsAppCalendarShotOnlyForToday() throws Exception {
+        // 앱이 뜬 달력 그림(빨간 400x350) → 오늘 날짜면 위젯 크기에 맞춰(비율 유지) 그대로, 날짜가 지나면 쓰지 않는다
+        Bitmap app = Bitmap.createBitmap(400, 350, Bitmap.Config.ARGB_8888);
+        app.eraseColor(Color.RED);
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        app.compress(Bitmap.CompressFormat.PNG, 100, png);
+        String b64 = android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP);
+        long now = System.currentTimeMillis();
+        CalendarWidgetProvider.saveShot(ctx, b64, CalendarWidgetProvider.todayKey(0, now), 0);
+        Bitmap shot = CalendarWidgetProvider.shotFor(ctx, 800, 1000, now);
+        assertNotNull(shot);
+        assertEquals(800, shot.getWidth());
+        assertEquals(700, shot.getHeight());
+        assertEquals(Color.RED, shot.getPixel(400, 350));
+        assertNull("다음 날에는 옛 그림을 쓰지 않는다", CalendarWidgetProvider.shotFor(ctx, 800, 1000, now + 86_400_000L));
+        // 하루 시작 시각: 새벽 4시 시작이면 새벽 2시는 아직 전날
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(2026, java.util.Calendar.DECEMBER, 8, 2, 0, 0);
+        assertEquals("2026-12-07", CalendarWidgetProvider.todayKey(4, c.getTimeInMillis()));
+        assertNotNull(CalendarWidgetProvider.build(ctx, AppWidgetManager.getInstance(ctx), 7));
+    }
+
+    @Test
     public void heroUsesGearColors() throws Exception {
         JSONObject gear = new JSONObject(SNAP).getJSONObject("gear");
         Bitmap b = PixelArt.hero(ctx, "idle0", gear, 8, false);
