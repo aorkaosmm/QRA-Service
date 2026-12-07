@@ -9,8 +9,8 @@
 
 | 파일 | 설명 |
 |---|---|
-| [CalendaRPG-Setup-0.14.1.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.14.1/CalendaRPG-Setup-0.14.1.exe) | 설치판 — Windows 알림, 시작 메뉴, Windows 시작 시 실행 |
-| [CalendaRPG-Portable-0.14.1.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.14.1/CalendaRPG-Portable-0.14.1.exe) | 포터블 — 설치 없이 바로 실행 |
+| [CalendaRPG-Setup-0.14.2.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.14.2/CalendaRPG-Setup-0.14.2.exe) | 설치판 — Windows 알림, 시작 메뉴, Windows 시작 시 실행 |
+| [CalendaRPG-Portable-0.14.2.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.14.2/CalendaRPG-Portable-0.14.2.exe) | 포터블 — 설치 없이 바로 실행 |
 
 ### Android
 
