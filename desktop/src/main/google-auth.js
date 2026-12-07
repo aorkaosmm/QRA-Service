@@ -1,0 +1,116 @@
+// Google 로그인 (Windows 앱): 기본 브라우저로 Google 로그인 → 이 PC(127.0.0.1)로 돌아오는 방식 (OAuth 2.0 + PKCE).
+// 클라이언트 ID 가 있어야 동작한다. 설정 위치(먼저 찾은 것):
+//   1) 환경 변수 CALENDARRPG_GOOGLE_CLIENT_ID (+ 선택 CALENDARRPG_GOOGLE_CLIENT_SECRET)
+//   2) 사용자 데이터 폴더의 google-oauth.json  { "clientId": "...", "clientSecret": "..." }
+//   3) 앱 리소스 폴더의 google-oauth.json (설치 파일에 같이 넣을 때)
+// Google Cloud 콘솔에서 'OAuth 클라이언트 ID → 데스크톱 앱'으로 만든 값을 넣으면 된다.
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const TIMEOUT_MS = 3 * 60 * 1000;
+
+const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+export function loadGoogleConfig({ userData, resources } = {}) {
+  const env = process.env.CALENDARRPG_GOOGLE_CLIENT_ID;
+  if (env) return { clientId: env, clientSecret: process.env.CALENDARRPG_GOOGLE_CLIENT_SECRET || '' };
+  for (const dir of [userData, resources]) {
+    if (!dir) continue;
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(dir, 'google-oauth.json'), 'utf8'));
+      if (j && typeof j.clientId === 'string' && j.clientId) return { clientId: j.clientId, clientSecret: j.clientSecret || '' };
+    } catch {
+      // 없음
+    }
+  }
+  return null;
+}
+
+/** id_token 의 내용(JWT 가운데 부분). Google 토큰 주소에서 TLS 로 직접 받은 값이라 서명 확인은 생략 */
+export function decodeIdToken(idToken) {
+  const part = String(idToken || '').split('.')[1];
+  if (!part) return null;
+  try {
+    return JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+const page = (title, text) => `<!doctype html><meta charset="utf-8"><title>CalendaRPG</title>
+<body style="font-family:sans-serif;background:#2c2540;color:#f4f0ff;display:grid;place-items:center;height:100vh;margin:0">
+<div style="text-align:center"><h1 style="color:#ffd447">${title}</h1><p>${text}</p></div></body>`;
+
+/**
+ * 결과: { ok: true, profile: { sub, email, name } } | { ok: false, error: 'not-configured' | 'cancelled' | 'failed', message? }
+ */
+export async function googleSignIn({ config, openExternal }) {
+  if (!config || !config.clientId) return { ok: false, error: 'not-configured' };
+  const verifier = b64url(crypto.randomBytes(32));
+  const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+  const state = b64url(crypto.randomBytes(16));
+
+  return new Promise((resolve) => {
+    let finished = false;
+    const server = http.createServer();
+    const end = (result) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      setTimeout(() => server.close(), 200);
+      resolve(result);
+    };
+    const timer = setTimeout(() => end({ ok: false, error: 'cancelled' }), TIMEOUT_MS);
+
+    server.on('request', async (req, res) => {
+      const url = new URL(req.url, 'http://127.0.0.1');
+      if (url.pathname !== '/') { res.writeHead(404).end(); return; }
+      const redirectUri = `http://127.0.0.1:${server.address().port}/`;
+      const err = url.searchParams.get('error');
+      if (err || url.searchParams.get('state') !== state || !url.searchParams.get('code')) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page('로그인 취소', '앱으로 돌아가 주세요. / You can close this tab.'));
+        end({ ok: false, error: 'cancelled' });
+        return;
+      }
+      try {
+        const body = new URLSearchParams({
+          code: url.searchParams.get('code'),
+          client_id: config.clientId,
+          code_verifier: verifier,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        });
+        if (config.clientSecret) body.set('client_secret', config.clientSecret);
+        const r = await fetch(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+        const j = await r.json();
+        const claims = decodeIdToken(j.id_token);
+        if (!r.ok || !claims || !claims.sub) throw new Error(j.error_description || j.error || `HTTP ${r.status}`);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page('로그인 완료!', 'CalendaRPG 로 돌아가 주세요. / Return to CalendaRPG.'));
+        end({ ok: true, profile: { sub: String(claims.sub), email: claims.email || '', name: claims.name || claims.given_name || '' } });
+      } catch (e) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page('로그인 실패', '앱에서 다시 시도해 주세요.'));
+        end({ ok: false, error: 'failed', message: String((e && e.message) || e) });
+      }
+    });
+
+    server.listen(0, '127.0.0.1', () => {
+      const redirectUri = `http://127.0.0.1:${server.address().port}/`;
+      const q = new URLSearchParams({
+        client_id: config.clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: 'openid email profile',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        state,
+        prompt: 'select_account',
+      });
+      Promise.resolve(openExternal(`${AUTH_URL}?${q}`)).catch(() => end({ ok: false, error: 'failed', message: 'browser' }));
+    });
+    server.on('error', (e) => end({ ok: false, error: 'failed', message: String(e.message || e) }));
+  });
+}

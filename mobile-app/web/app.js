@@ -1,4 +1,4 @@
-// Calendar RPG 안드로이드 앱 진입점.
+// CalendaRPG 안드로이드 앱 진입점.
 // 데스크톱과 같은 게임 엔진·화면을 쓰고, 저장은 안드로이드 기본 저장소(SharedPreferences)에 한다.
 // 홈 화면 위젯은 'widget_snapshot'을 읽고, 위젯에서 체크한 것은 'widget_pending'에 쌓였다가
 // 앱을 열 때 엔진으로 처리된다(보상도 이때 지급).
@@ -224,7 +224,7 @@ function scheduleNotifications(state) {
           return { message: r.opened ? '[배경화면 설정]을 누르면 적용돼요' : '이 기기는 라이브 배경화면을 지원하지 않아요' };
         }
         const r = await WidgetBridge.pinWidget({ kind: id === 'pin-hero' ? 'hero' : 'quests' });
-        return { message: r.requested ? '홈 화면에 추가할지 물어보는 창이 떠요' : '홈 화면을 길게 눌러 [위젯] → Calendar RPG 에서 추가해 주세요' };
+        return { message: r.requested ? '홈 화면에 추가할지 물어보는 창이 떠요' : '홈 화면을 길게 눌러 [위젯] → CalendaRPG 에서 추가해 주세요' };
       } catch {
         return { message: '지금은 실행할 수 없어요' };
       }

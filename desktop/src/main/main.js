@@ -1,4 +1,4 @@
-// Calendar RPG 메인 프로세스: 게임 상태(단일 진실 원천) 보관, 위젯·전투 창 관리, 트레이, 알림.
+// CalendaRPG 메인 프로세스: 게임 상태(단일 진실 원천) 보관, 위젯·전투 창 관리, 트레이, 알림.
 import {
   app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, Notification,
   globalShortcut, dialog, shell, powerMonitor,
@@ -14,6 +14,7 @@ import { dayKey, timeToMinutes } from '../core/dates.js';
 import { timedItemsForDay } from '../core/selectors.js';
 import { FIELD_BOSS } from '../core/constants.js';
 import { isWebUrl } from '../core/links.js';
+import { googleSignIn, loadGoogleConfig } from './google-auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
@@ -30,6 +31,10 @@ const argValue = (name) => {
 const IS_DEV = process.argv.includes('--dev');
 const IS_SMOKE = process.argv.includes('--smoke-test');
 const BATTLE_HEIGHT = 190; // 투명·클릭 통과 영역이라 넉넉하게 (보상 연출 공간)
+
+// 앱 이름이 CalendaRPG 로 바뀌어도 저장 폴더는 예전 그대로 (모험 기록 유지)
+app.setName('CalendaRPG');
+app.setPath('userData', path.join(app.getPath('appData'), 'Calendar RPG'));
 
 if (IS_SMOKE) {
   // 스모크 테스트는 실제 데이터를 건드리지 않도록 임시 폴더 사용
@@ -139,7 +144,7 @@ function createWidget() {
     alwaysOnTop: state.settings.widgetAlwaysOnTop,
     show: false,
     backgroundColor: '#00000000',
-    title: 'Calendar RPG',
+    title: 'CalendaRPG',
     icon: ICON,
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -232,7 +237,7 @@ function createBattle() {
     hasShadow: false,
     show: false,
     backgroundColor: '#00000000',
-    title: 'Calendar RPG Battle',
+    title: 'CalendaRPG Battle',
     webPreferences: {
       preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false,
     },
@@ -294,7 +299,7 @@ function openEditor() {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#17151f',
-    title: 'Calendar RPG 관리자 편집기',
+    title: 'CalendaRPG 관리자 편집기',
     icon: ICON,
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -349,7 +354,7 @@ function trayImage() {
 
 function createTray() {
   tray = new Tray(trayImage());
-  tray.setToolTip('Calendar RPG — 오늘의 임무');
+  tray.setToolTip('CalendaRPG — 오늘의 임무');
   tray.on('click', () => toggleWidget());
   refreshTray();
 }
@@ -359,7 +364,7 @@ function refreshTray() {
   const s = state.settings;
   const set = (patch) => dispatch({ type: 'settings/update', payload: { patch } });
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Calendar RPG 열기', click: () => showWidget() },
+    { label: 'CalendaRPG 열기', click: () => showWidget() },
     { label: '모두 숨기기 (용사 포함)', click: () => hideAll() },
     { type: 'separator' },
     { label: '작업표시줄 전투 표시', type: 'checkbox', checked: s.battleEnabled, click: (m) => set({ battleEnabled: m.checked }) },
@@ -510,7 +515,7 @@ function registerIpc() {
   ipcMain.handle('rpg:export', async () => {
     const stamp = dayKey(Date.now(), 0);
     const res = await dialog.showSaveDialog(widgetWin, {
-      title: 'Calendar RPG 데이터 내보내기',
+      title: 'CalendaRPG 데이터 내보내기',
       defaultPath: path.join(app.getPath('documents'), `calendar-rpg-backup-${stamp}.json`),
       filters: [{ name: 'JSON', extensions: ['json'] }],
     });
@@ -521,7 +526,7 @@ function registerIpc() {
 
   ipcMain.handle('rpg:import', async () => {
     const res = await dialog.showOpenDialog(widgetWin, {
-      title: 'Calendar RPG 데이터 가져오기',
+      title: 'CalendaRPG 데이터 가져오기',
       properties: ['openFile'],
       filters: [{ name: 'JSON', extensions: ['json'] }],
     });
@@ -538,6 +543,20 @@ function registerIpc() {
   ipcMain.on('rpg:open-data-folder', () => shell.openPath(app.getPath('userData')));
 
   // 일정 링크 → 기본 브라우저 (위젯 · 편집기에서만, http · https 주소만)
+  // Google 로그인: 기본 브라우저에서 로그인 → 127.0.0.1 로 돌아옴 (클라이언트 ID 가 설정돼 있어야 함)
+  let googleBusy = null;
+  ipcMain.handle('rpg:google-sign-in', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || win !== widgetWin) return { ok: false, error: 'failed' };
+    const config = loadGoogleConfig({ userData: app.getPath('userData'), resources: process.resourcesPath });
+    if (!config) return { ok: false, error: 'not-configured' };
+    if (!googleBusy) {
+      googleBusy = googleSignIn({ config, openExternal: (u) => shell.openExternal(u) }).finally(() => { googleBusy = null; });
+    }
+    const r = await googleBusy;
+    if (widgetWin && !widgetWin.isDestroyed()) showWidget();
+    return r;
+  });
   ipcMain.handle('rpg:open-url', async (e, url) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win || (win !== widgetWin && win !== editorWin)) return false;
@@ -559,6 +578,18 @@ async function runSmokeTest() {
   await new Promise((r) => setTimeout(r, 3500));
   const result = { ok: true, errors: [] };
   try {
+    // 첫 실행: 로그인 화면 → 게스트로 시작 (Google 은 클라이언트 ID 가 없으니 안내만)
+    const lj = (code) => widgetWin.webContents.executeJavaScript(code);
+    result.login = await lj("({ shown: Boolean(document.querySelector('#login .login-btn.guest')), logo: (document.querySelector('.login-logo') || {}).textContent, art: (document.querySelector('.login-art') || {}).width })");
+    fs.writeFileSync(path.join(outDir, 'smoke-login.png'), (await widgetWin.webContents.capturePage()).toPNG());
+    result.google = await lj('window.calendarRpg.googleSignIn()');
+    await lj("document.querySelector('#login [data-go=guest]').click()");
+    for (let i = 0; i < 40 && !(await lj('window.__calendarRpgReady === true')); i++) await new Promise((r) => setTimeout(r, 250));
+    result.loggedIn = await lj("JSON.parse(localStorage.getItem('calendar_rpg_auth') || '{}').current || null");
+    if (!result.login.shown || result.login.logo !== 'CalendaRPG' || !result.loggedIn || (result.google && result.google.error) !== 'not-configured') {
+      result.ok = false;
+      result.errors.push('login screen check failed');
+    }
     // 실제 액션 경로 점검: 첫 번째 할 일 완료 → 보상 이벤트
     const todo = state.tasks[0];
     const events = dispatch({ type: 'task/toggle', payload: { id: todo.id } });

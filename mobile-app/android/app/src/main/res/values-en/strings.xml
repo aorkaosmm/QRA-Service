@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- English version (device language English). Default values/ is Korean. -->
+<resources>
+    <string name="widget_quests_name">Today\'s quests</string>
+    <string name="widget_quests_title">Today\'s quests</string>
+    <string name="widget_quests_desc">See today\'s to-dos and dailies and check them off</string>
+    <string name="widget_hero_name">Hero</string>
+    <string name="widget_hero_desc">Your hero\'s level, HP and EXP</string>
+    <string name="widget_check">Mark done</string>
+    <string name="wallpaper_name">CalendaRPG Hero</string>
+    <string name="wallpaper_desc">Your hero fights slimes on your home screen</string>
+    <string name="overlay_channel">Hero on screen</string>
+    <string name="overlay_title">Your hero is fighting at the bottom of the screen</string>
+    <string name="overlay_text">Tap to open the app · [Hide] to turn off</string>
+    <string name="overlay_hide">Hide</string>
+</resources>

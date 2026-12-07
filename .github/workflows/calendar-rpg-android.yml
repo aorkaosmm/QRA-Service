@@ -75,14 +75,14 @@ jobs:
       - name: Name APK
         run: |
           VER=$(node -p "require('./package.json').version")
-          cp android/app/build/outputs/apk/release/app-release.apk "CalendarRPG-$VER.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "CalendaRPG-$VER.apk"
           echo "VER=$VER" >> "$GITHUB_ENV"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: CalendarRPG-Android
-          path: mobile-app/CalendarRPG-*.apk
+          path: mobile-app/CalendaRPG-*.apk
           if-no-files-found: error
 
       - name: Publish download link (Calendar-RPG branch only)
@@ -92,13 +92,13 @@ jobs:
         run: |
           TAG="calendar-rpg-android-v$VER"
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" "CalendarRPG-$VER.apk" \
+          gh release create "$TAG" "CalendaRPG-$VER.apk" \
             --target "$GITHUB_SHA" \
-            --title "Calendar RPG Android $VER" \
+            --title "CalendaRPG Android $VER" \
             --prerelease \
-            --notes "Calendar RPG 안드로이드 앱 $VER
+            --notes "CalendaRPG 안드로이드 앱 $VER
 
-          폰에서 CalendarRPG-$VER.apk 를 내려받아 설치하세요. 설치가 막히면 '출처를 알 수 없는 앱 설치'를 허용해 주세요.
+          폰에서 CalendaRPG-$VER.apk 를 내려받아 설치하세요. 설치가 막히면 '출처를 알 수 없는 앱 설치'를 허용해 주세요.
           던전(필드 보스·요일 던전·레이드)·전투력 랭킹·채팅은 아래 탭에서 바로 들어갈 수 있어요.
           홈 화면 위젯(오늘의 임무·용사)과 라이브 배경화면은 앱의 설정 탭 → '안드로이드 홈 화면'에서 추가할 수 있어요.
           같은 서명으로 빌드되므로 새 버전을 설치하면 기록을 유지한 채 업데이트됩니다."

@@ -86,7 +86,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     ],
     tasks: [
       {
-        id: newId('t_'), type: 'todo', title: 'Calendar RPG 둘러보기 (체크하면 보상!)', date: today, endDate: today,
+        id: newId('t_'), type: 'todo', title: 'CalendaRPG 둘러보기 (체크하면 보상!)', date: today, endDate: today,
         time: null, endTime: null, category: 'todo', difficulty: 'easy', repeat: 'none', memo: '', url: '', groupId: DEFAULT_GROUP_ID,
         completions: {}, createdAt: now, updatedAt: now,
       },
@@ -123,7 +123,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
 /** 저장 파일/가져오기 데이터를 현재 형식으로 맞춘다 */
 export function migrate(raw, now = Date.now()) {
   if (!raw || typeof raw !== 'object' || !raw.hero || !raw.profile) {
-    throw new ActionError('Calendar RPG 저장 데이터 형식이 아니에요.');
+    throw new ActionError('CalendaRPG 저장 데이터 형식이 아니에요.');
   }
   const base = createInitialState(now, { seed: raw.profile.seed });
   const arr = (v, fallback) => (Array.isArray(v) ? v : fallback);

@@ -1538,3 +1538,79 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .sw-font { padding: 0 2px; white-space: nowrap; }
 .sw-line { background: var(--panel); }
 .sw-line .q-title { font-size: 12px; white-space: nowrap; }
+
+/* ── 로그인 화면 (아이콘 장면을 키운 방 그림 + 로그인 카드) ── */
+.login {
+  position: fixed; inset: 0; z-index: 9000; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  background: #2c2540; color: #f4f0ff; font-family: var(--font);
+  -webkit-app-region: drag; animation: login-in .35s ease-out;
+}
+.login.leaving { opacity: 0; transition: opacity .25s ease; }
+.login-art {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 0; image-rendering: pixelated;
+}
+.login-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 46%, rgba(23, 18, 34, .72) 62%, rgba(23, 18, 34, .94) 100%); pointer-events: none; }
+.login-top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: flex-end; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 0; }
+.login-lang { display: flex; gap: 2px; padding: 2px; background: rgba(12, 9, 20, .62); border: 1px solid rgba(255, 255, 255, .16); border-radius: 8px; -webkit-app-region: no-drag; }
+.login-lang button { font: inherit; font-size: 11px; color: #cfc8e6; background: transparent; border: 0; border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+.login-lang button.on { background: #f4f0ff; color: #221b33; font-weight: 700; }
+.login-card {
+  position: relative; margin: 0 auto; width: 100%; max-width: 420px; box-sizing: border-box;
+  padding: 0 20px calc(20px + env(safe-area-inset-bottom, 0px)); -webkit-app-region: no-drag;
+}
+.login-logo {
+  margin: 0; font-size: 34px; line-height: 1.05; font-weight: 700; letter-spacing: -.01em; text-align: center;
+  color: #fff6d8; text-shadow: 0 3px 0 #a8352f, 0 5px 0 #1a1423, 0 0 18px rgba(255, 212, 71, .25);
+}
+.login-tag { text-align: center; font-size: 12px; color: #d8d0ee; margin: 8px 0 16px; }
+.login-body { display: flex; flex-direction: column; gap: 8px; }
+.login-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; box-sizing: border-box;
+  font: inherit; font-size: 14px; padding: 11px 12px; border-radius: 10px; cursor: pointer;
+  border: 2px solid #1a1423; box-shadow: 0 3px 0 #1a1423; transition: transform .06s, filter .1s;
+}
+.login-btn:hover { filter: brightness(1.08); }
+.login-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #1a1423; }
+.login-btn.email, .login-btn.primary { background: #ffd447; color: #2a1f00; font-weight: 700; }
+.login-btn.google { background: #ffffff; color: #1f1f1f; }
+.login-btn.guest { background: rgba(255, 255, 255, .08); color: #f4f0ff; border-color: rgba(255, 255, 255, .32); box-shadow: none; }
+.lb-ico { width: 20px; height: 20px; display: inline-grid; place-items: center; border-radius: 50%; background: #1a1423; color: #ffd447; font-size: 12px; font-weight: 700; }
+.lb-ico.g { background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
+.login-or { display: flex; align-items: center; gap: 8px; color: #a59fc0; font-size: 11px; }
+.login-or::before, .login-or::after { content: ''; flex: 1; height: 1px; background: rgba(255, 255, 255, .18); }
+.login-note { margin: 2px 0 0; font-family: var(--font-small); font-size: 11px; line-height: 1.5; color: #b9b2d3; text-align: center; }
+.login-form { display: flex; flex-direction: column; gap: 9px; }
+.login-form-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.login-back, .login-switch { font: inherit; background: none; border: 0; color: #cfc8e6; cursor: pointer; padding: 4px 0; }
+.login-back { font-size: 12px; }
+.login-switch { font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.login-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #d8d0ee; }
+.login-field input {
+  font: inherit; font-size: 14px; color: #f4f0ff; background: rgba(12, 9, 20, .7); border: 2px solid #4b4166;
+  border-radius: 8px; padding: 9px 10px; outline: none; min-width: 0;
+}
+.login-field input:focus { border-color: #ffd447; }
+.login-msg { min-height: 0; font-size: 12px; line-height: 1.45; text-align: center; }
+.login-msg.error { color: #ff9aa8; margin-top: 8px; }
+.login.busy .login-btn { opacity: .6; pointer-events: none; }
+.login.mode-form .login-shade { background: linear-gradient(to bottom, transparent 18%, rgba(23, 18, 34, .8) 34%, rgba(23, 18, 34, .96) 52%); }
+.login.mode-form .login-tag { display: none; }
+.login.mode-form .login-logo { font-size: 28px; margin-bottom: 14px; }
+@keyframes login-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* 설정 연동 창 안의 이메일 칸은 앱 색을 따른다 */
+.login-form.in-modal .login-field { color: var(--muted); }
+.login-form.in-modal .login-field input { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+.login-form.in-modal .login-msg.error { color: var(--hp); margin: 0; }
+
+/* 설정 › 계정 › 로그인 연동 */
+.acct-card { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.acct-card b { font-size: 13px; word-break: break-all; }
+.acct-card .push { margin-left: auto; }
+.acct-badge { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--line); color: var(--text); font-weight: 700; }
+.acct-card.email .acct-badge { background: var(--gold); color: #2a1f00; }
+.acct-card.google .acct-badge { background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); color: #fff; }
+.link-state { font-size: 11px; color: var(--ok); }
+.ok-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); margin-right: 4px; vertical-align: middle; }

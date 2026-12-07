@@ -1,6 +1,6 @@
 {
   "appId": "com.calendarrpg.app",
-  "appName": "Calendar RPG",
+  "appName": "CalendaRPG",
   "webDir": "www",
   "android": {
     "backgroundColor": "#17151f"

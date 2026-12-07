@@ -30,4 +30,6 @@ contextBridge.exposeInMainWorld('calendarRpg', {
   openDataFolder: () => ipcRenderer.send('rpg:open-data-folder'),
   // 일정 링크 → 기본 브라우저 (열면 true)
   openUrl: (url) => ipcRenderer.invoke('rpg:open-url', String(url)),
+  // Google 로그인 (기본 브라우저) → { ok, profile } | { ok:false, error }
+  googleSignIn: () => ipcRenderer.invoke('rpg:google-sign-in'),
 });

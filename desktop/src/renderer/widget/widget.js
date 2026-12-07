@@ -25,6 +25,8 @@ import { mountChat } from './chat.js';
 import { jobReady, jobLabel } from './jobs-ui.js';
 import { openEditor, closeEditorOverlay } from '../editor/editor.js';
 import { paintDeco } from './deco-look.js';
+import { ensureLogin, getAuth } from './login.js';
+import { APP_NAME, navLabel, getLang, t as tr } from '../shared/i18n.js';
 
 /** 작은 탭 = 화면 하나 */
 const SUBS = {
@@ -89,6 +91,9 @@ function loadUi() {
 
 async function main() {
   const api = await resolveApi();
+  document.documentElement.lang = getLang();
+  // 처음(로그인 안 됨)이면 로그인 화면부터: 이메일 가입 · 로그인, Google, 게스트
+  const firstSession = await ensureLogin(api);
   const init = await api.init();
   const saved = loadUi();
   const lastSubs = Object.fromEntries(GROUPS.map((g) => [g.key, g.subs.includes((saved.subs || {})[g.key]) ? saved.subs[g.key] : g.subs[0]]));
@@ -149,6 +154,15 @@ async function main() {
       return res;
     },
     rerender: (force) => renderView(force),
+    auth: getAuth(),
+    session: firstSession,
+    // 로그아웃 → 로그인 화면 → 다시 들어오면 계정 화면을 새로
+    async relogin() {
+      ctx.session = await ensureLogin(api, { force: true });
+      renderTabs();
+      renderView(true);
+      toast(esc(tr('login.welcome', { name: ctx.session.name || tr('login.guestName') })), { kind: 'level' });
+    },
     switchTab: (key) => switchTab(key),
     // 열린 창이 상태가 바뀔 때마다 다시 그리고 싶으면 여기에 함수를 둔다 (닫히면 비운다)
     liveModal: null,
@@ -176,7 +190,7 @@ async function main() {
   // 용사 묶음이 아닐 때 머리말 자리: Windows 는 창을 끌 손잡이 · 창 버튼만 남은 얇은 줄 (용사 정보는 용사 묶음에서)
   const brand = document.createElement('div');
   brand.className = 'app-brand';
-  brand.innerHTML = `${uiIcon('calendar', 1)}<span>Calendar RPG</span>`;
+  brand.innerHTML = `${uiIcon('calendar', 1)}<span>${APP_NAME}</span>`;
   $('hero-portrait').before(brand);
   if (ctx.isWeb) {
     document.querySelector('.win-btns').style.display = 'none';
@@ -316,8 +330,8 @@ async function main() {
     $('tabs').innerHTML = GROUPS.map((g, i) => {
       const b = groupBadge(g, badges);
       return `
-      <button data-tab="${g.key}" class="${g === cur ? 'active' : ''}" title="${g.label} (Ctrl+${i + 1})">
-        ${uiIcon(g.icon, 2)}<span>${g.label}</span>
+      <button data-tab="${g.key}" class="${g === cur ? 'active' : ''}" title="${navLabel(g.key, g.label)} (Ctrl+${i + 1})">
+        ${uiIcon(g.icon, 2)}<span>${navLabel(g.key, g.label)}</span>
         ${b ? `<span class="badge">${badgeText(b)}</span>` : ''}
       </button>`;
     }).join('');
@@ -328,7 +342,7 @@ async function main() {
     subEl.innerHTML = cur.subs.map((k) => {
       const t = SUBS[k];
       const b = badges[k];
-      return `<button data-tab="${k}" class="${k === ctx.ui.tab ? 'active' : ''}">${uiIcon(t.icon, 1)}<span>${t.label}</span>${b ? `<span class="badge-dot">${badgeText(b)}</span>` : ''}</button>`;
+      return `<button data-tab="${k}" class="${k === ctx.ui.tab ? 'active' : ''}">${uiIcon(t.icon, 1)}<span>${navLabel(k, t.label)}</span>${b ? `<span class="badge-dot">${badgeText(b)}</span>` : ''}</button>`;
     }).join('');
   }
 
@@ -610,5 +624,5 @@ async function main() {
 
 main().catch((err) => {
   console.error(err);
-  document.body.innerHTML = `<pre style="color:#ff8080;padding:12px;white-space:pre-wrap">Calendar RPG 위젯 오류\n${String(err && err.stack || err)}</pre>`;
+  document.body.innerHTML = `<pre style="color:#ff8080;padding:12px;white-space:pre-wrap">CalendaRPG 위젯 오류\n${String(err && err.stack || err)}</pre>`;
 });

@@ -1,23 +1,16 @@
-// 안드로이드 이미지 리소스 생성: 앱 아이콘(왕관 슬라임), 시작 화면, 위젯 아이콘·미리보기, 배경화면 썸네일
+// 안드로이드 이미지 리소스 생성: 앱 아이콘(달력을 칠하는 용사 뒷모습), 시작 화면, 위젯 아이콘·미리보기, 배경화면 썸네일
 // 사용: node scripts/make-android-assets.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Canvas } from '../../desktop/scripts/png.mjs';
 import { rasterize, hexToRgba } from '../../desktop/src/shared/pixel.js';
-import { SLIME_FRAMES, SLIME_COLORS, CROWN, CROWN_PALETTE, composeHero } from '../../desktop/src/shared/sprites.js';
+import { SLIME_FRAMES, SLIME_COLORS, composeHero } from '../../desktop/src/shared/sprites.js';
+import { ART, iconArt, paddedIconArt, scaleNearest } from '../../desktop/src/shared/app-art.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const res = path.join(here, '..', 'android', 'app', 'src', 'main', 'res');
-const BG = '#1e1b2c';
-
-/** 16×16 왕관 슬라임 */
-function icon16() {
-  const cv = new Canvas(16, 16);
-  cv.blit(rasterize(SLIME_FRAMES.idle, SLIME_COLORS.green), -1, 3, 1);
-  cv.blit(rasterize(CROWN, CROWN_PALETTE), 4, 0, 1);
-  return { w: 16, h: 16, data: cv.data };
-}
+const BG = ART.wall;
 
 function fill(cv, test, color) {
   const rgba = hexToRgba(color);
@@ -43,34 +36,38 @@ function write(rel, cv) {
   fs.writeFileSync(f, cv.png());
 }
 
-const img = icon16();
+const img = iconArt(); // 32×32
+const padded = paddedIconArt(48); // 적응형 전경: 108dp 중 가운데 72dp 가 보이므로 여백 포함
 const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+
+/** 모양 안만 그림으로 채운 아이콘 */
+function shaped(size, mask) {
+  const cv = new Canvas(size, size);
+  const big = scaleNearest(img, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (mask(x + 0.5, y + 0.5)) cv.data.set(big.data.subarray((y * size + x) * 4, (y * size + x) * 4 + 4), (y * size + x) * 4);
+  }
+  return cv;
+}
 
 // 앱 아이콘
 for (const [d, k] of Object.entries(densities)) {
   const size = Math.round(48 * k);
-  const sq = new Canvas(size, size);
-  fill(sq, roundRect(size, size, size * 0.2), BG);
-  centered(sq, img, size * 0.72);
-  write(`mipmap-${d}/ic_launcher.png`, sq);
-  const rd = new Canvas(size, size);
-  fill(rd, circle(size), BG);
-  centered(rd, img, size * 0.66);
-  write(`mipmap-${d}/ic_launcher_round.png`, rd);
+  write(`mipmap-${d}/ic_launcher.png`, shaped(size, roundRect(size, size, size * 0.2)));
+  write(`mipmap-${d}/ic_launcher_round.png`, shaped(size, circle(size)));
   const fgSize = Math.round(108 * k);
   const fg = new Canvas(fgSize, fgSize);
-  centered(fg, img, fgSize * 0.56);
+  // 보이는 72dp(=2/3)에 여백 아이콘 48 중 가운데 32(장면)가 꼭 맞도록: 전체 108dp 를 여백 아이콘으로 채운다
+  fg.blit(scaleNearest(padded, fgSize), 0, 0, 1);
   write(`mipmap-${d}/ic_launcher_foreground.png`, fg);
 }
 fs.writeFileSync(path.join(res, 'values', 'ic_launcher_background.xml'),
   `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">${BG}</color>\n    <color name="splash_bg">#17151f</color>\n</resources>\n`);
 
 // 위젯 아이콘 · 시작 화면 아이콘
-const wi = new Canvas(64, 64);
-centered(wi, img, 64);
+const wi = shaped(64, roundRect(64, 64, 12));
 write('drawable-nodpi/widget_icon.png', wi);
-const si = new Canvas(192, 192);
-centered(si, img, 192);
+const si = shaped(192, roundRect(192, 192, 36));
 write('drawable-nodpi/splash_icon.png', si);
 
 // 시작 화면: 기존 Capacitor 그림 지우고 도트 아이콘으로
@@ -120,7 +117,7 @@ function preview(w, h, draw) {
   return cv;
 }
 write('drawable-nodpi/widget_preview_quests.png', preview(500, 300, (cv) => {
-  cv.blit(img, 24, 20, 3);
+  cv.blit(img, 24, 20, 2);
   fill(cv, (x, y) => y > 86 && y < 96 && x > 24 && x < 476, '#33ffffff');
   fill(cv, (x, y) => y > 86 && y < 96 && x > 24 && x < 220, '#6fdc8c');
   for (let r = 0; r < 4; r++) {

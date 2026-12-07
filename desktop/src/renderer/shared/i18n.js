@@ -1,0 +1,115 @@
+// 언어(한국어 · English) 선택과 번역 문구. 앱 이름은 두 언어 모두 CalendaRPG.
+// 고른 언어는 이 기기에 저장한다 (처음에는 기기 언어를 따른다: 한국어면 ko, 아니면 en).
+
+export const APP_NAME = 'CalendaRPG';
+export const LANG_KEY = 'calendar_rpg_lang';
+export const LANGS = [
+  { key: 'ko', label: '한국어' },
+  { key: 'en', label: 'English' },
+];
+
+function storage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function getLang() {
+  let v = null;
+  try { v = storage() && storage().getItem(LANG_KEY); } catch { v = null; }
+  if (v === 'ko' || v === 'en') return v;
+  const nav = (typeof navigator !== 'undefined' && (navigator.language || '')) || '';
+  return nav.toLowerCase().startsWith('ko') ? 'ko' : 'en';
+}
+
+export function setLang(lang) {
+  if (lang !== 'ko' && lang !== 'en') return;
+  try { storage() && storage().setItem(LANG_KEY, lang); } catch { /* 무시 */ }
+  try { document.documentElement.lang = lang; } catch { /* 무시 */ }
+}
+
+const DICT = {
+  // 로그인 화면
+  'login.tagline': { ko: '일정을 칠하면 용사가 강해져요', en: 'Color your calendar, level up your hero' },
+  'login.email': { ko: '이메일로 계속하기', en: 'Continue with email' },
+  'login.google': { ko: 'Google로 계속하기', en: 'Continue with Google' },
+  'login.guest': { ko: '게스트로 시작하기', en: 'Play as guest' },
+  'login.guestNote': { ko: '게스트도 나중에 설정 › 계정 › 로그인 연동에서 이메일 · Google 계정으로 옮길 수 있어요.', en: 'Guests can link an email or Google account later in Settings › Account › Linked login.' },
+  'login.signin': { ko: '로그인', en: 'Sign in' },
+  'login.signup': { ko: '가입하기', en: 'Sign up' },
+  'login.emailLabel': { ko: '이메일', en: 'Email' },
+  'login.password': { ko: '비밀번호', en: 'Password' },
+  'login.password2': { ko: '비밀번호 확인', en: 'Confirm password' },
+  'login.back': { ko: '뒤로', en: 'Back' },
+  'login.or': { ko: '또는', en: 'or' },
+  'login.toSignup': { ko: '처음이에요? 가입하기', en: 'New here? Sign up' },
+  'login.toSignin': { ko: '이미 가입했어요? 로그인', en: 'Have an account? Sign in' },
+  'login.local': { ko: '계정은 이 기기에 안전하게(비밀번호는 암호화해서) 저장돼요.', en: 'Your account is stored on this device (password is hashed).' },
+  'login.welcome': { ko: '환영해요, {name}!', en: 'Welcome, {name}!' },
+  'login.guestName': { ko: '게스트 용사', en: 'Guest hero' },
+  // 오류
+  'err.email': { ko: '이메일 주소를 확인해 주세요.', en: 'Please check the email address.' },
+  'err.password': { ko: '비밀번호는 6자 이상으로 해 주세요.', en: 'Use at least 6 characters for the password.' },
+  'err.mismatch': { ko: '비밀번호 확인이 달라요.', en: 'Passwords do not match.' },
+  'err.exists': { ko: '이미 가입된 이메일이에요. 로그인해 주세요.', en: 'This email is already registered. Please sign in.' },
+  'err.notFound': { ko: '가입된 이메일이 아니에요. 먼저 가입해 주세요.', en: 'No account with this email. Please sign up first.' },
+  'err.wrong': { ko: '비밀번호가 틀렸어요.', en: 'Wrong password.' },
+  'err.taken': { ko: '이 계정은 이미 다른 용사에게 연동돼 있어요.', en: 'This account is already linked to another hero.' },
+  'err.googleSetup': {
+    ko: 'Google 로그인은 아직 연결 준비 중이에요. 앱 개발자가 Google 클라이언트 ID를 등록하면 바로 쓸 수 있어요.',
+    en: 'Google sign-in is not set up yet. It works once the app developer registers a Google client ID.',
+  },
+  'err.googleCancel': { ko: 'Google 로그인을 취소했어요.', en: 'Google sign-in was cancelled.' },
+  'err.crypto': { ko: '이 환경에서는 암호화를 쓸 수 없어 이메일 계정을 만들 수 없어요.', en: 'Encryption is unavailable here, so email accounts cannot be created.' },
+  // 설정 › 계정 › 로그인 연동
+  'acct.title': { ko: '로그인 연동', en: 'Linked login' },
+  'acct.current': { ko: '지금 로그인', en: 'Signed in as' },
+  'acct.guest': { ko: '게스트', en: 'Guest' },
+  'acct.emailRow': { ko: '이메일', en: 'Email' },
+  'acct.googleRow': { ko: 'Google', en: 'Google' },
+  'acct.linked': { ko: '연동됨', en: 'Linked' },
+  'acct.notLinked': { ko: '연동 안 됨', en: 'Not linked' },
+  'acct.link': { ko: '연동', en: 'Link' },
+  'acct.logout': { ko: '로그아웃', en: 'Sign out' },
+  'acct.guestWarn': {
+    ko: '게스트로 플레이 중이에요. 이메일이나 Google을 연동하면 로그아웃해도 같은 용사로 다시 들어올 수 있어요.',
+    en: 'You are playing as a guest. Link email or Google to come back to the same hero after signing out.',
+  },
+  'acct.linkedDone': { ko: '{what} 연동을 마쳤어요! 이제 이 계정으로도 로그인할 수 있어요', en: '{what} linked! You can now sign in with it.' },
+  'acct.logoutAsk': { ko: '로그아웃할까요? 다시 로그인하면 이어서 할 수 있어요.', en: 'Sign out? You can continue after signing in again.' },
+  'acct.logoutGuestAsk': {
+    ko: '게스트는 로그아웃하면 다시 들어올 방법이 없어요. 먼저 이메일이나 Google을 연동해 주세요.',
+    en: 'A guest cannot sign back in after signing out. Link email or Google first.',
+  },
+  'acct.language': { ko: '언어', en: 'Language' },
+  'acct.languageDesc': { ko: '로그인 화면 · 아래 메뉴 · 계정 설정 문구', en: 'Login screen, bottom menu and account settings' },
+  'acct.deviceNote': {
+    ko: '계정과 모험 기록은 이 기기에 저장돼요. 다른 기기로 옮길 때는 아래 데이터 › 내보내기를 써 주세요.',
+    en: 'Account and progress are stored on this device. Use Data › Export to move to another device.',
+  },
+  'common.cancel': { ko: '취소', en: 'Cancel' },
+  'common.ok': { ko: '확인', en: 'OK' },
+};
+
+// 아래 메뉴(묶음 · 작은 탭) 영어 이름
+export const NAV_EN = {
+  plan: 'Plan', adventure: 'Adventure', social: 'Social', hero: 'Hero', settings: 'Settings',
+  calendar: 'Calendar', today: 'Today', deco: 'Decor', dungeon: 'Dungeon', field: 'Field', ranking: 'Ranking',
+  guild: 'Guild', party: 'Party', friends: 'Friends', bag: 'Bag', forge: 'Forge', shop: 'Shop', auction: 'Auction',
+  'set-graphic': 'View', 'set-notify': 'Alerts', 'set-widget': 'Widget', 'set-schedule': 'Plans', 'set-account': 'User',
+};
+
+/** 번역: t('login.welcome', { name }) */
+export function t(key, vars = {}, lang = getLang()) {
+  const e = DICT[key];
+  let s = e ? (e[lang] || e.ko) : key;
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+
+/** 메뉴 이름: 한국어면 원래 이름, 영어면 NAV_EN */
+export function navLabel(key, koLabel, lang = getLang()) {
+  return lang === 'en' && NAV_EN[key] ? NAV_EN[key] : koLabel;
+}

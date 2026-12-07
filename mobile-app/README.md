@@ -1,4 +1,4 @@
-# Calendar RPG — 안드로이드 앱
+# CalendaRPG — 안드로이드 앱
 
 Windows 위젯과 **같은 게임 엔진·화면**(`../desktop/src`)을 안드로이드 앱으로 감싼 것입니다(Capacitor).
 여기에 안드로이드에서만 되는 기능을 네이티브(Java)로 더했습니다.
@@ -26,7 +26,7 @@ Windows 위젯과 **같은 게임 엔진·화면**(`../desktop/src`)을 안드�
 
 ## 받기
 
-[CalendarRPG-0.12.0.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.12.0/CalendarRPG-0.12.0.apk) — 폰에서 내려받아 설치. 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
+[CalendaRPG-0.13.0.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.13.0/CalendaRPG-0.13.0.apk) — 폰에서 내려받아 설치. 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
 
 ## 빌드
 

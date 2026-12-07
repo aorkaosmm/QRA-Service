@@ -1,7 +1,9 @@
 // 설정 묶음: 작은 탭 5개 — 그래픽 · 알림 · 위젯 · 일정 · 계정 (Windows · 안드로이드 · 웹이 같은 구성, 그 기기에서 동작하는 줄만)
 import { CATEGORIES, CATEGORY_ORDER, BATTLE, WEEKDAYS_KO, DEFAULT_GROUP_ID } from '../../../core/constants.js';
 import { catIcon, uiIcon } from '../../shared/sprite-canvas.js';
-import { esc, confirmDialog, toast } from '../ui.js';
+import { esc, confirmDialog, toast, openModal } from '../ui.js';
+import { getAuth, googleProfile, authMessage, emailFieldsHtml, readEmailFields } from '../login.js';
+import { LANGS, getLang, setLang, t as tr } from '../../shared/i18n.js';
 import { openDailyForm, groupDot } from '../forms.js';
 import { openEditor } from '../../editor/editor.js';
 
@@ -120,7 +122,8 @@ function accountHtml(ctx) {
   const dataNote = p === 'win'
     ? `모든 데이터는 ${where}에만 저장돼요. 내보낸 JSON은 다른 PC로 옮기거나 안드로이드 앱에서 가져올 때 씁니다.`
     : `모든 데이터는 ${where}에만 저장돼요. Windows 앱에서 내보낸 JSON을 가져올 수 있어요.`;
-  return `${title('star', '프로필')}
+  return `${loginLinkHtml(ctx)}
+    ${title('star', '프로필')}
     <div class="form-inline" style="margin-top:0">
       <input type="text" id="hero-name-input" maxlength="12" value="${esc(state.profile.name)}" placeholder="용사 이름">
       <button class="btn primary" data-act="rename">저장</button>
@@ -140,6 +143,28 @@ function accountHtml(ctx) {
 
     ${adminSection(ctx)}
     <div class="set-foot">글꼴: Galmuri (SIL Open Font License 1.1)</div>`;
+}
+
+/** 로그인 연동: 지금 계정 · 이메일 / Google 연동 · 로그아웃 · 언어 */
+function loginLinkHtml(ctx) {
+  const se = getAuth().session() || ctx.session || { guest: true };
+  const who = se.guest ? tr('acct.guest') : esc(se.email || (se.google && se.google.email) || se.name || '');
+  const prov = se.guest ? 'guest' : se.provider;
+  const linkRow = (label, value, act) => `<div class="row-setting link-row" data-link="${act}"><div>${label}
+      <div class="desc">${value ? `<span class="ok-dot"></span>${tr('acct.linked')} · ${esc(value)}` : tr('acct.notLinked')}</div></div>
+      ${value ? `<span class="link-state">${tr('acct.linked')}</span>` : `<button class="btn small primary" data-act="${act}">${tr('acct.link')}</button>`}</div>`;
+  const lang = getLang();
+  return `${title('lock', tr('acct.title'))}
+    <div class="acct-card ${prov}">
+      <span class="acct-badge">${prov === 'google' ? 'G' : prov === 'email' ? '@' : '?'}</span>
+      <div><div class="desc">${tr('acct.current')}</div><b data-live="acct-who">${who}</b></div>
+      <button class="btn small ghost push" data-act="logout">${tr('acct.logout')}</button>
+    </div>
+    ${se.guest ? note(tr('acct.guestWarn')) : ''}
+    ${linkRow(tr('acct.emailRow'), se.email, 'link-email')}
+    ${linkRow(tr('acct.googleRow'), se.google ? (se.google.email || se.google.name || 'Google') : null, 'link-google')}
+    ${row(tr('acct.language'), tr('acct.languageDesc'), `<div class="seg">${LANGS.map((l) => `<button data-act="lang" data-v="${l.key}" class="${l.key === lang ? 'on' : ''}">${l.label}</button>`).join('')}</div>`)}
+    ${note(tr('acct.deviceNote'))}`;
 }
 
 const SECTIONS = { graphic: graphicHtml, notify: notifyHtml, widget: widgetHtml, schedule: scheduleHtml, account: accountHtml };
@@ -233,6 +258,59 @@ const actions = {
   'admin-lock': async (_el, ctx) => {
     if (!(await confirmDialog('관리자 모드를 끌까요?<br><span style="color:var(--muted)">편집기가 닫히고, 다시 켜려면 관리자 키를 넣어요.</span>', { ok: '끄기', danger: true }))) return;
     if ((await ctx.act('admin/lock', {})).ok) toast('관리자 모드를 껐어요');
+  },
+  'link-email': (_el, ctx) => {
+    openModal(`<h3>${uiIcon('lock', 1)} ${tr('acct.emailRow')} ${tr('acct.link')}</h3>
+      <form class="login-form in-modal" novalidate>${emailFieldsHtml('link')}
+        <div class="login-msg" role="alert"></div>
+        <div class="modal-actions"><span class="spacer"></span>
+          <button type="button" class="btn ghost" data-r="cancel">${tr('common.cancel')}</button>
+          <button type="submit" class="btn primary">${tr('acct.link')}</button></div></form>`, (el, close) => {
+      const form = el.querySelector('form');
+      el.querySelector('[data-r="cancel"]').addEventListener('click', () => close());
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const msg = form.querySelector('.login-msg');
+        try {
+          const { email, pw } = readEmailFields(form, 'link');
+          ctx.session = await getAuth().linkEmail(email, pw);
+          close();
+          toast(esc(tr('acct.linkedDone', { what: tr('acct.emailRow') })), { kind: 'level' });
+          ctx.rerender(true);
+        } catch (err) {
+          msg.textContent = authMessage(err);
+          msg.className = 'login-msg error';
+        }
+      });
+      setTimeout(() => { if (!(document.activeElement && document.activeElement.tagName === 'INPUT')) el.querySelector('#login-email').focus(); }, 30);
+    });
+  },
+  'link-google': async (_el, ctx) => {
+    const g = await googleProfile(ctx.api);
+    if (!g.ok) {
+      toast(esc(g.message), { kind: 'error', life: 4200 });
+      return;
+    }
+    try {
+      ctx.session = getAuth().linkGoogle(g.profile);
+      toast(esc(tr('acct.linkedDone', { what: 'Google' })), { kind: 'level' });
+      ctx.rerender(true);
+    } catch (err) {
+      toast(esc(authMessage(err)), { kind: 'error' });
+    }
+  },
+  logout: async (_el, ctx) => {
+    const se = getAuth().session();
+    if (se && se.guest) {
+      if (!(await confirmDialog(esc(tr('acct.logoutGuestAsk')), { ok: tr('acct.logout'), danger: true }))) return;
+    } else if (!(await confirmDialog(esc(tr('acct.logoutAsk')), { ok: tr('acct.logout') }))) return;
+    getAuth().signOut();
+    await ctx.relogin();
+  },
+  lang: (el) => {
+    setLang(el.dataset.v);
+    // 메뉴 · 로그인 문구를 새 언어로 (화면을 처음부터 다시 그린다)
+    window.location.reload();
   },
   reset: async (_el, ctx) => {
     if (!(await confirmDialog('레벨·장비·골드·일정이 모두 <b>처음 상태</b>로 돌아갑니다.<br>정말 초기화할까요?', { ok: '초기화', danger: true }))) return;

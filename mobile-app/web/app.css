@@ -1,4 +1,4 @@
-/* Calendar RPG 안드로이드 앱: 데스크톱 위젯 화면을 전체 화면 모바일 앱으로 (아래 탭 + 전투 띠).
+/* CalendaRPG 안드로이드 앱: 데스크톱 위젯 화면을 전체 화면 모바일 앱으로 (아래 탭 + 전투 띠).
    시스템 바 영역은 Capacitor가 넣어 주는 --safe-area-inset-* 값만큼 비운다. */
 :root {
   --safe-t: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
