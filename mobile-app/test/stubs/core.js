@@ -12,6 +12,7 @@ export function registerPlugin(name) {
         case 'fieldTake': return (window.__fieldTake && window.__fieldTake.shift()) || {};
         case 'fieldTap': return { hit: window.__fieldTapHit || '' };
         case 'openWallpaperPicker': return { opened: true };
+        case 'openUrl': return { opened: true };
         case 'overlayStatus': return { ...o };
         case 'requestOverlayPermission': o.permission = true; return { opened: true }; // 사용자가 허용했다고 가정
         case 'setOverlay':

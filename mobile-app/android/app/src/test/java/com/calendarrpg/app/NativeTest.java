@@ -2088,4 +2088,36 @@ public class NativeTest {
         f.setFxKind = null;
         assertTrue(samePixels(faint, render(f, FieldRenderer.STRIP, 1080, 294)));
     }
+
+    /** 일정 링크: 웹 주소(http · https)만 브라우저로 열고, 다른 스킴은 열지 않는다 */
+    @Test
+    public void webLinksOpenOnlyWebUrls() {
+        assertNull(WebLinks.viewIntent(null));
+        assertNull(WebLinks.viewIntent("  "));
+        assertNull(WebLinks.viewIntent("javascript:alert(1)"));
+        assertNull(WebLinks.viewIntent("file:///sdcard/secret.txt"));
+        assertNull(WebLinks.viewIntent("intent://scan/#Intent;scheme=zxing;end"));
+        assertNull(WebLinks.viewIntent("content://com.example/1"));
+        assertNull(WebLinks.viewIntent("naver.com"));
+        assertNull(WebLinks.viewIntent("https://"));
+        Intent i = WebLinks.viewIntent(" https://www.example.com/meet?id=7 ");
+        assertNotNull(i);
+        assertEquals(Intent.ACTION_VIEW, i.getAction());
+        assertTrue(i.hasCategory(Intent.CATEGORY_BROWSABLE));
+        assertTrue((i.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
+        assertEquals("https://www.example.com/meet?id=7", i.getDataString());
+        assertNotNull(WebLinks.viewIntent("HTTP://EXAMPLE.COM/"));
+
+        Application app = (Application) ctx;
+        assertFalse(WebLinks.open(ctx, "javascript:alert(1)"));
+        assertNull(Shadows.shadowOf(app).getNextStartedActivity());
+        assertTrue(WebLinks.open(ctx, "https://example.com/study"));
+        Intent started = Shadows.shadowOf(app).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(Intent.ACTION_VIEW, started.getAction());
+        assertEquals("https://example.com/study", started.getDataString());
+        // 브라우저 앱이 없으면 false (앱이 죽지 않는다)
+        Shadows.shadowOf(app).checkActivities(true);
+        assertFalse(WebLinks.open(ctx, "https://example.com/none"));
+    }
 }

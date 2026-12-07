@@ -17,7 +17,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
  * 웹(앱 화면) → 네이티브: 하나뿐인 필드(용사 정보 · 던전 활동 · 보상 연출 · 터치 · 사냥 기록),
- * 위젯 갱신, 위젯 추가 요청, 라이브 배경화면 설정 화면 열기
+ * 위젯 갱신, 위젯 추가 요청, 라이브 배경화면 설정 화면 열기, 일정 링크 열기
  */
 @CapacitorPlugin(name = "WidgetBridge")
 public class WidgetBridgePlugin extends Plugin {
@@ -160,6 +160,14 @@ public class WidgetBridgePlugin extends Plugin {
         } else {
             ret.put("requested", false);
         }
+        call.resolve(ret);
+    }
+
+    /** 일정 링크 → 브라우저 앱 (http · https 주소만). 열 앱이 없으면 opened=false */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("opened", WebLinks.open(getContext(), call.getString("url", "")));
         call.resolve(ret);
     }
 

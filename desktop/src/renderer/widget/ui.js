@@ -1,6 +1,7 @@
 // 위젯 공용 UI 도우미: 이스케이프, 토스트, 떠오르는 글자, 모달, 확인창
 import { uiIcon } from '../shared/sprite-canvas.js';
 import { jobTitle, jobTitleColor } from '../../shared/job-looks.js';
+import { isWebUrl, linkLabel } from '../../core/links.js';
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -104,4 +105,27 @@ export function confirmDialog(message, { ok = '확인', danger = false } = {}) {
       { onClose: () => resolve(answer) },
     );
   });
+}
+
+/**
+ * 일정 링크 열기: Windows 는 기본 브라우저(메인 프로세스), 안드로이드는 브라우저 앱(네이티브), 웹은 새 탭.
+ * 웹 주소(http · https)가 아니면 열지 않는다.
+ */
+export async function openLink(api, url) {
+  if (!isWebUrl(url)) {
+    toast('열 수 없는 링크예요.', { kind: 'error' });
+    return false;
+  }
+  toast(`${uiIcon('link', 1)} ${esc(linkLabel(url))} 여는 중…`, { life: 1400 });
+  if (api && api.openUrl) {
+    try {
+      const ok = await api.openUrl(url);
+      if (ok === false) toast('링크를 열 앱을 찾지 못했어요.', { kind: 'error' });
+      return ok !== false;
+    } catch {
+      // 아래 새 탭으로
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return true;
 }

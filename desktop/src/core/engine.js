@@ -22,6 +22,8 @@ import {
   dayDungeonFor, dungeonGems, randomGems,
 } from './adventure.js';
 import { findPlayer, playersById, guildById } from './world.js';
+import { normalizeUrl, URL_MAX } from './links.js';
+import { CIRCLE_KEYS, FRIEND_MAX, SHARED_MAX, SHARED_KEEP_DAYS, circleLabel } from './social.js';
 import { AUCTION, marketSlot, findBotListing, listingValue, saleDelayMs, buyerName } from './market.js';
 import {
   ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, POT_OPTIONS, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
@@ -61,7 +63,7 @@ const WORK_DAYS = [1, 2, 3, 4, 5];
 export function createInitialState(now = Date.now(), { seed } = {}) {
   const today = dayKey(now, DEFAULT_SETTINGS.dayStartHour);
   const daily = (title, category, difficulty, days, time = null) => ({
-    id: newId('d_'), title, category, difficulty, days: [...days], time, note: '',
+    id: newId('d_'), title, category, difficulty, days: [...days], time, note: '', url: '',
     startDay: today, history: {}, createdAt: now, updatedAt: now,
   });
   const starter = makeItem({ slot: 'weapon', rarity: 'common', name: '견습 용사의 목검', level: 1, atk: 2, source: 'starter', now });
@@ -85,7 +87,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     tasks: [
       {
         id: newId('t_'), type: 'todo', title: 'Calendar RPG 둘러보기 (체크하면 보상!)', date: today, endDate: today,
-        time: null, endTime: null, category: 'todo', difficulty: 'easy', repeat: 'none', memo: '', groupId: DEFAULT_GROUP_ID,
+        time: null, endTime: null, category: 'todo', difficulty: 'easy', repeat: 'none', memo: '', url: '', groupId: DEFAULT_GROUP_ID,
         completions: {}, createdAt: now, updatedAt: now,
       },
     ],
@@ -159,7 +161,10 @@ export function migrate(raw, now = Date.now()) {
   for (const slot of Object.keys(SLOTS)) {
     if (s.hero.equipment[slot] && !ids.has(s.hero.equipment[slot])) s.hero.equipment[slot] = null;
   }
-  for (const d of s.dailies) d.history = d.history || {};
+  for (const d of s.dailies) {
+    d.history = d.history || {};
+    if (typeof d.url !== 'string') d.url = '';
+  }
   s.social.party = (Array.isArray(s.social.party) ? s.social.party : []).filter((id) => findPlayer(id)).slice(0, RAID.partyMax - 1);
   s.job.path = validJobPath(s.job.path);
   // 직업 무기를 받은 직업 (예전 저장은 1차 전직 무기를 이미 받았다)
@@ -180,13 +185,18 @@ export function migrate(raw, now = Date.now()) {
   s.field.total = clampInt(s.field.total, 0, 1e12);
   s.field.xpAcc = Math.max(0, Math.min(1, Number(s.field.xpAcc) || 0));
   if (s.social.guild && !guildById(s.social.guild)) s.social.guild = null;
+  // 친구 · 공용 스케쥴 (예전 저장에는 없다)
+  s.social.friends = [...new Set((Array.isArray(s.social.friends) ? s.social.friends : []).filter((id) => findPlayer(id)))].slice(0, FRIEND_MAX);
   if (!s.groups.some((g) => g.id === DEFAULT_GROUP_ID)) s.groups.unshift({ ...DEFAULT_GROUPS[0], createdAt: now });
   const groupIds = new Set(s.groups.map((g) => g.id));
   for (const t of s.tasks) {
     t.completions = t.completions || {};
     if (!t.endDate || t.endDate < t.date) t.endDate = t.date;
     if (!groupIds.has(t.groupId)) t.groupId = DEFAULT_GROUP_ID;
+    if (typeof t.url !== 'string') t.url = '';
   }
+  const taskIds = new Set(s.tasks.map((t) => t.id));
+  s.social.shared = cleanSharedList(s.social.shared).filter((e) => !e.taskId || taskIds.has(e.taskId));
   return s;
 }
 
@@ -204,6 +214,7 @@ export function applyAction(state, action, ctx = {}) {
   const events = [];
   if (s.daily.day !== today) {
     s.daily = { day: today, coins: 0 };
+    pruneShared(s, today);
     events.push({ type: 'dayChanged', day: today });
   }
   const c = { now, today, events };
@@ -224,6 +235,7 @@ const HANDLERS = {
       days: cleanDays(p.days),
       time: cleanTime(p.time),
       note: cleanNote(p.note),
+      url: cleanUrl(p.url),
       startDay: c.today,
       history: {},
       createdAt: c.now,
@@ -241,6 +253,7 @@ const HANDLERS = {
     if ('days' in patch) d.days = cleanDays(patch.days);
     if ('time' in patch) d.time = cleanTime(patch.time);
     if ('note' in patch) d.note = cleanNote(patch.note);
+    if ('url' in patch) d.url = cleanUrl(patch.url);
     d.updatedAt = c.now;
     c.events.push({ type: 'saved', what: 'daily', id: d.id });
   },
@@ -279,11 +292,14 @@ const HANDLERS = {
       difficulty: cleanDifficulty(p.difficulty),
       repeat: type === 'event' ? cleanRepeat(p.repeat) : 'none',
       memo: cleanNote(p.memo),
+      url: cleanUrl(p.url),
       completions: {},
       createdAt: c.now,
       updatedAt: c.now,
     };
     s.tasks.push(t);
+    // 저장하면서 공용 스케쥴(길드 · 파티 · 친구)에 바로 공유
+    if (p.share) setTaskShares(s, c, t, p.share);
     c.events.push({ type: 'saved', what: 'task', id: t.id });
   },
   'task/update'(s, p, c) {
@@ -307,13 +323,19 @@ const HANDLERS = {
     if ('difficulty' in patch) t.difficulty = cleanDifficulty(patch.difficulty);
     if ('repeat' in patch) t.repeat = cleanRepeat(patch.repeat);
     if ('memo' in patch) t.memo = cleanNote(patch.memo);
+    if ('url' in patch) t.url = cleanUrl(patch.url);
     if (t.type === 'todo') t.repeat = 'none';
     t.updatedAt = c.now;
+    // 공용 스케쥴에 공유한 것도 같이 바뀐다 (공유한 곳을 고르면 그대로 맞춘다)
+    syncTaskShares(s, t, c.now);
+    if ('share' in patch) setTaskShares(s, c, t, patch.share);
     c.events.push({ type: 'saved', what: 'task', id: t.id });
   },
   'task/delete'(s, p) {
     findTask(s, p.id);
     s.tasks = s.tasks.filter((t) => t.id !== p.id);
+    // 공용 스케쥴에 공유한 것도 내려간다
+    s.social.shared = s.social.shared.filter((e) => e.taskId !== p.id);
   },
   'task/toggle'(s, p, c) {
     const t = findTask(s, p.id);
@@ -582,6 +604,50 @@ const HANDLERS = {
     if (!g) throw new ActionError('가입한 길드가 없어요.');
     s.social.guild = null;
     c.events.push({ type: 'guild', action: 'leave', id: g.id, name: g.name });
+  },
+
+  /* 소셜: 친구 · 공용 스케쥴 (길드 · 파티 · 친구) */
+  'friend/add'(s, p, c) {
+    const pl = findPlayer(p.id);
+    if (!pl) throw new ActionError('플레이어를 찾을 수 없어요.');
+    if (s.social.friends.includes(pl.id)) throw new ActionError('이미 친구예요.');
+    if (s.social.friends.length >= FRIEND_MAX) throw new ActionError(`친구는 ${FRIEND_MAX}명까지예요.`);
+    s.social.friends.push(pl.id);
+    c.events.push({ type: 'friend', action: 'add', id: pl.id, name: pl.name });
+  },
+  'friend/remove'(s, p, c) {
+    if (!s.social.friends.includes(p.id)) throw new ActionError('친구가 아니에요.');
+    s.social.friends = s.social.friends.filter((id) => id !== p.id);
+    const pl = findPlayer(p.id);
+    c.events.push({ type: 'friend', action: 'remove', id: p.id, name: pl ? pl.name : '' });
+  },
+  /** 공용 스케쥴에 직접 일정 쓰기 */
+  'shared/add'(s, p, c) {
+    const circle = cleanCircle(s, p.circle);
+    roomForShared(s);
+    const e = { id: newId('sh_'), circle, guild: circle === 'guild' ? s.social.guild : null, taskId: null, ...sharedFields(p), createdAt: c.now, updatedAt: c.now };
+    s.social.shared.push(e);
+    c.events.push({ type: 'saved', what: 'shared', id: e.id });
+  },
+  'shared/update'(s, p, c) {
+    const e = findShared(s, p.id);
+    if (e.taskId) throw new ActionError('내 일정에서 공유한 일정은 원래 일정에서 고쳐요.');
+    Object.assign(e, sharedFields({ ...e, ...(p.patch || {}) }), { updatedAt: c.now });
+    c.events.push({ type: 'saved', what: 'shared', id: e.id });
+  },
+  /** 내리기 (내 일정에서 공유한 것은 공유 취소, 원래 일정은 그대로) */
+  'shared/delete'(s, p) {
+    findShared(s, p.id);
+    s.social.shared = s.social.shared.filter((e) => e.id !== p.id);
+  },
+  /** 내 일정을 공용 스케쥴에 공유: 원래 일정을 고치면 같이 바뀌고, 지우면 같이 내려간다 */
+  'shared/share'(s, p, c) {
+    const t = findTask(s, p.taskId);
+    const circle = cleanCircle(s, p.circle);
+    if (linkedShare(s, t.id, circle)) throw new ActionError(`이미 ${circleLabel(circle)} 공용 스케쥴에 공유한 일정이에요.`);
+    roomForShared(s);
+    s.social.shared.push(shareOf(s, t, circle, c.now));
+    c.events.push({ type: 'shared', action: 'share', circle, title: t.title });
   },
 
   /* 요일 던전: 들어가 있는 동안(하루 최대 1시간) 용사가 자동으로 사냥해 보석을 모은다 */
@@ -1298,7 +1364,7 @@ function adventureDefaults(today) {
     raid: { tickets: RAID.startTickets, day: today, clears: 0, session: null },
     dungeon: { day: today, usedSec: 0, activeSince: null, frac: 0, count: 0, kills: 0, killMin: [] },
     fieldBoss: { day: null, enteredAt: null, enteredSec: 0, cp: 0, party: [], result: null },
-    social: { party: [], guild: null },
+    social: { party: [], guild: null, friends: [], shared: [] },
     auction: { listings: [], mailbox: [], bought: {} },
   };
 }
@@ -1514,6 +1580,97 @@ function findReward(s, id) {
   return r;
 }
 
+/* ── 소셜: 공용 스케쥴 ─────────────────────────────── */
+
+function cleanCircle(s, v) {
+  if (!CIRCLE_KEYS.includes(v)) throw new ActionError('어느 공용 스케쥴인지 골라 주세요.');
+  if (v === 'guild' && !s.social.guild) throw new ActionError('길드에 가입하면 길드 공용 스케쥴을 쓸 수 있어요.');
+  return v;
+}
+function findShared(s, id) {
+  const e = s.social.shared.find((x) => x.id === id);
+  if (!e) throw new ActionError('공용 일정을 찾을 수 없어요.');
+  return e;
+}
+function roomForShared(s) {
+  if (s.social.shared.length >= SHARED_MAX) throw new ActionError(`공용 일정은 ${SHARED_MAX}개까지 올릴 수 있어요. 지난 일정을 내려 주세요.`);
+}
+/** 직접 쓴 공용 일정의 값 (검사) */
+function sharedFields(p) {
+  const date = cleanDate(p.date);
+  return {
+    title: cleanTitle(p.title),
+    date,
+    endDate: cleanEndDate(p.endDate, date),
+    time: cleanTime(p.time),
+    endTime: cleanTime(p.endTime),
+    repeat: cleanRepeat(p.repeat),
+    url: cleanUrl(p.url),
+    memo: cleanNote(p.memo),
+  };
+}
+/** 내 일정 → 공용 일정 값 (복사본, 원래 일정을 고치면 syncTaskShares 가 따라 고친다) */
+const taskShareFields = (t) => ({
+  title: t.title, date: t.date, endDate: t.endDate || t.date, time: t.time || null, endTime: t.endTime || null,
+  repeat: t.repeat || 'none', url: t.url || '', memo: t.memo || '',
+});
+const shareOf = (s, t, circle, now) => ({
+  id: newId('sh_'), circle, guild: circle === 'guild' ? s.social.guild : null, taskId: t.id, ...taskShareFields(t), createdAt: now, updatedAt: now,
+});
+/** 이 일정을 이 모임에 공유한 것 (길드는 지금 길드) */
+function linkedShare(s, taskId, circle) {
+  return s.social.shared.find((e) => e.taskId === taskId && e.circle === circle && (circle !== 'guild' || e.guild === s.social.guild)) || null;
+}
+function syncTaskShares(s, t, now) {
+  for (const e of s.social.shared) if (e.taskId === t.id) Object.assign(e, taskShareFields(t), { updatedAt: now });
+}
+/** 일정을 공유할 모임을 정확히 circles 로 맞춘다 (없는 곳은 올리고, 빠진 곳은 내린다) */
+function setTaskShares(s, c, t, circles) {
+  const want = new Set((Array.isArray(circles) ? circles : []).filter((k) => CIRCLE_KEYS.includes(k)));
+  if (want.has('guild') && !s.social.guild) throw new ActionError('길드에 가입하면 길드 공용 스케쥴에 공유할 수 있어요.');
+  for (const circle of CIRCLE_KEYS) {
+    const has = linkedShare(s, t.id, circle);
+    if (want.has(circle) && !has) {
+      roomForShared(s);
+      s.social.shared.push(shareOf(s, t, circle, c.now));
+    } else if (!want.has(circle) && has) {
+      s.social.shared = s.social.shared.filter((e) => e !== has);
+    }
+  }
+}
+/** 하루가 바뀌면: 반복 없는 공용 일정이 끝난 지 30일이 지났으면 정리 */
+function pruneShared(s, today) {
+  const keep = addDays(today, -SHARED_KEEP_DAYS);
+  s.social.shared = s.social.shared.filter((e) => (e.repeat && e.repeat !== 'none') || (e.endDate || e.date) >= keep);
+}
+/** 저장 데이터의 공용 일정 목록 다듬기 (모양이 틀린 것은 버린다) */
+function cleanSharedList(list) {
+  const out = [];
+  for (const e of Array.isArray(list) ? list : []) {
+    if (!e || typeof e !== 'object' || !CIRCLE_KEYS.includes(e.circle) || !DATE_RE.test(String(e.date))) continue;
+    const title = String(e.title ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!title) continue;
+    out.push({
+      id: String(e.id || newId('sh_')),
+      circle: e.circle,
+      guild: e.circle === 'guild' && guildById(e.guild) ? e.guild : null,
+      taskId: e.taskId ? String(e.taskId) : null,
+      title,
+      date: e.date,
+      endDate: DATE_RE.test(String(e.endDate)) && e.endDate >= e.date ? e.endDate : e.date,
+      time: TIME_RE.test(String(e.time)) ? e.time : null,
+      endTime: TIME_RE.test(String(e.endTime)) ? e.endTime : null,
+      repeat: ['none', 'weekly', 'monthly', 'yearly'].includes(e.repeat) ? e.repeat : 'none',
+      url: normalizeUrl(e.url) || '',
+      memo: String(e.memo ?? '').trim().slice(0, 500),
+      createdAt: Number(e.createdAt) || 0,
+      updatedAt: Number(e.updatedAt) || 0,
+    });
+    if (out.length >= SHARED_MAX) break;
+  }
+  return out;
+}
+
 function cleanTitle(v) {
   const t = String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
   if (!t) throw new ActionError('제목을 입력해 주세요.');
@@ -1521,6 +1678,14 @@ function cleanTitle(v) {
 }
 function cleanNote(v) {
   return String(v ?? '').trim().slice(0, 500);
+}
+/** 링크: 빈 값은 '', 'naver.com' 은 'https://naver.com/', 웹 주소(http · https)가 아니면 오류 */
+function cleanUrl(v) {
+  const raw = String(v ?? '').trim();
+  if (raw.length > URL_MAX) throw new ActionError(`링크가 너무 길어요. (${URL_MAX}자까지)`);
+  const u = normalizeUrl(raw);
+  if (u === null) throw new ActionError('링크는 http:// 또는 https:// 로 시작하는 웹 주소만 넣을 수 있어요.');
+  return u;
 }
 function cleanCategory(v, fallback) {
   return CATEGORIES[v] ? v : fallback;

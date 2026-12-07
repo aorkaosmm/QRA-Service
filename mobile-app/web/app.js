@@ -191,6 +191,11 @@ function scheduleNotifications(state) {
     return overlay;
   };
   if (native) {
+    // 일정 링크 → 브라우저 앱 (열 앱이 없으면 false)
+    api.openUrl = async (url) => {
+      const r = await WidgetBridge.openUrl({ url });
+      return !(r && r.opened === false);
+    };
     api.platformTitle = '안드로이드 홈 화면';
     api.platformSettings = () => [
       { id: 'overlay', label: '화면 위 용사', desc: '다른 앱을 쓰는 중에도 화면 아래에서 같은 필드가 이어져요 (앱 · 배경화면이 보일 땐 숨어요)', button: overlay.running ? '끄기' : '켜기' },

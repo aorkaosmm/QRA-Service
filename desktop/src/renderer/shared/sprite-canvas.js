@@ -333,6 +333,28 @@ export function bossSprite(color, { crown = false, horns = false, frame = 'idle'
   return out;
 }
 
+/** 보스 그림 HTML (던전 단추 · 상세). 그림은 오른쪽을 보고, flip 이면 왼쪽(용사 쪽)을 본다 */
+export function bossImg(color, { crown = false, horns = false, flip = false, scale = 3, cls = '' } = {}) {
+  const key = `bossimg:${color}:${crown ? 1 : 0}${horns ? 1 : 0}:${flip ? 1 : 0}`;
+  let url = urlCache.get(key);
+  if (!url) {
+    url = bossSprite(color, { crown, horns, flip }).toDataURL();
+    urlCache.set(key, url);
+  }
+  return img(url, 18, 18, scale, cls);
+}
+
+/** 슬라임 몬스터 그림 HTML (요일 던전 단추 · 상세) */
+export function slimeImg(color, scale = 3, cls = '') {
+  const key = `slimeimg:${color}`;
+  let url = urlCache.get(key);
+  if (!url) {
+    url = monsterSprite(color).toDataURL();
+    urlCache.set(key, url);
+  }
+  return img(url, 18, 12, scale, cls);
+}
+
 /**
  * 사냥터 몬스터 아이콘 (체형 그림 × 몬스터 색, 필드와 같은 그림). 왕관 · 뿔은 필드처럼 머리 맨 윗줄에 얹는다.
  * 체형마다 크기가 달라도 18×20 칸 바닥 가운데에 맞춰서, 나란히 놓으면 발끝이 맞는다.

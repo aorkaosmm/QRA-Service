@@ -2,7 +2,7 @@
 // 고정 시드라 모든 기기에서 같은 플레이어·같은 랭킹이 나온다. 서버가 생기면 이 모듈 자리를 서버 응답으로 바꾼다.
 
 import { createRng, hashString } from './rng.js';
-import { diffDays } from './dates.js';
+import { diffDays, addDays, parseKey } from './dates.js';
 import { SLOT_ORDER } from './constants.js';
 import { JOBS, botJobPath } from './jobs.js';
 
@@ -135,6 +135,125 @@ export function onlinePlayers(myCp, day, slot, { count = 12, exclude = [] } = {}
     .sort((a, b) => a.key - b.key)
     .slice(0, count)
     .map((x) => x.p);
+}
+
+/* ── 공용 스케쥴 (다른 사람이 올린 일정) ─────────────────────────────── */
+// 길드 · 파티 · 친구의 공용 스케쥴에 가상 플레이어가 올린 일정. 같은 날 · 같은 모임이면 모든 기기에서 같은 목록.
+// 계정 서버가 생기면 이 함수 자리를 모임의 공용 스케쥴 응답으로 바꾼다 (내가 올린 일정은 저장 데이터 social.shared).
+
+/** 길드마다 매주 같은 요일에 하는 모임 (wd: 0=일) */
+const GUILD_PLANS = {
+  gd_dawn: [
+    { wd: 1, time: '06:00', title: '월요일 새벽 기상 인증', memo: '6시 전에 출석 채팅 남기기' },
+    { wd: 3, time: '21:00', title: '수요일 필드 보스 같이 잡기' },
+    { wd: 6, time: '07:00', title: '토요일 아침 산책 모임' },
+  ],
+  gd_bread: [
+    { wd: 2, time: '20:00', title: '빵지순례 지도 업데이트' },
+    { wd: 6, time: '14:00', title: '동네 소금빵 탐방', memo: '역 앞에서 만나요' },
+    { wd: 0, time: '11:00', title: '브런치 정모' },
+  ],
+  gd_study: [
+    { wd: 1, time: '20:00', title: '온라인 스터디 2시간' },
+    { wd: 4, time: '20:00', title: '온라인 스터디 2시간' },
+    { wd: 0, time: '10:00', title: '주간 모의고사 같이 풀기' },
+  ],
+  gd_clock: [
+    { wd: 2, time: '21:00', title: '레이드 5단계 공략' },
+    { wd: 5, time: '18:10', title: '칼퇴 인증 & 불금 레이드' },
+    { wd: 0, time: '20:00', title: '다음 주 업무 계획 공유' },
+  ],
+  gd_slime: [
+    { wd: 1, time: '21:00', title: '필드 보스 전원 출석' },
+    { wd: 3, time: '21:00', title: '필드 보스 전원 출석' },
+    { wd: 6, time: '20:30', title: '레이드 10단계 도전' },
+  ],
+};
+/** 길드원 · 파티원 · 친구가 주마다 올리는 일정: 요일(wd, 없으면 아무 요일) · 시각 후보 */
+const MEMBER_PLANS = [
+  { t: '스터디 카페 같이 가요', times: ['10:00', '14:00', '19:00'] },
+  { t: '요일 던전 같이 돌아요', times: ['12:00', '20:00', '21:00'] },
+  { t: '주말 등산 번개', wd: [0, 6], times: ['07:00', '08:00'] },
+  { t: '헬스장 같이 가실 분', times: ['07:00', '19:00', '20:00'] },
+  { t: '보드게임 모임', wd: [5, 6, 0], times: ['14:00', '19:00'] },
+  { t: '전시회 보러 가요', wd: [0, 6], times: ['11:00', '14:00'] },
+];
+const PARTY_PLANS = [
+  { t: '레이드 {tier}단계 같이 가요', times: ['12:30', '19:30', '20:00', '21:30', '22:00'] },
+  { t: '필드 보스 같이 가요', times: ['20:50'] },
+  { t: '요일 던전 같이 돌아요', times: ['07:30', '12:00', '19:00', '21:00'] },
+  { t: '주말 사냥 파티', wd: [0, 6], times: ['10:00', '14:00', '20:00'] },
+];
+const FRIEND_PLANS = [
+  { t: '스터디 카페 같이 갈 사람', times: ['10:00', '13:00', '14:00', '19:00'] },
+  { t: '퇴근 후 저녁 먹어요', wd: [1, 2, 3, 4, 5], times: ['18:30', '19:00', '19:30'] },
+  { t: '주말 등산 가요', wd: [0, 6], times: ['07:00', '08:00', '09:00'] },
+  { t: '영화 보러 가요', times: ['14:00', '19:30', '20:00'] },
+  { t: '헬스장 같이 가요', times: ['07:00', '19:00', '20:00'] },
+  { t: '카페에서 같이 작업해요', times: ['10:00', '13:00', '14:00'] },
+  { t: '산책 같이 해요', times: ['08:00', '19:30', '20:30'] },
+  { t: '보드게임 하러 가요', wd: [5, 6, 0], times: ['14:00', '19:00'] },
+];
+
+/** 일정 하나 고르기 → { wd, time, title } */
+function pickPlan(rng, list, cp = 0) {
+  const pl = rng.pick(list);
+  return { wd: pl.wd ? rng.pick(pl.wd) : rng.int(0, 6), time: rng.pick(pl.times), title: pl.t.replace('{tier}', String(raidTier(cp))) };
+}
+const raidTier = (cp) => Math.max(1, Math.min(10, Math.ceil(cp / 600)));
+
+/**
+ * 모임의 공용 스케쥴에 다른 사람이 올린 일정 (from 부터 days 일).
+ * @param {'guild'|'party'|'friends'} circle
+ * @param {{ guild?: string|null, members?: string[], from: string, days?: number }} opts
+ *   guild: 길드 id (길드), members: 파티원 · 친구 id (파티 · 친구)
+ * @returns {Array<{ id, by, title, date, endDate, time, endTime, repeat, url, memo }>} 날짜 · 시간 순
+ */
+export function circleSchedule(circle, { guild = null, members = [], from, days = 14 } = {}) {
+  const to = addDays(from, days - 1);
+  const out = [];
+  const add = (by, date, time, title, memo = '', k = 0) => {
+    if (date < from || date > to) return;
+    out.push({ id: `w:${circle}:${by.id}:${date}:${k}`, by, title, date, endDate: date, time, endTime: null, repeat: 'none', url: '', memo });
+  };
+  const people = circle === 'guild' ? (guild && GUILD_PLANS[guild] ? guildMembers(guild, from) : []) : playersById(members, from);
+  if (!people.length) return out;
+  // 겹치는 주(일요일 시작)마다
+  for (let week = addDays(from, -parseKey(from).getDay()); week <= to; week = addDays(week, 7)) {
+    if (circle === 'guild') {
+      // 길드 모임: 길드원 상위 8명 중 한 명이 늘 같은 모임을 연다
+      const hosts = people.slice(0, 8);
+      GUILD_PLANS[guild].forEach((pl, i) => {
+        const host = hosts[hashString(`${guild}|plan|${i}`) % hosts.length];
+        add(host, addDays(week, pl.wd), pl.time, pl.title, pl.memo || '', i);
+      });
+      const rng = createRng(`${WORLD_SEED}|guild-week|${guild}|${week}`);
+      const who = rng.pick(people);
+      const pl = pickPlan(rng, MEMBER_PLANS, who.cp);
+      add(who, addDays(week, pl.wd), pl.time, pl.title, '', 9);
+      continue;
+    }
+    for (const p of people) {
+      const rng = createRng(`${WORLD_SEED}|${circle}-week|${p.id}|${week}`);
+      if (!rng.chance(circle === 'party' ? 0.85 : 0.6)) continue;
+      const pl = pickPlan(rng, circle === 'party' ? PARTY_PLANS : FRIEND_PLANS, p.cp);
+      add(p, addDays(week, pl.wd), pl.time, pl.title);
+    }
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) || (a.id < b.id ? -1 : 1));
+}
+
+/** 그 시각에 접속해 있는지 (친구 목록의 초록 점). 같은 사람 · 같은 시간대면 늘 같다 */
+export function isOnline(id, day, hour) {
+  return createRng(`${WORLD_SEED}|online-dot|${id}|${day}|${hour}`).chance(0.45);
+}
+
+/** 이름으로 찾기 (친구 추가). 빈 글자는 [] */
+export function searchPlayers(query, day, { limit = 12, exclude = [] } = {}) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const skip = new Set(exclude);
+  return worldPlayers().filter((p) => !skip.has(p.id) && p.name.includes(q)).slice(0, limit).map((p) => playerView(p, day));
 }
 
 /* ── 채팅 문장 ─────────────────────────────── */

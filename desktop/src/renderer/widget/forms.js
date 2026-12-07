@@ -9,9 +9,11 @@ import {
 import { modText } from '../../core/mods.js';
 import { classWeapon, WEAPON_LABELS } from '../../core/jobs.js';
 import { effectiveStats, enhOf, enhLabel, enhanceCap } from '../../core/forge.js';
+import { CIRCLES, sharedCirclesOf } from '../../core/social.js';
+import { normalizeUrl } from '../../core/links.js';
 import { potHtml, openForgeFor } from './views/forge.js';
 import { uiIcon, catIcon, itemIcon } from '../shared/sprite-canvas.js';
-import { esc, stars, openModal, confirmDialog } from './ui.js';
+import { esc, stars, openModal, confirmDialog, toast, openLink } from './ui.js';
 
 export const STAT_LABELS = { atk: '공격력', def: '방어력', hp: '체력', luck: '행운' };
 export const SOURCE_LABELS = { quest: '임무 보상', daily: '임무 보상', task: '임무 보상', perfect: '퍼펙트 데이', levelup: '레벨 달성 보상', shop: '상점', starter: '기본 지급', fieldBoss: '필드 보스', raid: '레이드', job: '전직 기념', auction: '경매장', field: '사냥터 드랍', fieldStage: '사냥터 보스', admin: '관리자' };
@@ -101,15 +103,53 @@ export function mountGroupPicker(holder, ctx, selectedId) {
   }
 }
 
+/* ── 링크 · 공유 칸 ─────────────────────────── */
+
+/** 링크 칸 (일정 · 일일임무 · 공용 일정): 저장하면 일정 줄 오른쪽에 링크 단추가 생기고, 누르면 사이트가 열린다 */
+export const linkField = (name, value) => `
+    <div class="field"><label>${uiIcon('link', 1)} 링크 (선택 · 누르면 사이트가 열려요)</label>
+      <div class="url-row"><input type="url" name="${name}" maxlength="500" value="${esc(value || '')}" placeholder="https://… 또는 naver.com" inputmode="url" autocomplete="off" spellcheck="false"><button type="button" class="btn small ghost" data-a="try-url">열어 보기</button></div></div>`;
+
+/** '열어 보기': 저장 전에 넣은 주소가 맞는지 열어 본다 */
+export function bindLinkTry(el, ctx, name) {
+  const b = el.querySelector('[data-a=try-url]');
+  if (!b) return;
+  b.addEventListener('click', () => {
+    const raw = el.querySelector(`[name=${name}]`).value.trim();
+    if (!raw) { toast('링크를 먼저 넣어 주세요.'); return; }
+    const url = normalizeUrl(raw);
+    if (!url) { toast('웹 주소(http · https)만 넣을 수 있어요.'); return; }
+    openLink(ctx.api, url);
+  });
+}
+
+/** 공용 스케쥴에 공유 (길드 · 파티 · 친구, 여러 곳 가능). 길드는 가입해야 고를 수 있다 */
+function shareField(ctx, selected) {
+  const hasGuild = Boolean(ctx.state.social.guild);
+  const btns = CIRCLES.map((c) => {
+    const off = c.key === 'guild' && !hasGuild;
+    return `<button type="button" data-v="${c.key}" class="${selected.includes(c.key) && !off ? 'on' : ''}" ${off ? 'disabled title="길드에 가입하면 공유할 수 있어요"' : ''}>${uiIcon(c.icon, 1)} ${c.label}</button>`;
+  }).join('');
+  return `
+    <div class="field"><label>${uiIcon('party', 1)} 공용 스케쥴에 공유 (선택 · 여러 곳 가능)</label>
+      <div class="seg share-seg" data-name="share" data-multi="1">${btns}</div>
+      <div class="muted small share-note">공유하면 소셜 › 길드 · 파티 · 친구의 공용 스케쥴에 올라가요. 이 일정을 고치면 같이 바뀌어요.</div></div>`;
+}
+const readShare = (el) => [...el.querySelectorAll('[data-name=share] button.on')].map((b) => b.dataset.v);
+
 /* ── 일정 / 할 일 ─────────────────────────── */
 
-/** onClose: 창이 닫힌 뒤 불린다 (저장 · 취소 · 삭제 · 바깥을 눌러 닫음). 날짜 목록 창으로 돌아갈 때 쓴다 */
-export function openTaskForm(ctx, { task = null, date = null, type = 'event', onClose = null } = {}) {
+/**
+ * onClose: 창이 닫힌 뒤 불린다 (저장 · 취소 · 삭제 · 바깥을 눌러 닫음). 날짜 목록 창으로 돌아갈 때 쓴다
+ * share: 새 일정을 처음부터 공유할 모임 (공용 스케쥴의 '새 일정 만들고 공유')
+ */
+export function openTaskForm(ctx, { task = null, date = null, type = 'event', onClose = null, share = [] } = {}) {
   const t = task || {
     type, title: '', date: date || ctx.today, endDate: date || ctx.today, time: '', endTime: '',
-    category: type === 'todo' ? 'todo' : 'life', difficulty: 'normal', repeat: 'none', memo: '', groupId: DEFAULT_GROUP_ID,
+    category: type === 'todo' ? 'todo' : 'life', difficulty: 'normal', repeat: 'none', memo: '', url: '', groupId: DEFAULT_GROUP_ID,
   };
   const edit = Boolean(task);
+  const sharedNow = edit ? sharedCirclesOf(ctx.state, task.id) : share;
   const html = `
     <h3>${uiIcon('calendar', 1)} ${edit ? '일정 수정' : '새 일정 · 할 일'}</h3>
     <div class="field">${seg('type', [{ v: 'event', html: '일정 (날짜·시간)' }, { v: 'todo', html: '할 일 (끝낼 때까지)' }], t.type)}</div>
@@ -133,7 +173,9 @@ export function openTaskForm(ctx, { task = null, date = null, type = 'event', on
     <div class="field only-event" style="margin-top:9px"><label>반복</label>${seg('repeat', [
       { v: 'none', html: '없음' }, { v: 'weekly', html: '매주' }, { v: 'monthly', html: '매월' }, { v: 'yearly', html: '매년' },
     ], t.repeat || 'none')}</div>
+    ${linkField('url', t.url)}
     <div class="field"><label>메모</label><textarea name="memo" maxlength="500" placeholder="자세한 내용 (선택)">${esc(t.memo || '')}</textarea></div>
+    ${shareField(ctx, sharedNow)}
     <div class="modal-actions">
       ${edit ? `<button class="btn danger small" data-a="delete">${uiIcon('trash', 1)} 삭제</button>` : ''}
       <span class="spacer"></span>
@@ -166,6 +208,7 @@ export function openTaskForm(ctx, { task = null, date = null, type = 'event', on
       if (name === 'type') syncType(v);
     });
     syncType(values.type);
+    bindLinkTry(el, ctx, 'url');
     const save = async () => {
       const payload = {
         type: values.type,
@@ -178,7 +221,9 @@ export function openTaskForm(ctx, { task = null, date = null, type = 'event', on
         category: values.category,
         difficulty: values.difficulty,
         repeat: values.type === 'event' ? values.repeat : 'none',
+        url: el.querySelector('[name=url]').value,
         memo: el.querySelector('[name=memo]').value,
+        share: readShare(el),
       };
       const res = edit
         ? await ctx.act('task/update', { id: task.id, patch: payload })
@@ -190,6 +235,7 @@ export function openTaskForm(ctx, { task = null, date = null, type = 'event', on
       }
     };
     el.querySelector('[name=title]').addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+    el.querySelector('[name=url]').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) save(); });
     el.querySelector('[data-a=save]').addEventListener('click', save);
     el.querySelector('[data-a=cancel]').addEventListener('click', close);
     const del = el.querySelector('[data-a=delete]');
@@ -206,7 +252,7 @@ export function openTaskForm(ctx, { task = null, date = null, type = 'event', on
 /* ── 일일임무 ─────────────────────────────── */
 
 export function openDailyForm(ctx, { daily = null, category = 'study', onClose = null } = {}) {
-  const d = daily || { title: '', category, difficulty: 'normal', days: [0, 1, 2, 3, 4, 5, 6], time: '', note: '' };
+  const d = daily || { title: '', category, difficulty: 'normal', days: [0, 1, 2, 3, 4, 5, 6], time: '', note: '', url: '' };
   const edit = Boolean(daily);
   const dayBtns = WEEKDAYS_KO.map((label, i) => `<button type="button" data-v="${i}" class="${d.days.includes(i) ? 'on' : ''}">${label}</button>`).join('');
   const html = `
@@ -226,7 +272,8 @@ export function openDailyForm(ctx, { daily = null, category = 'study', onClose =
     </div>
     <div class="field"><label>난이도</label>${seg('difficulty', diffOptions(), d.difficulty)}</div>
     <div class="reward-preview" data-preview>${rewardPreview(ctx, d.difficulty)}</div>
-    <div class="field" style="margin-top:9px"><label>메모</label><textarea name="note" maxlength="500">${esc(d.note || '')}</textarea></div>
+    <div style="margin-top:9px">${linkField('url', d.url)}</div>
+    <div class="field"><label>메모</label><textarea name="note" maxlength="500">${esc(d.note || '')}</textarea></div>
     <div class="modal-actions">
       ${edit ? `<button class="btn danger small" data-a="delete">${uiIcon('trash', 1)} 삭제</button>` : ''}
       <span class="spacer"></span>
@@ -245,6 +292,7 @@ export function openDailyForm(ctx, { daily = null, category = 'study', onClose =
       dayGroup.querySelectorAll('button').forEach((x) => x.classList.toggle('on', set.includes(Number(x.dataset.v))));
       values.days = set.map(String);
     }));
+    bindLinkTry(el, ctx, 'url');
     const save = async () => {
       const payload = {
         title: el.querySelector('[name=title]').value,
@@ -252,6 +300,7 @@ export function openDailyForm(ctx, { daily = null, category = 'study', onClose =
         difficulty: values.difficulty,
         days: [...dayGroup.querySelectorAll('button.on')].map((b) => Number(b.dataset.v)),
         time: el.querySelector('[name=time]').value || null,
+        url: el.querySelector('[name=url]').value,
         note: el.querySelector('[name=note]').value,
       };
       const res = edit ? await ctx.act('daily/update', { id: daily.id, patch: payload }) : await ctx.act('daily/add', payload);

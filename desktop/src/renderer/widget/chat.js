@@ -155,7 +155,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
             return `<li class="${me ? 'me' : ''} ${m.from ? '' : 'sys'}">${name ? `<b class="who">${esc(name)}${gg && ch !== 'guild' ? `<small style="color:${gg.color}"> ${esc(gg.name)}</small>` : ''}</b>` : ''}<span class="txt">${esc(m.text)}</span><time>${timeOf(m.at)}</time></li>`;
           }).join('');
           let hint = '';
-          if (ch === 'party' && !s.social.party.length) hint = '파티가 없어요. 모험 › 던전에서 파티원을 초대하면 파티 채팅을 할 수 있어요.';
+          if (ch === 'party' && !s.social.party.length) hint = '파티가 없어요. 소셜 › 파티에서 파티원을 초대하면 파티 채팅을 할 수 있어요. <button class="btn small primary" data-a="party">파티 열기</button>';
           if (ch === 'guild' && !s.social.guild) hint = '길드에 가입하면 길드원과 대화할 수 있어요. <button class="btn small primary" data-a="guilds">길드 찾기</button>';
           empty.hidden = !hint;
           empty.innerHTML = hint;
@@ -178,7 +178,9 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
       });
       el.addEventListener('click', (e) => {
         if (e.target.closest('[data-a=close]')) close();
-        if (e.target.closest('[data-a=guilds]') && openGuilds) openGuilds(ctx);
+        // 소셜 화면으로 가려면 채팅 창을 먼저 닫는다 (창은 한 번에 하나)
+        if (e.target.closest('[data-a=guilds]') && openGuilds) { close(); openGuilds(ctx); }
+        if (e.target.closest('[data-a=party]') && ctx.switchTab) { close(); ctx.switchTab('party'); }
       });
       form.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -251,6 +253,17 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
           } else if (ev.action === 'leave') push('party', null, `${ev.name}님이 파티를 떠났어요`);
           else if (ev.action === 'disband') push('party', null, '파티를 해산했어요');
           break;
+        case 'friend':
+          if (ev.action === 'add') push('system', null, `${ev.name}님과 친구가 됐어요`);
+          break;
+        case 'shared': {
+          // 공유한 모임 채팅에 알림 (친구는 채팅방이 없어 알림 탭으로)
+          const s = ctx.state;
+          const where = ev.circle === 'guild' && s.social.guild ? 'guild' : ev.circle === 'party' && s.social.party.length ? 'party' : 'system';
+          const label = ev.circle === 'guild' ? '길드' : ev.circle === 'party' ? '파티' : '친구';
+          push(where, null, `「${ev.title}」 일정을 ${label} 공용 스케쥴에 공유했어요`);
+          break;
+        }
         case 'guild':
           if (ev.action === 'join') {
             push('guild', null, `${ev.name} 길드에 가입했어요`);

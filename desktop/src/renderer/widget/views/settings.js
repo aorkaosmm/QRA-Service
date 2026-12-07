@@ -66,7 +66,7 @@ function widgetHtml(ctx) {
       <div class="key-list">
         <div><kbd>Ctrl+Alt+Q</kbd><span>위젯 열기 · 숨기기</span></div>
         <div><kbd>Ctrl+Alt+B</kbd><span>작업표시줄 전투 표시 · 숨기기</span></div>
-        <div><kbd>Ctrl+1~4</kbd><span>탭 묶음 (일정 · 모험 · 용사 · 설정)</span></div>
+        <div><kbd>Ctrl+1~5</kbd><span>탭 묶음 (일정 · 모험 · 소셜 · 용사 · 설정)</span></div>
         <div><kbd>Ctrl+Tab</kbd><span>묶음 안의 다음 작은 탭 (Shift는 이전)</span></div>
       </div>`;
   }

@@ -28,4 +28,6 @@ contextBridge.exposeInMainWorld('calendarRpg', {
   exportData: () => ipcRenderer.invoke('rpg:export'),
   importData: () => ipcRenderer.invoke('rpg:import'),
   openDataFolder: () => ipcRenderer.send('rpg:open-data-folder'),
+  // 일정 링크 → 기본 브라우저 (열면 true)
+  openUrl: (url) => ipcRenderer.invoke('rpg:open-url', String(url)),
 });

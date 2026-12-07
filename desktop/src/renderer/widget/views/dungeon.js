@@ -1,10 +1,8 @@
-// 던전 (모험 › 던전): 필드 보스(매일 21시) · 요일 던전(하루 1시간) · 레이드(입장권), 파티 · 길드 · 보석 지갑
+// 던전 (모험 › 던전): 큰 단추 3개(필드 보스 · 요일 던전 · 레이드) → 누르면 그 던전 페이지(설명 · 입장 · 보상).
+// 전투 그림은 필드(작업표시줄 위 · 안드로이드 필드화면)에서, 여기는 결과 값과 시간별 기록. 파티 · 길드는 소셜, 사냥터는 모험 › 사냥터.
 import {
-  GEMS, GEM_ORDER, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, DAY_DUNGEON, DAY_DUNGEONS, SLOT_ORDER, WEEKDAYS_KO, RARITIES, RARITY_ORDER,
+  GEMS, GEM_ORDER, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, DAY_DUNGEON, DAY_DUNGEONS, SLOT_ORDER, WEEKDAYS_KO,
 } from '../../../core/constants.js';
-import {
-  FIELD_KILL_TARGET, FIELD_MAX_STAGE, ONE_SHOT_SEC, ELITE_WORTH, fieldStage, fieldProgress,
-} from '../../../core/field-stages.js';
 import { combatPower, powerBand, bandProgress, heroStats } from '../../../core/progression.js';
 import {
   fieldBossWindow, fieldBossRoom, memberFight, fightCasts, dpsOf, TAP_MULT, SKILL_MULT, raidBoss, simulateRaid,
@@ -12,12 +10,13 @@ import {
 } from '../../../core/adventure.js';
 import { autoSkillOf, botKit } from '../../../core/skills.js';
 import { bossSkills, bossSkillTimes } from '../../../core/boss-moves.js';
-import { playersById, onlinePlayers, guildMembers, guildById, GUILDS } from '../../../core/world.js';
+import { playersById } from '../../../core/world.js';
 import { fieldBossRoomFor } from '../../../core/engine.js';
-import { uiIcon, gemIcon, heroImg, chestIcon, mobIcon } from '../../shared/sprite-canvas.js';
+import { uiIcon, gemIcon, heroImg, chestIcon, bossImg, slimeImg } from '../../shared/sprite-canvas.js';
 import { openChest } from '../chest-open.js';
-import { esc, toast, openModal, confirmDialog, jobLine } from '../ui.js';
+import { esc, toast, openModal, confirmDialog } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
+import { fieldWhere } from './field.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const pad = (n) => String(n).padStart(2, '0');
@@ -52,7 +51,6 @@ const gemList = (gems) => GEM_ORDER.filter((k) => gems[k]).map((k) => `<span cla
  * 던전 탭에는 전투 그림을 띄우지 않는다. 이동 · 전투 모습은 필드(Windows 는 작업표시줄 위, 안드로이드는
  * 아래 필드화면 · 배경화면 · 위젯)에서 보이고, 여기는 결과 값(체력 · 피해 · 처치 수 · 보석)과 시간별 기록만.
  */
-const fieldWhere = (ctx) => (ctx.api && (ctx.api.nativeField || ctx.api.isWeb) ? '아래 필드화면' : '작업표시줄 위 필드');
 const gemSummary = (list) => {
   const n = {};
   for (const x of list) n[x.gem] = (n[x.gem] || 0) + 1;
@@ -118,7 +116,7 @@ function stopLive() {
 }
 
 function ui(ctx) {
-  if (!ctx.ui.dg) ctx.ui.dg = { mode: null, tier: null, practiceStart: 0, inputs: {} };
+  if (!ctx.ui.dg) ctx.ui.dg = { page: null, mode: null, tier: null, practiceStart: 0, inputs: {} };
   return ctx.ui.dg;
 }
 
@@ -129,7 +127,11 @@ function inputFor(ctx, key) {
   return d.inputs[key];
 }
 
-/* ── 허브 ─────────────────────────────── */
+/* ── 허브: 큰 단추 3개 (필드 보스 · 요일 던전 · 레이드) → 누르면 그 던전 페이지 ─────────────── */
+
+const PAGE_TITLES = { fb: '필드 보스', day: '요일 던전', raid: '레이드' };
+/** 전투 화면(모드)이 속한 던전 페이지 */
+const PAGE_OF_MODE = { fieldBoss: 'fb', practice: 'fb', day: 'day', raid: 'raid' };
 
 function fieldBossStatus(ctx, now = Date.now()) {
   const s = ctx.state;
@@ -149,6 +151,42 @@ function dayStatus(ctx, now = Date.now()) {
   const left = Math.max(0, DAY_DUNGEON.dailySec - d.usedSec - elapsed);
   return { active: Boolean(d.activeSince), left, used: DAY_DUNGEON.dailySec - left };
 }
+const dayText = (day) => (day.active ? `<b class="hot">사냥 중</b> · 남은 시간 ${clock(day.left)}` : day.left > 0 ? `오늘 남은 시간 ${clock(day.left)}` : '오늘 시간을 모두 썼어요 · 내일 다시 열려요');
+
+/** 그림 모서리의 작은 표시 (1초마다 바뀐다) */
+function fbBadge(fb) {
+  return {
+    fighting: { text: '전투 중', cls: 'hot' },
+    done: { text: '오늘 완료', cls: 'done' },
+    before: { text: '밤 9시 출현', cls: '' },
+    open: { text: '지금 출현!', cls: 'hot' },
+    closed: { text: '내일 밤 9시', cls: 'done' },
+  }[fb.key];
+}
+function dayBadge(day) {
+  if (day.active) return { text: '사냥 중', cls: 'hot' };
+  if (day.left <= 0) return { text: '오늘 완료', cls: 'done' };
+  return { text: `${Math.ceil(day.left / 60)}분 남음`, cls: '' };
+}
+function raidBadge(s) {
+  if (s.raid.session) return { text: '전투 중', cls: 'hot' };
+  return { text: `입장권 ${s.raid.tickets}장`, cls: s.raid.tickets ? '' : 'done' };
+}
+const badgeHtml = (key, b) => `<span class="dg-badge ${b.cls}" data-badge="${key}">${b.text}</span>`;
+function setBadge(el, key, b) {
+  el.querySelectorAll(`[data-badge="${key}"]`).forEach((n) => {
+    if (n.textContent !== b.text) n.textContent = b.text;
+    const cls = `dg-badge ${b.cls}`.trim();
+    if (n.className !== cls) n.className = cls;
+  });
+}
+
+/** 장면 그림: 그 던전의 하늘 · 땅 색 위에 보스(몬스터) 한 마리 */
+function scene(theme, art, { big = false, cap = '', extra = '', badge = '' } = {}) {
+  return `<div class="dg-pic ${big ? 'big' : ''}" style="--sky1:${theme.sky[0]};--sky2:${theme.sky[1]};--ground:${theme.ground}">
+      ${badge}${extra}<span class="art">${art}</span>${cap ? `<span class="cap">${cap}</span>` : ''}
+    </div>`;
+}
 
 function raidPreview(ctx, tier) {
   const s = ctx.state;
@@ -165,124 +203,70 @@ function raidPreview(ctx, tier) {
   return { cls: 'bad', text: '예상: 실패 — 파티원을 모으거나 전투력을 올리세요' };
 }
 
-/* ── 사냥터 (단계 · 몬스터 · 필드 보스 · 보상표) ─────────────── */
-
-/** 받침 있는 말 뒤에는 '이', 없으면 '가' */
-function josaIGa(word) {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  if (code < 0 || code > 11171) return '이(가)';
-  return code % 28 ? '이' : '가';
-}
-/** 남은 시간 (며칠 몇 시간) */
-function span(sec) {
-  const m = Math.ceil(Math.max(0, sec) / 60);
-  const d = Math.floor(m / 1440);
-  const h = Math.floor((m % 1440) / 60);
-  if (d) return `${d}일 ${h}시간`;
-  if (h) return `${h}시간 ${m % 60}분`;
-  return `${m}분`;
-}
-/** 확률 글자: 10% 이상은 정수, 그 아래는 소수 한두 자리 */
-const pctTxt = (v) => String(Number(v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)));
-const rarityLine = (w) => RARITY_ORDER.filter((k) => w[k]).map((k) => `<i class="t-${k}">${RARITIES[k].label} ${pctTxt(w[k])}%</i>`).join('');
-
-/** 지금 단계 처치 수 · 보스 상태 (허브 타이머가 1초마다 이것만 바꾼다) */
-function fieldStatus(ctx) {
-  const fp = fieldProgress(ctx.state);
-  const st = fp.stage;
-  const ratio = fp.kills / FIELD_KILL_TARGET;
-  if (fp.bossReady) {
-    const nm = st.boss.name;
-    const after = st.n < FIELD_MAX_STAGE ? `쓰러뜨리면 ${st.n + 1}단계로 넘어가요` : '쓰러뜨리면 보상 상자를 받고 다시 도전해요';
-    return { ratio, ready: true, html: `<b class="hot">필드 보스 등장!</b> ${fieldWhere(ctx)}에 「${esc(nm)}」${josaIGa(nm)} 나타나요 · ${after}` };
-  }
-  const left = FIELD_KILL_TARGET - fp.kills;
-  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(FIELD_KILL_TARGET)}마리 · 남은 ${fmt(left)}마리 (1방컷 기준 약 ${span(left * ONE_SHOT_SEC)})` };
-}
-
-function fieldCard(ctx) {
-  const s = ctx.state;
+/** 지금 고른 레이드 단계 (전투력 단계까지) */
+function raidTier(ctx) {
   const d = ui(ctx);
-  const fp = fieldProgress(s);
-  const cur = fp.stage.n;
-  const st = d.fsView ? fieldStage(d.fsView) : fp.stage;
-  const isCur = st.n === cur;
-  const boss = st.boss;
-  const sk = boss.skill;
-  const status = fieldStatus(ctx);
-  const chips = Array.from({ length: FIELD_MAX_STAGE }, (_, i) => i + 1).map((n) => {
-    const cls = [n < cur ? 'done' : '', n === cur ? 'cur' : '', n === st.n ? 'on' : '', n > fp.best ? 'lock' : ''].filter(Boolean).join(' ');
-    return `<button class="fs-chip ${cls}" data-act="fs-view" data-n="${n}" title="${n}단계 ${esc(fieldStage(n).name)}">${n}</button>`;
-  }).join('');
-  const mons = st.monsters.map((m) => `
-      <div class="fs-mon">
-        <div class="pic">${mobIcon(m.id, m.arch, 2)}</div>
-        <div class="nm">${esc(m.name)}</div>
-        <span class="fs-role ${m.role === 'ranged' ? 'ranged' : 'melee'}">${m.role === 'ranged' ? `원거리 · 사거리 ${m.range}` : '근거리'}</span>
-        <div class="st"><span>체력 ${fmt(m.hp)}</span><span>공격 ${fmt(m.atk)}</span><span>방어 ${fmt(m.def)}</span></div>
-      </div>`).join('');
-  const where = isCur
-    ? `<div class="fs-prog">
-        <div class="time-bar fs-bar"><i data-field-bar style="width:${(status.ratio * 100).toFixed(2)}%"></i></div>
-        <div class="dg-status" data-field-status>${status.html}</div>
-      </div>`
-    : `<div class="dg-status muted">${st.n < cur ? '지나온 단계예요. 처치 수는 지금 단계에서만 세요.' : `${st.n - 1}단계 보스를 쓰러뜨리면 열려요.`}
-        <button class="btn ghost small" data-act="fs-view" data-n="${cur}">지금 단계 보기</button></div>`;
-  return `
-    <div class="dg-card field-stage ${isCur && status.ready ? 'fs-hot' : ''}" style="--fs-tint:${st.theme.grass}">
-      <div class="dg-head"><span class="dg-name">${st.n}단계 「${esc(st.name)}」</span>
-        <span class="dg-tag">몬스터 Lv.${st.level}${isCur ? ' · 지금 사냥 중' : ' · 미리보기'}</span></div>
-      <div class="fs-track">${chips}</div>
-      <div class="dg-desc">${esc(st.desc)} 1방컷 기준 1주일(${fmt(FIELD_KILL_TARGET)}마리)을 잡으면 필드 보스가 나타나요.</div>
-      ${where}
-      <div class="fs-mons">${mons}</div>
-      <div class="fs-boss">
-        <div class="pic">${mobIcon(boss.id, boss.arch, 2, { crown: boss.crown, horns: boss.horns })}</div>
-        <div class="info">
-          <div class="nm">필드 보스 「${esc(boss.name)}」</div>
-          <div class="st"><span>체력 ${fmt(boss.hp)}</span><span>공격 ${fmt(boss.atk)}</span><span>방어 ${fmt(boss.def)}</span></div>
-          <div class="sk"><i class="fs-dot" style="background:${sk.color}"></i><b>${esc(sk.name)}</b> <span class="muted">${sk.cd}초마다</span> ${esc(sk.desc)}</div>
-        </div>
-      </div>
-      <div class="fs-rew">
-        <div><span>경험치</span><b>100마리당 ${fmt(st.xpPer100)} EXP</b><small>왕 몬스터는 ${ELITE_WORTH}마리 몫</small></div>
-        <div><span>동전</span><b>한 닢 ${st.coin}G</b><small>하루 ${fmt(st.coinCap)}G까지</small></div>
-        <div><span>장비 드롭</span><b>마리당 ${pctTxt(st.dropChance * 100)}%</b><small>장비 Lv.${st.itemLevel} 안팎</small></div>
-        <div><span>등급 확률</span><b class="fs-rar">${rarityLine(st.weights)}</b></div>
-        <div class="wide"><span>보스 보상</span><b>${fmt(st.bossXp)} EXP · ${fmt(st.bossGold)}G · Lv.${st.bossItemLevel} 장비 상자</b><small class="fs-rar">${rarityLine(st.bossWeights)}</small></div>
-      </div>
-      <div class="dg-btns"><span class="muted small">보스 처치 ${fmt(fp.clears)}회 · 최고 ${fp.best}단계</span></div>
-    </div>`;
+  const band = bandProgress(combatPower(ctx.state)).band;
+  if (!d.tier || d.tier > band) d.tier = band;
+  return d.tier;
 }
 
 function hub(ctx) {
   const s = ctx.state;
-  const d = ui(ctx);
-  const cp = combatPower(s);
-  const prog = bandProgress(cp);
-  const band = prog.band;
-  if (!d.tier || d.tier > band) d.tier = band;
-  const party = playersById(s.social.party, ctx.today);
-  const guild = guildById(s.social.guild);
   const fb = fieldBossStatus(ctx);
   const day = dayStatus(ctx);
   const dg = dayDungeonFor(s.dungeon.day);
-  const rate = gemRate(band);
-  const boss = raidBoss(d.tier);
-  const preview = raidPreview(ctx, d.tier);
-  const partyCp = cp + party.reduce((a, p) => a + p.cp, 0);
+  const rb = raidBoss(raidTier(ctx));
+  const oneGem = dg.gems.length === 1;
+  const cards = [
+    {
+      key: 'fb', cls: 'fb', hot: fb.hot, badge: fbBadge(fb),
+      theme: FB_THEME, art: bossImg('gold', { crown: true, flip: true, scale: 3 }),
+      how: '매일 밤 9시, 5분 동안 20명이 함께 공격',
+      need: '누구나 · 파티 4명까지',
+      reward: '딜 순위별 골드 · 보석 · 장비',
+    },
+    {
+      key: 'day', cls: 'day', hot: day.active, badge: dayBadge(day),
+      theme: dg, art: slimeImg(dg.monster, 3), extra: `<span class="gems">${dg.gems.map((k) => gemIcon(k, oneGem ? 2 : 1)).join('')}</span>`,
+      how: '입장하면 용사가 자동 사냥',
+      need: '하루 1시간',
+      reward: oneGem ? `오늘은 ${GEMS[dg.gems[0]].label}` : '오늘은 보석 6가지 모두',
+    },
+    {
+      key: 'raid', cls: 'raid', hot: Boolean(s.raid.session), badge: raidBadge(s),
+      theme: RAID_THEMES[rb.color] || RAID_THEMES.green, art: bossImg(rb.color, { crown: rb.crown, horns: rb.horns, flip: true, scale: 3 }),
+      how: '파티로 60초 안에 보스 토벌',
+      need: '입장권 1장 (성공할 때만)',
+      reward: '레이드 장비 · 골드 · 보석',
+    },
+  ];
+  const picks = cards.map((c) => `
+    <button type="button" class="dg-pick ${c.cls} ${c.hot ? 'hot' : ''}" data-act="dg-page" data-page="${c.key}">
+      <b class="nm">${PAGE_TITLES[c.key]}</b>
+      ${scene(c.theme, c.art, { extra: c.extra || '', badge: badgeHtml(c.key, c.badge) })}
+      <dl class="dg-brief">
+        <dt>수행 방법</dt><dd>${c.how}</dd>
+        <dt>요구 사항</dt><dd>${c.need}</dd>
+        <dt>보상</dt><dd>${c.reward}</dd>
+      </dl>
+    </button>`).join('');
+  return `
+    <div class="dg-picks">${picks}</div>
+    ${powerCard(ctx)}
+    <div class="dg-moved muted small">
+      <span>사냥터는 모험 › 사냥터, 파티 · 길드 · 친구는 소셜에서</span>
+      <button class="btn ghost small" data-act="tab" data-tab="field">${uiIcon('slime', 1)} 사냥터</button>
+      <button class="btn ghost small" data-act="tab" data-tab="party">${uiIcon('party', 1)} 소셜</button>
+    </div>`;
+}
 
-  const slots = [];
-  slots.push(`<div class="pm me">${heroImg({ ...heroStats(s).gear, job: myJob(s) }, 2)}${jobLine(myJob(s))}<div class="nm">${esc(s.profile.name)}</div><div class="cp">${fmt(cp)}</div></div>`);
-  for (const p of party) {
-    slots.push(`<div class="pm">${face(p, 2)}${jobLine(p.job)}<div class="nm">${esc(p.name)}</div><div class="cp">${fmt(p.cp)}</div>
-      <button class="pm-x" data-act="party-kick" data-id="${p.id}" title="내보내기">×</button></div>`);
-  }
-  for (let i = party.length; i < RAID.partyMax - 1; i++) slots.push(`<button class="pm empty" data-act="party-invite">${uiIcon('plus', 2)}<span>초대</span></button>`);
-
-  const tiers = Array.from({ length: 10 }, (_, i) => i + 1).map((t) => `
-    <button class="tier ${t === d.tier ? 'on' : ''}" data-act="raid-tier" data-tier="${t}" ${t > band ? 'disabled' : ''}>${t > band ? uiIcon('lock', 1) : t}</button>`).join('');
-
+/** 전투력 · 단계 · 보석 지갑 (레이드 단계 · 보석 속도가 전투력 단계를 따른다) */
+function powerCard(ctx) {
+  const s = ctx.state;
+  const cp = combatPower(s);
+  const prog = bandProgress(cp);
+  const band = prog.band;
   return `
     <div class="dg-power progress-card">
       <div class="row">
@@ -291,54 +275,135 @@ function hub(ctx) {
         <div class="band-badge">${band}단계</div>
       </div>
       <div class="band-bar"><i style="width:${(prog.ratio * 100).toFixed(1)}%"></i></div>
-      <div class="sub">${prog.next ? `${band + 1}단계까지 ${fmt(prog.next - cp)} · 레벨과 장비로 올라가요` : '최고 단계예요!'}</div>
+      <div class="sub">${prog.next ? `${band + 1}단계까지 ${fmt(prog.next - cp)} · 레벨과 장비로 올라가요 · 레이드는 ${band}단계까지 도전` : '최고 단계예요!'}</div>
       <div class="gem-row">${GEM_ORDER.map((k) => `<span class="gem" title="${GEMS[k].label}">${gemIcon(k, 2)}<b>${fmt(s.gems[k] || 0)}</b></span>`).join('')}</div>
-    </div>
+    </div>`;
+}
 
-    <div class="section-title">${uiIcon('party', 1)} 파티 <span class="muted">${party.length + 1}/${RAID.partyMax} · 합계 전투력 ${fmt(partyCp)}</span>
-      ${party.length ? '<button class="btn ghost small push" data-act="party-disband">해산</button>' : ''}</div>
-    <div class="party-row">${slots.join('')}</div>
-    <div class="guild-row">${uiIcon('crown', 1)} 길드: ${guild ? `<b style="color:${guild.color}">${esc(guild.name)}</b>` : '<span class="muted">없음</span>'}
-      <button class="btn ghost small push" data-act="guild-open">${guild ? '길드 정보' : '길드 찾기'}</button></div>
+/* ── 던전 페이지 (상세) ─────────────────────────────── */
 
-    <div class="section-title">${uiIcon('sword', 1)} 사냥터 <span class="muted">${fieldWhere(ctx)}에서 용사가 늘 사냥해요</span></div>
-    ${fieldCard(ctx)}
+const pageBar = (key, badge) => `
+  <div class="dg-bar">
+    <button class="btn ghost small" data-act="dg-home">← 던전</button>
+    <b class="title">${PAGE_TITLES[key]}</b>
+    ${badgeHtml(key, badge)}
+  </div>`;
+const infoList = (rows) => `<dl class="dg-info">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 
-    <div class="section-title">${uiIcon('dungeon', 1)} 던전</div>
+/** 보스 스킬 모양 → 한 줄 설명 */
+const FX_DESC = {
+  orb: '구체를 던져요', rain: '하늘에서 쏟아져요', pillar: '땅에서 솟아올라요', bolt: '번개를 내리꽂아요', beam: '광선을 쏴요',
+  wave: '파도로 덮쳐요', cloud: '독구름을 퍼뜨려요', shock: '뛰어올라 충격파를 일으켜요', pool: '바닥에 늪을 깔아요',
+  slam: '뛰어올라 내려찍어요', dash: '용사에게 돌진해요',
+};
+const skillRows = (skills) => `<div class="dg-skills">${skills.map((k) => {
+  const col = k.color === 'rainbow' ? 'linear-gradient(90deg,#ff4d6d,#ffd447,#4aa8ff)' : k.color;
+  return `<div class="row"><i class="dot" style="background:${col}"></i><b>${esc(k.name)}</b><span class="muted">${FX_DESC[k.fx] || ''}</span></div>`;
+}).join('')}</div>`;
 
-    <div class="dg-card fb ${fb.hot ? 'hot' : ''}">
-      <div class="dg-head"><span class="dg-name">필드 보스</span><span class="dg-tag">매일 오후 9시 · 5분 · 20명</span></div>
-      <div class="dg-desc">${esc(FIELD_BOSS.name)}를 함께 공격하고, 딜 누적 순위대로 보상을 받아요. 파티는 4명까지 함께 입장.</div>
-      <div class="dg-status" data-fb-status>${fb.text}</div>
-      <div class="dg-btns">
-        <button class="btn ${fb.hot ? 'primary' : ''}" data-act="${fb.act}" ${fb.disabled ? 'disabled' : ''} data-fb-btn>${fb.btn}</button>
-        <button class="btn ghost small" data-act="fb-practice">연습하기</button>
-        <button class="btn ghost small" data-act="fb-rewards">순위 보상</button>
+/** 파티 한 줄: 초상 · 인원 · 합계 전투력 · 파티 관리(소셜 › 파티) */
+function partyLine(ctx) {
+  const s = ctx.state;
+  const party = playersById(s.social.party, ctx.today);
+  const faces = [heroImg({ ...heroStats(s).gear, job: myJob(s) }, 1), ...party.map((p) => face(p, 1))].join('');
+  const total = combatPower(s) + party.reduce((a, p) => a + p.cp, 0);
+  return `<div class="dg-party">
+      <span class="faces">${faces}</span>
+      <span class="txt">파티 <b>${party.length + 1}</b>/${RAID.partyMax}${party.length ? ` · 합계 전투력 ${fmt(total)}` : ' · 혼자 입장'}</span>
+      <button class="btn ghost small" data-act="tab" data-tab="party">파티 관리</button>
+    </div>`;
+}
+
+function rewardTable() {
+  const rows = FIELD_BOSS_REWARDS.map((r) => `<tr><td>${r.label}</td><td>${r.gold}G~</td><td>보석 ${r.gems}</td><td>${r.weights ? `${r.item >= 1 ? '장비 1개' : `장비 ${Math.round(r.item * 100)}%`}${r.weights.legendary ? ` (전설 ${r.weights.legendary}%)` : ''}` : '-'}</td></tr>`).join('');
+  return `<div class="table-wrap"><table class="reward-table"><tr><th>순위</th><th>골드</th><th>보석</th><th>장비</th></tr>${rows}</table></div>`;
+}
+
+function fbPage(ctx) {
+  const fb = fieldBossStatus(ctx);
+  return `
+    <div class="dg-page fb">
+      ${pageBar('fb', fbBadge(fb))}
+      ${scene(FB_THEME, bossImg('gold', { crown: true, flip: true, scale: 4 }), { big: true, cap: esc(FIELD_BOSS.name) })}
+      <div class="dg-card fb ${fb.hot ? 'hot' : ''}">
+        <div class="dg-status" data-fb-status>${fb.text}</div>
+        <div class="dg-btns">
+          <button class="btn ${fb.hot ? 'primary' : ''}" data-act="${fb.act}" ${fb.disabled ? 'disabled' : ''}>${fb.btn}</button>
+          <button class="btn ghost small" data-act="fb-practice">연습하기</button>
+        </div>
       </div>
-    </div>
+      ${infoList([
+        ['수행 방법', `매일 오후 9시에 나타나는 「${esc(FIELD_BOSS.name)}」를 최대 ${FIELD_BOSS.mapSize}명이 함께 ${FIELD_BOSS.durationSec / 60}분 동안 공격해요. 입장하면 용사가 자동으로 싸우고, 공격 패드를 누르거나 필살기를 쓰면 피해가 커져요.`],
+        ['요구 사항', `누구나 입장할 수 있어요. 파티원은 ${FIELD_BOSS.partyMax}명까지 함께 들어가요.`],
+        ['보상', '딜 누적 순위대로 골드 · 보석 · 장비 상자를 받아요. 골드는 전투력 단계마다 15%씩 늘어요.'],
+      ])}
+      ${partyLine(ctx)}
+      <div class="section-title">${uiIcon('flame', 1)} 보스 스킬</div>
+      ${skillRows(bossSkills('field'))}
+      <div class="section-title">${uiIcon('trophy', 1)} 순위 보상</div>
+      ${rewardTable()}
+    </div>`;
+}
 
-    <div class="dg-card day">
-      <div class="dg-head"><span class="dg-name">요일 던전 · ${esc(dg.name)}</span><span class="dg-tag">하루 1시간</span></div>
-      <div class="dg-desc">${dg.gems.length > 1 ? '일요일은 6가지 보석이 모두 나와요!' : `오늘은 ${GEMS[dg.gems[0]].label}가 나와요.`} 들어가 있는 동안 용사가 자동으로 사냥해요 (1분에 보석 ${rate.toFixed(1)}개).</div>
-      <div class="dg-gems">${dg.gems.map((k) => gemIcon(k, 2)).join('')}</div>
-      <div class="time-bar"><i style="width:${((day.used / DAY_DUNGEON.dailySec) * 100).toFixed(1)}%"></i></div>
-      <div class="dg-status" data-day-status>${day.active ? `<b class="hot">사냥 중</b> · 남은 시간 ${clock(day.left)}` : day.left > 0 ? `오늘 남은 시간 ${clock(day.left)}` : '오늘 시간을 모두 썼어요 · 내일 다시 열려요'}</div>
-      <div class="dg-btns">
-        ${day.active ? '<button class="btn primary" data-act="day-view">사냥 보기</button>' : `<button class="btn primary" data-act="day-enter" ${day.left <= 0 ? 'disabled' : ''}>입장</button>`}
-        <span class="dg-week">${WEEKDAYS_KO.map((w, i) => `<i class="${DAY_DUNGEONS[i].key === dg.key ? 'on' : ''}" title="${esc(DAY_DUNGEONS[i].name)}">${w}</i>`).join('')}</span>
+function dayPage(ctx) {
+  const s = ctx.state;
+  const day = dayStatus(ctx);
+  const dg = dayDungeonFor(s.dungeon.day);
+  const band = powerBand(combatPower(s));
+  const oneGem = dg.gems.length === 1;
+  const week = DAY_DUNGEONS.map((x, i) => `<li class="${x.key === dg.key ? 'on' : ''}">
+      <span class="wd">${WEEKDAYS_KO[i]}</span><span class="nm">${esc(x.name)}</span>
+      <span class="gm">${x.gems.map((k) => gemIcon(k, 1)).join('')}</span><span class="lb">${x.gems.length > 1 ? '보석 6가지' : GEMS[x.gems[0]].label}</span>
+    </li>`).join('');
+  return `
+    <div class="dg-page day">
+      ${pageBar('day', dayBadge(day))}
+      ${scene(dg, slimeImg(dg.monster, 4), { big: true, cap: `오늘 · ${esc(dg.name)}`, extra: `<span class="gems">${dg.gems.map((k) => gemIcon(k, oneGem ? 2 : 1)).join('')}</span>` })}
+      <div class="dg-card day">
+        <div class="time-bar"><i style="width:${((day.used / DAY_DUNGEON.dailySec) * 100).toFixed(1)}%"></i></div>
+        <div class="dg-status" data-day-status>${dayText(day)}</div>
+        <div class="dg-btns">${day.active ? '<button class="btn primary" data-act="day-view">사냥 보기</button>' : `<button class="btn primary" data-act="day-enter" ${day.left <= 0 ? 'disabled' : ''}>입장</button>`}</div>
       </div>
-    </div>
+      ${infoList([
+        ['수행 방법', '입장하면 용사가 던전으로 걸어가 자동으로 사냥해요. 앱을 닫아도 계속되고, 나오면 그동안 모은 보석을 받아요.'],
+        ['요구 사항', `하루 ${DAY_DUNGEON.dailySec / 3600}시간까지 · 매일 새로 열려요`],
+        ['보상', `1분마다 보석 ${gemRate(band).toFixed(1)}개 (전투력 ${band}단계 · 단계마다 10%씩 늘어요). 오늘은 ${oneGem ? `${GEMS[dg.gems[0]].label}가` : '6가지 보석이 모두'} 나와요.`],
+      ])}
+      <div class="section-title">${uiIcon('calendar', 1)} 요일별 던전</div>
+      <ul class="dg-weeklist">${week}</ul>
+    </div>`;
+}
 
-    <div class="dg-card raid">
-      <div class="dg-head"><span class="dg-name">레이드</span><span class="dg-tag">${uiIcon('ticket', 1)} 입장권 <b>${s.raid.tickets}</b>/${RAID.ticketMax} · 매일 +1</span></div>
-      <div class="dg-desc">파티로 레이드 보스를 토벌하면 레이드 보물상자(레이드 전용 장비·골드·보석)를 받아요. 성공할 때만 입장권을 써요.</div>
-      <div class="tiers">${tiers}</div>
-      <div class="raid-boss"><b>${d.tier}단계 · ${esc(boss.name)}</b><span class="muted">권장 전투력 ${fmt(boss.recommended)} (4인 합계)</span></div>
-      <div class="dg-status ${preview.cls}">${preview.text}</div>
-      <div class="dg-btns">
-        ${s.raid.session ? '<button class="btn primary" data-act="raid-view">전투 보기</button>' : `<button class="btn primary" data-act="raid-start" ${s.raid.tickets < 1 ? 'disabled' : ''}>토벌 시작</button>`}
-        <span class="muted small">최고 기록 ${s.stats.raidBest ? `${s.stats.raidBest}단계` : '-'} · 토벌 ${s.raid.clears}회</span>
+function raidPage(ctx) {
+  const s = ctx.state;
+  const tier = raidTier(ctx);
+  const band = bandProgress(combatPower(s)).band;
+  const boss = raidBoss(tier);
+  const preview = raidPreview(ctx, tier);
+  const tiers = Array.from({ length: 10 }, (_, i) => i + 1).map((t) => `
+    <button class="tier ${t === tier ? 'on' : ''}" data-act="raid-tier" data-tier="${t}" ${t > band ? 'disabled' : ''}>${t > band ? uiIcon('lock', 1) : t}</button>`).join('');
+  return `
+    <div class="dg-page raid">
+      ${pageBar('raid', raidBadge(s))}
+      ${scene(RAID_THEMES[boss.color] || RAID_THEMES.green, bossImg(boss.color, { crown: boss.crown, horns: boss.horns, flip: true, scale: 4 }), { big: true, cap: `${tier}단계 · ${esc(boss.name)}` })}
+      <div class="dg-card raid">
+        <div class="dg-head"><span class="dg-name">${uiIcon('ticket', 1)} 입장권 ${s.raid.tickets}/${RAID.ticketMax}</span><span class="dg-tag">매일 +1 · 성공할 때만 써요</span></div>
+        <div class="tiers">${tiers}</div>
+        <div class="raid-boss"><b>${tier}단계 · ${esc(boss.name)}</b><span class="muted">권장 전투력 ${fmt(boss.recommended)} (4인 합계)</span></div>
+        <div class="dg-status ${preview.cls}">${preview.text}</div>
+        <div class="dg-btns">
+          ${s.raid.session ? '<button class="btn primary" data-act="raid-view">전투 보기</button>' : `<button class="btn primary" data-act="raid-start" ${s.raid.tickets < 1 ? 'disabled' : ''}>토벌 시작</button>`}
+          <span class="muted small">최고 기록 ${s.stats.raidBest ? `${s.stats.raidBest}단계` : '-'} · 토벌 ${s.raid.clears}회</span>
+        </div>
       </div>
+      ${partyLine(ctx)}
+      ${infoList([
+        ['수행 방법', `파티(최대 ${RAID.partyMax}명)가 ${RAID.durationSec}초 안에 레이드 보스를 쓰러뜨리면 성공이에요. 공격 패드를 누르고 필살기를 쓰면 피해가 커져요.`],
+        ['요구 사항', `입장권 1장 (성공할 때만 써요, 매일 1장 · 최대 ${RAID.ticketMax}장) · 전투력 ${band}단계라 ${band}단계까지 도전할 수 있어요`],
+        ['보상', '레이드 보물상자: 레이드 전용 장비(일반 장비보다 35% 강함) · 골드 · 경험치 · 보석'],
+      ])}
+      <div class="section-title">${uiIcon('flame', 1)} ${tier}단계 보스 스킬</div>
+      ${skillRows(bossSkills(tier))}
     </div>`;
 }
 
@@ -654,15 +719,6 @@ function showFieldBossResult(ctx, r, practice) {
   sfx(practice ? 'check' : 'loot');
 }
 
-function showRewardTable() {
-  const rows = FIELD_BOSS_REWARDS.map((r) => `<tr><td>${r.label}</td><td>${r.gold}G~</td><td>보석 ${r.gems}</td><td>${r.weights ? `${r.item >= 1 ? '장비 1개' : `장비 ${Math.round(r.item * 100)}%`} (${r.weights.legendary ? `전설 ${r.weights.legendary}%` : ''})` : '-'}</td></tr>`).join('');
-  openModal(`<h3>${uiIcon('trophy', 1)} 필드 보스 순위 보상</h3>
-    <table class="reward-table"><tr><th>순위</th><th>골드</th><th>보석</th><th>장비</th></tr>${rows}</table>
-    <p class="muted small">골드는 전투력 단계마다 15%씩 늘어요. 입장하면 끝날 때까지 자동으로 싸우고, 화면을 누르거나 필살기를 쓰면 피해가 커져요.</p>
-    <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok" autofocus>확인</button></div>`,
-  (el, close) => el.querySelector('[data-a=ok]').addEventListener('click', close));
-}
-
 /* ── 레이드 ─────────────────────────────── */
 
 const RAID_THEMES = {
@@ -841,7 +897,7 @@ function dayShell(ctx) {
   return `
     <div class="dg-battle day">
       <div class="dg-bar">
-        <button class="btn ghost small" data-act="dg-back">← 던전</button>
+        <button class="btn ghost small" data-act="dg-back">← 요일 던전</button>
         <b class="title">${esc(dg.name)}</b>
         <span class="timer" id="dd-left">-:--</span>
       </div>
@@ -860,76 +916,14 @@ function dayShell(ctx) {
     </div>`;
 }
 
-/* ── 파티 · 길드 창 ─────────────────────────────── */
-
-function openInvite(ctx) {
-  const draw = (el) => {
-    const s = ctx.state;
-    const cp = combatPower(s);
-    const inParty = new Set(s.social.party);
-    const full = s.social.party.length >= RAID.partyMax - 1;
-    const guildList = s.social.guild ? guildMembers(s.social.guild, ctx.today).slice(0, 8) : [];
-    const online = onlinePlayers(cp, ctx.today, new Date().getHours(), { count: 10, exclude: guildList.map((p) => p.id) });
-    const row = (p) => {
-      const g = guildById(p.guild);
-      return `<div class="pl-row">${face(p, 1)}<div class="pl-info">${jobLine(p.job)}<b>${esc(p.name)}</b><span class="muted">Lv.${p.level} · 전투력 ${fmt(p.cp)}${g ? ` · ${esc(g.name)}` : ''}</span></div>
-        ${inParty.has(p.id) ? '<span class="muted small">파티원</span>' : `<button class="btn small primary" data-inv="${p.id}" ${full ? 'disabled' : ''}>초대</button>`}</div>`;
-    };
-    el.querySelector('.pl-list').innerHTML = `
-      ${guildList.length ? `<div class="section-title">${uiIcon('crown', 1)} 길드원</div>${guildList.map(row).join('')}` : ''}
-      <div class="section-title">${uiIcon('party', 1)} 지금 접속 중 (내 전투력 근처)</div>${online.map(row).join('')}`;
-    el.querySelector('.pl-count').textContent = `${s.social.party.length + 1}/${RAID.partyMax}`;
-  };
-  openModal(`<h3>${uiIcon('party', 1)} 파티 초대 <span class="pl-count muted"></span></h3>
-    <p class="muted small" style="margin:0 0 6px">지금은 계정 서버 연결 전이라 가상 플레이어와 파티를 맺어요. 파티원은 필드 보스·레이드에 함께 들어가요.</p>
-    <div class="pl-list"></div>
-    <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok">완료</button></div>`, (el, close) => {
-    draw(el);
-    el.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-inv]');
-      if (b) {
-        const res = await ctx.act('party/invite', { id: b.dataset.inv });
-        if (res.ok) { sfx('check'); draw(el); }
-      }
-      if (e.target.closest('[data-a=ok]')) close();
-    });
-  });
-}
-
-export function openGuilds(ctx) {
-  const draw = (el) => {
-    const s = ctx.state;
-    el.querySelector('.gd-list').innerHTML = GUILDS.map((g) => {
-      const n = guildMembers(g.id, ctx.today).length + (s.social.guild === g.id ? 1 : 0);
-      const mine = s.social.guild === g.id;
-      return `<div class="pl-row gd ${mine ? 'mine' : ''}"><span class="gd-dot" style="background:${g.color}"></span><div class="pl-info"><b>${esc(g.name)}</b><span class="muted">${esc(g.motto)} · ${n}명</span></div>
-        ${mine ? '<button class="btn small ghost" data-leave="1">탈퇴</button>' : `<button class="btn small primary" data-join="${g.id}">가입</button>`}</div>`;
-    }).join('');
-  };
-  openModal(`<h3>${uiIcon('crown', 1)} 길드</h3>
-    <p class="muted small" style="margin:0 0 6px">길드원끼리 길드 채팅을 하고 파티를 맺을 수 있어요. 길드 만들기·일정 취합은 계정 서버가 생기면 열려요.</p>
-    <div class="gd-list"></div>
-    <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok">닫기</button></div>`, (el, close) => {
-    draw(el);
-    el.addEventListener('click', async (e) => {
-      const j = e.target.closest('[data-join]');
-      if (j) {
-        if (ctx.state.social.guild && !(await confirmDialog('지금 길드를 떠나 새 길드에 가입할까요?', { ok: '가입' }))) return;
-        const res = await ctx.act('guild/join', { id: j.dataset.join });
-        if (res.ok) { sfx('check'); toast(`${esc(guildById(j.dataset.join).name)} 길드에 가입했어요!`); }
-        openGuilds(ctx);
-        return;
-      }
-      if (e.target.closest('[data-leave]')) {
-        await ctx.act('guild/leave', {});
-        draw(el);
-      }
-      if (e.target.closest('[data-a=ok]')) close();
-    });
-  });
-}
-
 /* ── 뷰 ─────────────────────────────── */
+
+/** 페이지를 옮기면 맨 위부터 */
+function go(ctx) {
+  ctx.rerender(true);
+  const v = document.getElementById('view');
+  if (v) v.scrollTop = 0;
+}
 
 export const dungeonView = {
   signature(ctx) {
@@ -939,28 +933,31 @@ export const dungeonView = {
     if (d.mode === 'practice') return `fbp|${d.practiceStart}`;
     if (d.mode === 'raid') return `raid|${s.raid.session ? s.raid.session.startedAt : '-'}`;
     if (d.mode === 'day') return `day|${s.dungeon.activeSince}|${s.dungeon.usedSec}`;
-    const fp = fieldProgress(s);
     const cp = combatPower(s);
-    // 레이드 단계는 허브가 처음 그릴 때 정해진다: 서명도 같은 값으로 (첫 보고에 한 번 더 그리지 않게)
+    // 레이드 단계는 처음 그릴 때 정해진다: 서명도 같은 값으로 (첫 보고에 한 번 더 그리지 않게)
     const band = bandProgress(cp).band;
     const tier = !d.tier || d.tier > band ? band : d.tier;
-    return JSON.stringify([cp, s.gems, s.raid, s.dungeon, s.fieldBoss.enteredAt, Boolean(s.fieldBoss.result), s.social, tier, ctx.today,
-      fp.stage.n, fp.bossReady, fp.best, fp.clears, d.fsView || 0]);
+    return JSON.stringify([d.page || 'hub', cp, s.gems, s.raid, s.dungeon, s.fieldBoss.enteredAt, Boolean(s.fieldBoss.result), s.social.party, tier, ctx.today]);
   },
 
   render(ctx) {
     stopLive();
     const s = ctx.state;
     const d = ui(ctx);
-    // 끝난 세션이면 허브로
+    // 끝난 세션이면 그 던전 페이지로
     if (d.mode === 'fieldBoss' && (!s.fieldBoss.enteredAt || s.fieldBoss.result)) d.mode = null;
     if (d.mode === 'raid' && !s.raid.session) d.mode = null;
+    if (d.mode) d.page = PAGE_OF_MODE[d.mode];
     const where = fieldWhere(ctx);
+    const back = `← ${PAGE_TITLES[d.page] || '던전'}`;
     if (d.mode === 'fieldBoss' || d.mode === 'practice') {
-      return battleShell({ title: d.mode === 'practice' ? '필드 보스 연습' : '필드 보스', timerId: 'dg-timer', sub: ' · <b id="dg-myrank">-</b>위 / 20', where });
+      return battleShell({ title: d.mode === 'practice' ? '필드 보스 연습' : '필드 보스', timerId: 'dg-timer', sub: ' · <b id="dg-myrank">-</b>위 / 20', where, back });
     }
-    if (d.mode === 'raid') return battleShell({ title: `레이드 ${s.raid.session.tier}단계`, timerId: 'dg-timer', giveUp: true, where });
+    if (d.mode === 'raid') return battleShell({ title: `레이드 ${s.raid.session.tier}단계`, timerId: 'dg-timer', giveUp: true, where, back });
     if (d.mode === 'day') return dayShell(ctx);
+    if (d.page === 'fb') return fbPage(ctx);
+    if (d.page === 'day') return dayPage(ctx);
+    if (d.page === 'raid') return raidPage(ctx);
     return hub(ctx);
   },
 
@@ -991,25 +988,20 @@ export const dungeonView = {
       leave(ctx);
       return undefined;
     }
-    // 허브: 시간 표시를 1초마다, 단계가 바뀌면(21시 등) 다시 그림
+    // 허브 · 던전 페이지: 남은 시간 · 그림 모서리 표시를 1초마다, 필드 보스 단계가 바뀌면(21시 등) 다시 그림
     const first = fieldBossStatus(ctx).key;
     hubTimer = setInterval(() => {
-      if (!el.isConnected) { clearInterval(hubTimer); return; }
+      if (!el.querySelector('.dg-picks, .dg-page')) { clearInterval(hubTimer); hubTimer = null; return; }
       const fb = fieldBossStatus(ctx);
       if (fb.key !== first) { ctx.rerender(true); return; }
       const st = el.querySelector('[data-fb-status]');
-      if (st) st.innerHTML = fb.text;
+      if (st && st.innerHTML !== fb.text) st.innerHTML = fb.text;
       const day = dayStatus(ctx);
       const ds = el.querySelector('[data-day-status]');
-      if (ds && day.active) ds.innerHTML = `<b class="hot">사냥 중</b> · 남은 시간 ${clock(day.left)}`;
-      // 사냥터 처치 수: 필드가 보고할 때마다 숫자 · 막대만
-      const fs = el.querySelector('[data-field-status]');
-      if (fs) {
-        const f = fieldStatus(ctx);
-        if (fs.innerHTML !== f.html) fs.innerHTML = f.html;
-        const bar = el.querySelector('[data-field-bar]');
-        if (bar) bar.style.width = `${(f.ratio * 100).toFixed(2)}%`;
-      }
+      if (ds) { const t = dayText(day); if (ds.innerHTML !== t) ds.innerHTML = t; }
+      setBadge(el, 'fb', fbBadge(fb));
+      setBadge(el, 'day', dayBadge(day));
+      setBadge(el, 'raid', raidBadge(ctx.state));
     }, 1000);
     // 끝난 필드 보스를 아직 정산하지 않았으면 정산
     const fbState = s.fieldBoss;
@@ -1025,21 +1017,35 @@ export const dungeonView = {
   },
 
   actions: {
+    // 허브의 큰 단추 → 그 던전 페이지, 페이지의 ← 던전 → 허브
+    'dg-page': (el, ctx) => {
+      const d = ui(ctx);
+      d.page = PAGE_TITLES[el.dataset.page] ? el.dataset.page : null;
+      d.mode = null;
+      go(ctx);
+    },
+    'dg-home': (el, ctx) => {
+      const d = ui(ctx);
+      d.page = null;
+      d.mode = null;
+      go(ctx);
+    },
     'dg-back': (el, ctx) => {
-      // 전투는 계속된다(필드 보스·요일 던전은 자동, 레이드는 60초 뒤 정산). 연습 전투만 그만둔다
+      // 전투 화면 → 그 던전 페이지. 전투는 계속된다(필드 보스·요일 던전은 자동, 레이드는 60초 뒤 정산). 연습 전투만 그만둔다
       const d = ui(ctx);
       if (d.mode === 'practice') endPractice(ctx, `fbp:${d.practiceStart}`);
+      if (d.mode) d.page = PAGE_OF_MODE[d.mode];
       d.mode = null;
-      ctx.rerender(true);
+      go(ctx);
     },
     'fb-enter': async (el, ctx) => {
       const res = await ctx.act('fieldBoss/enter', {});
       if (!res.ok) return;
       ui(ctx).mode = 'fieldBoss';
       sfx('buy');
-      ctx.rerender(true);
+      go(ctx);
     },
-    'fb-view': (el, ctx) => { ui(ctx).mode = 'fieldBoss'; ctx.rerender(true); },
+    'fb-view': (el, ctx) => { ui(ctx).mode = 'fieldBoss'; go(ctx); },
     'fb-result': (el, ctx) => {
       const r = ctx.state.fieldBoss.result;
       if (r) showFieldBossResult(ctx, r, false);
@@ -1050,33 +1056,26 @@ export const dungeonView = {
       // 진짜 전투처럼 필드의 용사가 걸어가서(이동 4초) 0초에 첫 공격
       d.practiceStart = Date.now() + FIELD_BOSS.travelSec * 1000;
       d.mode = 'practice';
-      ctx.rerender(true);
+      go(ctx);
     },
-    'fb-rewards': () => showRewardTable(),
     'day-enter': async (el, ctx) => {
       const res = await ctx.act('dungeon/enter', {});
       if (!res.ok) return;
       ui(ctx).mode = 'day';
       sfx('buy');
-      ctx.rerender(true);
+      go(ctx);
     },
-    'day-view': (el, ctx) => { ui(ctx).mode = 'day'; ctx.rerender(true); },
+    'day-view': (el, ctx) => { ui(ctx).mode = 'day'; go(ctx); },
     'day-leave': (el, ctx) => leave(ctx),
     'raid-tier': (el, ctx) => { ui(ctx).tier = Number(el.dataset.tier); ctx.rerender(true); },
-    // 사냥터 단계 미리보기 (지금 단계를 누르면 원래대로)
-    'fs-view': (el, ctx) => {
-      const n = Number(el.dataset.n);
-      ui(ctx).fsView = n === fieldProgress(ctx.state).stage.n ? null : n;
-      ctx.rerender(true);
-    },
     'raid-start': async (el, ctx) => {
       const res = await ctx.act('raid/start', { tier: ui(ctx).tier });
       if (!res.ok) return;
       ui(ctx).mode = 'raid';
       sfx('buy');
-      ctx.rerender(true);
+      go(ctx);
     },
-    'raid-view': (el, ctx) => { ui(ctx).mode = 'raid'; ctx.rerender(true); },
+    'raid-view': (el, ctx) => { ui(ctx).mode = 'raid'; go(ctx); },
     'raid-giveup': async (el, ctx) => {
       if (!(await confirmDialog('레이드를 포기할까요? 입장권은 쓰지 않아요.', { ok: '포기' }))) return;
       stopLive();
@@ -1086,21 +1085,23 @@ export const dungeonView = {
       const ev = res.ok && res.events.find((e) => e.type === 'raidResult');
       if (ev) showRaidResult(ctx, ev);
     },
-    'party-invite': (el, ctx) => openInvite(ctx),
-    'party-kick': (el, ctx) => ctx.act('party/kick', { id: el.dataset.id }),
-    'party-disband': async (el, ctx) => {
-      if (await confirmDialog('파티를 해산할까요?', { ok: '해산', danger: true })) ctx.act('party/disband', {});
-    },
-    'guild-open': (el, ctx) => openGuilds(ctx),
   },
 };
 
-/** 뒤로 가기(안드로이드): 전투 화면이면 던전 허브로 */
+/** 뒤로 가기(안드로이드): 전투 화면 → 그 던전 페이지 → 던전 허브 */
 export function dungeonBack(ctx) {
   const d = ctx.ui.dg;
-  if (d && d.mode) {
+  if (!d) return false;
+  if (d.mode) {
+    if (d.mode === 'practice') endPractice(ctx, `fbp:${d.practiceStart}`);
+    d.page = PAGE_OF_MODE[d.mode];
     d.mode = null;
-    ctx.rerender(true);
+    go(ctx);
+    return true;
+  }
+  if (d.page) {
+    d.page = null;
+    go(ctx);
     return true;
   }
   return false;

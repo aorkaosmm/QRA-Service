@@ -16,7 +16,9 @@ import { todayView } from './views/today.js';
 import { bagView } from './views/bag.js';
 import { shopView, auctionView, forgeView, decoView } from './views/shop.js';
 import { settingsViews } from './views/settings.js';
-import { dungeonView, dungeonBack, openGuilds } from './views/dungeon.js';
+import { dungeonView, dungeonBack } from './views/dungeon.js';
+import { fieldView } from './views/field.js';
+import { partyView, guildView, friendsView, openGuilds } from './views/social.js';
 import { rankingView } from './views/ranking.js';
 import { rowActions } from './views/rows.js';
 import { mountChat } from './chat.js';
@@ -30,7 +32,11 @@ const SUBS = {
   today: { label: '오늘', icon: 'sword', view: todayView },
   deco: { label: '꾸미기', icon: 'piece', view: decoView },
   dungeon: { label: '던전', icon: 'dungeon', view: dungeonView },
+  field: { label: '사냥터', icon: 'slime', view: fieldView },
   ranking: { label: '랭킹', icon: 'trophy', view: rankingView },
+  guild: { label: '길드', icon: 'crown', view: guildView },
+  party: { label: '파티', icon: 'party', view: partyView },
+  friends: { label: '친구', icon: 'friend', view: friendsView },
   bag: { label: '가방', icon: 'bag', view: bagView },
   forge: { label: '대장간', icon: 'flame', view: forgeView },
   shop: { label: '상점', icon: 'shop', view: shopView },
@@ -41,10 +47,11 @@ const SUBS = {
   'set-schedule': { label: '일정', icon: 'calendar', view: settingsViews.schedule },
   'set-account': { label: '계정', icon: 'crown', view: settingsViews.account },
 };
-/** 아래 탭 4개 = 묶음. 묶음을 누르면 그 묶음에서 마지막으로 본 작은 탭으로 */
+/** 아래 탭 5개 = 묶음. 묶음을 누르면 그 묶음에서 마지막으로 본 작은 탭으로 */
 const GROUPS = [
   { key: 'plan', label: '일정', icon: 'calendar', subs: ['calendar', 'today', 'deco'] },
-  { key: 'adventure', label: '모험', icon: 'dungeon', subs: ['dungeon', 'ranking'] },
+  { key: 'adventure', label: '모험', icon: 'dungeon', subs: ['dungeon', 'field', 'ranking'] },
+  { key: 'social', label: '소셜', icon: 'party', subs: ['guild', 'party', 'friends'] },
   { key: 'hero', label: '용사', icon: 'bag', subs: ['bag', 'forge', 'shop', 'auction'] },
   { key: 'settings', label: '설정', icon: 'gear', subs: ['set-graphic', 'set-notify', 'set-widget', 'set-schedule', 'set-account'] },
 ];
@@ -406,10 +413,10 @@ async function main() {
     if (view.onWheel) view.onWheel(e, ctx);
   }, { passive: false });
 
-  // Ctrl+1~4: 아래 탭 묶음 · Ctrl+Tab: 묶음 안의 다음 작은 탭 (Shift는 이전)
+  // Ctrl+1~5: 아래 탭 묶음 · Ctrl+Tab: 묶음 안의 다음 작은 탭 (Shift는 이전)
   document.addEventListener('keydown', (e) => {
     if (!e.ctrlKey || e.altKey) return;
-    if (/^[1-4]$/.test(e.key)) {
+    if (/^[1-5]$/.test(e.key)) {
       e.preventDefault();
       switchTab(GROUPS[Number(e.key) - 1].key);
     } else if (e.key === 'Tab') {

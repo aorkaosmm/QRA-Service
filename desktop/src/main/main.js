@@ -13,6 +13,7 @@ import { applyAction, createInitialState, migrate, ActionError, isAdmin } from '
 import { dayKey, timeToMinutes } from '../core/dates.js';
 import { timedItemsForDay } from '../core/selectors.js';
 import { FIELD_BOSS } from '../core/constants.js';
+import { isWebUrl } from '../core/links.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
@@ -320,7 +321,11 @@ function closeEditor() {
 
 function hardenContents(win) {
   const wc = win.webContents;
-  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // 새 창은 만들지 않는다. 일정 링크(http · https)는 기본 브라우저로
+  wc.setWindowOpenHandler(({ url }) => {
+    if (isWebUrl(url)) shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
   wc.on('will-navigate', (e) => e.preventDefault());
   wc.on('console-message', (...args) => {
     // Electron 버전에 따라 (event, level, message) 또는 (event{level,message}) 형태
@@ -531,6 +536,19 @@ function registerIpc() {
   });
 
   ipcMain.on('rpg:open-data-folder', () => shell.openPath(app.getPath('userData')));
+
+  // 일정 링크 → 기본 브라우저 (위젯 · 편집기에서만, http · https 주소만)
+  ipcMain.handle('rpg:open-url', async (e, url) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || (win !== widgetWin && win !== editorWin)) return false;
+    if (!isWebUrl(url)) return false;
+    try {
+      await shell.openExternal(url);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /* ───────────── 스모크 테스트 (CI·개발용) ───────────── */
@@ -554,6 +572,25 @@ async function runSmokeTest() {
       fs.writeFileSync(path.join(outDir, `smoke-${name}.png`), img.toPNG());
     }
     result.questsDone = state.stats.questsDone;
+
+    // 아래 탭 5개 (소셜 포함) · 던전 큰 단추 3개 · 일정 링크: openUrl 이 있고 웹 주소가 아니면 열지 않는다 (브라우저는 띄우지 않는다)
+    const js = (code) => widgetWin.webContents.executeJavaScript(code);
+    result.tabs = await js("[...document.querySelectorAll('#tabs button')].map((b) => b.dataset.tab).join(',')");
+    result.openUrl = await js("(async () => ({ type: typeof window.calendarRpg.openUrl, js: await window.calendarRpg.openUrl('javascript:alert(1)'), file: await window.calendarRpg.openUrl('file:///etc/hosts') }))()");
+    await js("document.querySelector('#tabs [data-tab=adventure]').click()");
+    await new Promise((r) => setTimeout(r, 900));
+    result.dungeonPicks = await js("document.querySelectorAll('.dg-pick').length");
+    fs.writeFileSync(path.join(outDir, 'smoke-widget-dungeon.png'), (await widgetWin.webContents.capturePage()).toPNG());
+    await js("document.querySelector('#tabs [data-tab=social]').click()");
+    await new Promise((r) => setTimeout(r, 900));
+    result.socialSubs = await js("[...document.querySelectorAll('#subtabs button')].map((b) => b.dataset.tab).join(',')");
+    fs.writeFileSync(path.join(outDir, 'smoke-widget-social.png'), (await widgetWin.webContents.capturePage()).toPNG());
+    await js("document.querySelector('#tabs [data-tab=plan]').click()");
+    if (result.tabs !== 'plan,adventure,social,hero,settings' || result.dungeonPicks !== 3 || result.socialSubs !== 'guild,party,friends'
+      || result.openUrl.type !== 'function' || result.openUrl.js !== false || result.openUrl.file !== false) {
+      result.ok = false;
+      result.errors.push('tabs / dungeon hub / open-url check failed');
+    }
 
     // 관리자 편집기: 관리자 키 → 따로 뜨는 편집기 창이 같은 상태를 그린다 → 관리자 모드를 끄면 창이 닫힌다
     dispatch({ type: 'admin/unlock', payload: { key: '848715' } });

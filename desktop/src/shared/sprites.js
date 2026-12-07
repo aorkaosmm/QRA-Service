@@ -610,6 +610,21 @@ export const UI_ICONS = {
     rows: ['..........', '.oo...oo..', 'oyyo.oyyo.', 'oyyo.oyyo.', '.oo...oo..', 'obbo.occo.', 'obbbooccco', 'obbbooccco', 'oooooooooo', '..........'],
     palette: { o: INK, y: '#ffd0a8', b: '#4aa8ff', c: '#ff8a5c' },
   },
+  // 친구: 사람 + 하트
+  friend: {
+    rows: ['.......r.r', '..ooo..rrr', '.oyyyo..r.', '.oyyyo....', '.oyyyo....', '..ooo.....', '.obbbo....', 'obbbbbo...', 'obbbbbo...', 'ooooooo...'],
+    palette: { o: INK, y: '#ffd0a8', b: '#6fdc8c', r: '#ff4d6d' },
+  },
+  // 링크(사슬 고리 두 개)
+  link: {
+    rows: ['......ooo.', '.....occco', '.....ococo', '.....occco', '....ocooo.', '.oooco....', 'occco.....', 'ococo.....', 'occco.....', '.ooo......'],
+    palette: { o: INK, c: '#7fd4ff' },
+  },
+  // 사냥터: 슬라임
+  slime: {
+    rows: ['..........', '...oooo...', '..oggggo..', '.oglgggGo.', '.ogggggGo.', 'oggkggkgGo', 'oggkggkgGo', 'ogggggggGo', '.oGGGGGGo.', '..oooooo..'],
+    palette: { o: INK, g: '#6fdc8c', G: '#3a9a55', l: '#d8ffe0', k: INK },
+  },
 };
 
 /* ───────────── 던전 · 레이드 ───────────── */
