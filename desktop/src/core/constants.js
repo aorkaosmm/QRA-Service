@@ -76,7 +76,7 @@ export const DEFAULT_SETTINGS = {
   dayStartHour: 0,          // 하루 시작 시각(0~6시)
   battleEnabled: true,
   battleInteractive: true,  // 슬라임/용사 클릭 상호작용
-  spawnRate: 'normal',
+  spawnRate: 'high', // 슬라임 출현은 늘 높음 (설정에서 고르지 않음)
   widgetAlwaysOnTop: false,
   widgetOpacity: 0.94,
   theme: 'dark',            // Windows 위젯 테마

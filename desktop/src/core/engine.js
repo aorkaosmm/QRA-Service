@@ -121,6 +121,16 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
 }
 
 /** 저장 파일/가져오기 데이터를 현재 형식으로 맞춘다 */
+/** 길드 · 파티 · 친구를 열었나 (테스트용 봇을 뺐으므로 서버 연결 전까지 닫음) */
+const socialGate = { open: false };
+/** 서버 연결 뒤(또는 테스트)에 연다 */
+export function setSocialOpen(v) { socialGate.open = Boolean(v); }
+const SOCIAL_SOON = '다른 용사와 함께하는 기능(길드 · 파티 · 친구)은 서버 연결 뒤에 열려요.';
+
+/** 테스트 기간: 로그인할 때마다 모든 재화를 채우고 만렙으로 (출시 때 false) */
+export const TEST_PERIOD = true;
+export const TEST_GRANT = { level: 99, gold: 999999999, gems: 999999, pieces: 999999, raidTickets: 99 };
+
 export function migrate(raw, now = Date.now()) {
   if (!raw || typeof raw !== 'object' || !raw.hero || !raw.profile) {
     throw new ActionError('CalendaRPG 저장 데이터 형식이 아니에요.');
@@ -147,13 +157,14 @@ export function migrate(raw, now = Date.now()) {
     raid: { ...base.raid, ...(raw.raid || {}) },
     dungeon: { ...base.dungeon, ...(raw.dungeon || {}) },
     fieldBoss: { ...base.fieldBoss, ...(raw.fieldBoss || {}) },
-    social: { ...base.social, ...(raw.social || {}) },
+    // 테스트용 가상 플레이어(봇)와의 파티 · 길드 · 친구는 비운다 (실제 플레이어는 서버 연결 뒤)
+    social: { ...base.social, ...(raw.social || {}), ...(socialGate.open ? {} : { party: [], guild: null, friends: [] }) },
     auction: { ...base.auction, ...(raw.auction || {}) },
     job: { ...base.job, ...(raw.job || {}) },
     forge: { ...base.forge, ...(raw.forge || {}) },
     field: { ...base.field, ...(raw.field || {}) },
     deco: cleanDeco(raw.deco),
-    settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
+    settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}), spawnRate: 'high' },
     admin: raw.admin && raw.admin.on && raw.admin.key === ADMIN_KEY_ID ? { on: true, since: Number(raw.admin.since) || now, key: ADMIN_KEY_ID } : null,
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
@@ -571,8 +582,9 @@ const HANDLERS = {
   },
 
 
-  /* 파티 · 길드 (지금은 가상 플레이어, 서버가 생기면 실제 플레이어) */
+  /* 파티 · 길드 · 친구: 실제 플레이어는 서버 연결 뒤에 연다 (SOCIAL_OPEN) */
   'party/invite'(s, p, c) {
+    if (!socialGate.open) throw new ActionError(SOCIAL_SOON);
     const pl = findPlayer(p.id);
     if (!pl) throw new ActionError('플레이어를 찾을 수 없어요.');
     if (s.social.party.includes(pl.id)) throw new ActionError('이미 파티에 있어요.');
@@ -592,6 +604,7 @@ const HANDLERS = {
     c.events.push({ type: 'party', action: 'disband' });
   },
   'guild/join'(s, p, c) {
+    if (!socialGate.open) throw new ActionError(SOCIAL_SOON);
     const g = guildById(p.id);
     if (!g) throw new ActionError('길드를 찾을 수 없어요.');
     if (s.social.guild === g.id) throw new ActionError('이미 가입한 길드예요.');
@@ -608,6 +621,7 @@ const HANDLERS = {
 
   /* 소셜: 친구 · 공용 스케쥴 (길드 · 파티 · 친구) */
   'friend/add'(s, p, c) {
+    if (!socialGate.open) throw new ActionError(SOCIAL_SOON);
     const pl = findPlayer(p.id);
     if (!pl) throw new ActionError('플레이어를 찾을 수 없어요.');
     if (s.social.friends.includes(pl.id)) throw new ActionError('이미 친구예요.');
@@ -937,6 +951,22 @@ const HANDLERS = {
   },
 
   /* 프로필·설정 */
+  /** 테스트 기간 지급: 골드 · 보석 · 달력조각 · 레이드 입장권을 가득, 레벨은 만렙 */
+  'test/grant'(s, p, c) {
+    if (!TEST_PERIOD) throw new ActionError('테스트 기간이 아니에요.');
+    const maxHp = heroStats(s).maxHp;
+    if (s.hero.level < TEST_GRANT.level) {
+      s.hero.level = TEST_GRANT.level;
+      s.hero.xp = 0;
+    }
+    s.hero.maxLevelReached = Math.max(s.hero.maxLevelReached || 1, s.hero.level);
+    s.hero.gold = Math.max(s.hero.gold, TEST_GRANT.gold);
+    for (const g of GEM_ORDER) s.gems[g] = Math.max(s.gems[g] || 0, TEST_GRANT.gems);
+    s.deco.pieces = Math.max(s.deco.pieces || 0, TEST_GRANT.pieces);
+    s.raid.tickets = Math.max(s.raid.tickets, TEST_GRANT.raidTickets);
+    c.events.push({ type: 'testGrant' });
+    if (heroStats(s).maxHp > maxHp) c.events.push({ type: 'potion' });
+  },
   'hero/rename'(s, p) {
     const name = String(p.name || '').trim().slice(0, 12);
     if (!name) throw new ActionError('이름을 입력해 주세요.');
@@ -959,7 +989,7 @@ const HANDLERS = {
   },
   'data/reset'(s, p, c) {
     const keepSettings = s.settings;
-    const keepAdmin = s.admin || null;
+    const keepAdmin = p && p.keepAdmin === false ? null : (s.admin || null);
     const next = createInitialState(c.now);
     next.settings = { ...keepSettings };
     next.admin = keepAdmin;
@@ -1743,7 +1773,7 @@ function cleanSetting(key, v) {
   const def = DEFAULT_SETTINGS[key];
   switch (key) {
     case 'dayStartHour': return clampInt(v, 0, 6);
-    case 'spawnRate': return BATTLE.spawnRates[v] ? v : def;
+    case 'spawnRate': return 'high'; // 늘 높음 (예전 저장의 낮음 · 보통도 높음으로)
     case 'widgetOpacity': return Math.min(1, Math.max(0.5, Number(v) || def));
     case 'theme': return v === 'light' ? 'light' : 'dark';
     case 'appTheme': return ['system', 'dark', 'light'].includes(v) ? v : def;

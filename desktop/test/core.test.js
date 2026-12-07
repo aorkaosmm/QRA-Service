@@ -358,7 +358,7 @@ test('데이터 교체·초기화 액션', () => {
   const copy = JSON.parse(JSON.stringify(s));
   let t = act(fresh(), 'data/replace', { state: copy }).state;
   assert.equal(t.hero.gold, 999);
-  t = act(t, 'settings/update', { patch: { spawnRate: 'high', widgetOpacity: 0.1, bogus: 1 } }).state;
+  t = act(t, 'settings/update', { patch: { spawnRate: 'low', widgetOpacity: 0.1, bogus: 1 } }).state;
   assert.equal(t.settings.spawnRate, 'high');
   assert.equal(t.settings.widgetOpacity, 0.5);
   assert.equal(t.settings.bogus, undefined);
@@ -463,4 +463,16 @@ test('예전 저장 데이터: 그룹·종료 날짜 채워 넣기', () => {
   assert.ok(m.groups.length >= 1);
   assert.equal(m.tasks[0].endDate, m.tasks[0].date);
   assert.equal(m.tasks[0].groupId, 'g_default');
+});
+
+test('테스트 기간 지급: 만렙 · 재화 가득, 두 번 받아도 줄지 않음', () => {
+  const now = Date.parse('2026-12-08T09:00:00');
+  let s = createInitialState(now);
+  s = applyAction(s, { type: 'test/grant', payload: {} }, { now }).state;
+  assert.equal(s.hero.level, 99);
+  assert.ok(s.hero.gold >= 999999999 && s.deco.pieces >= 999999 && s.raid.tickets >= 99);
+  assert.ok(Object.values(s.gems).every((n) => n >= 999999));
+  s.hero.gold -= 5;
+  s = applyAction(s, { type: 'test/grant', payload: {} }, { now }).state;
+  assert.equal(s.hero.gold, 999999999);
 });

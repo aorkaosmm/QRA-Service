@@ -26,6 +26,7 @@ import { jobReady, jobLabel } from './jobs-ui.js';
 import { openEditor, closeEditorOverlay } from '../editor/editor.js';
 import { paintDeco } from './deco-look.js';
 import { ensureLogin, getAuth } from './login.js';
+import { TEST_PERIOD, TEST_GRANT } from '../../core/engine.js';
 import { createSync } from '../shared/cloud-sync.js';
 import { APP_NAME, navLabel, getLang, t as tr } from '../shared/i18n.js';
 
@@ -605,6 +606,49 @@ async function main() {
       }, { dismissible: false });
     });
   }
+  /** 새 계정(서버에 저장 없음)에 처음 연결: 이 기기 기록을 가져갈지 · 새로 시작할지. 관리자 모드는 계정을 따라가지 않는다 */
+  async function onNewAccount({ local, fresh }) {
+    let pick = 'fresh';
+    if (!fresh) {
+      pick = await new Promise((resolve) => {
+        const card = (key, title, body) => `<button type="button" class="sync-pick" data-pick="${key}"><b>${esc(title)}</b><span>${esc(body)}</span><em>${esc(tr(key === 'import' ? 'sync.importKeep' : 'sync.freshKeep'))}</em></button>`;
+        openModal(`<h3>${esc(tr('sync.newTitle'))}</h3><p class="desc">${esc(tr('sync.newDesc'))}</p>
+          <div class="sync-picks">${card('import', tr('sync.import'), tr('sync.stat', local))}${card('fresh', tr('sync.fresh'), tr('sync.freshBody'))}</div>`, (el, close) => {
+          el.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => { close(); resolve(b.dataset.pick); }));
+        }, { dismissible: false });
+      });
+    }
+    if (pick === 'fresh') {
+      if (!fresh || ctx.state.admin) await ctx.act('data/reset', { keepAdmin: false });
+    } else if (ctx.state.admin) {
+      await ctx.act('admin/lock', {});
+    }
+    await askNickname();
+  }
+  /** 처음 로그인한 새 계정: 닉네임 정하기 (닫을 수 없음, 2~12자) */
+  function askNickname() {
+    return new Promise((resolve) => {
+      openModal(`<h3>${esc(tr('nick.title'))}</h3><p class="desc">${esc(tr('nick.desc'))}</p>
+        <form class="nick-form"><input type="text" id="nick-input" maxlength="12" autocomplete="off" value="${esc(ctx.state.profile.name || '')}" placeholder="${esc(tr('nick.ph'))}">
+        <p class="nick-err"></p><button type="submit" class="btn primary">${esc(tr('nick.ok'))}</button></form>`, (el, close) => {
+        const input = el.querySelector('#nick-input');
+        const err = el.querySelector('.nick-err');
+        setTimeout(() => { input.focus(); input.select(); }, 40);
+        el.querySelector('form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const name = input.value.trim();
+          if (name.length < 2) { err.textContent = tr('nick.short'); return; }
+          const r = await ctx.act('hero/rename', { name });
+          if (!r || !r.ok) { err.textContent = (r && r.error) || tr('nick.short'); return; }
+          const auth = getAuth();
+          const se = auth.session && auth.session();
+          if (auth.cloud && se && se.uid) auth.rest(`/rest/v1/profiles?id=eq.${encodeURIComponent(se.uid)}`, { method: 'PATCH', body: { hero_name: name } }).catch(() => {});
+          close();
+          resolve(name);
+        });
+      }, { dismissible: false });
+    });
+  }
   function startSync() {
     if (ctx.sync) { ctx.sync.dispose(); ctx.sync = null; }
     const auth = getAuth();
@@ -612,14 +656,27 @@ async function main() {
     let storage = null;
     try { storage = window.localStorage; } catch { storage = null; }
     ctx.sync = createSync({
-      cloud: auth, api, storage, chooseConflict,
+      cloud: auth, api, storage, chooseConflict, onNewAccount,
       getState: () => ctx.state,
       onStatus: () => {
         const box = document.querySelector('[data-live=sync]');
         if (box) box.textContent = syncStatusText(ctx);
       },
     });
-    ctx.sync.start(ctx.session.uid).catch(() => {});
+    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => testGrant());
+  }
+  /** 테스트 기간: 로그인할 때마다 안내 팝업 + 모든 재화 · 만렙 지급 */
+  async function testGrant() {
+    if (!TEST_PERIOD) return;
+    const r = await ctx.act('test/grant', {});
+    if (!r || !r.ok) return;
+    openModal(`<div class="test-grant"><div class="tg-badge">TEST</div><h3>현재 TEST 기간입니다.</h3>
+      <p>재화를 지급합니다.</p>
+      <ul class="tg-list"><li>골드 · 보석 · 달력조각 무제한</li><li>레벨 ${TEST_GRANT.level} (만렙)</li><li>레이드 입장권 ${TEST_GRANT.raidTickets}장</li></ul>
+      <p class="muted small">전직 · 대장간 · 달력 꾸미기 · 경매장 · 던전 무엇이든 마음껏 해 보세요. 전직은 직업 창의 '직업 초기화'로 몇 번이든 다시 고를 수 있어요.</p>
+      <button type="button" class="btn primary block" data-a="ok">확인</button></div>`, (el, close) => {
+      el.querySelector('[data-a=ok]').addEventListener('click', () => close());
+    });
   }
   startSync();
   const flushSync = () => { if (ctx.sync) ctx.sync.flush(); };

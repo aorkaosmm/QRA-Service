@@ -375,61 +375,31 @@ const actions = {
   'party-chat': (el, ctx) => { if (ctx.chat) ctx.chat.open('party'); },
 };
 
+/** 서버 연결 전: 다른 용사와 함께하는 기능은 준비 중 (테스트용 봇은 뺐다) */
+const soonCard = (what, desc) => `<div class="soc-card soon"><b>${what} 준비 중</b><p class="muted small">${desc}</p></div>`;
+
 export const partyView = {
   signature: (ctx) => sig(ctx, 'party'),
   render(ctx) {
     const s = ctx.state;
-    const party = playersById(s.social.party, ctx.today);
     const cp = combatPower(s);
     const slots = [`<div class="pm me">${myFace(s, 2)}${jobLine(heroStats(s).job ? heroStats(s).job.id : null)}<div class="nm">${esc(s.profile.name)}</div><div class="cp">${fmt(cp)}</div></div>`];
-    for (const p of party) {
-      slots.push(`<div class="pm">${face(p, 2)}${jobLine(p.job)}<div class="nm">${esc(p.name)}</div><div class="cp">${fmt(p.cp)}</div>
-        <button class="pm-x" data-act="party-kick" data-id="${p.id}" title="내보내기">×</button></div>`);
-    }
-    for (let i = party.length; i < RAID.partyMax - 1; i++) slots.push(`<button class="pm empty" data-act="party-invite">${uiIcon('plus', 2)}<span>초대</span></button>`);
+    for (let i = 0; i < RAID.partyMax - 1; i++) slots.push('<div class="pm empty" aria-disabled="true"><span class="muted">빈 자리</span></div>');
     return `
-      <div class="section-title">${uiIcon('party', 1)} 파티 <span class="muted">${party.length + 1}/${RAID.partyMax} · 합계 전투력 ${fmt(cp + party.reduce((a, p) => a + p.cp, 0))}</span>
-        ${party.length ? '<button class="btn ghost small push" data-act="party-disband">해산</button>' : ''}</div>
+      <div class="section-title">${uiIcon('party', 1)} 파티 <span class="muted">1/${RAID.partyMax} · 전투력 ${fmt(cp)}</span></div>
       <div class="party-row">${slots.join('')}</div>
-      <div class="soc-hint muted small">파티원은 필드 보스 · 레이드에 함께 들어가요.
-        <button class="btn ghost small" data-act="party-chat">${uiIcon('chat', 1)} 파티 채팅</button></div>
-      ${boardHtml(ctx, 'party', { emptyHint: party.length ? '' : '파티원을 초대하면 파티원이 올린 일정도 여기에 보여요. 내 일정은 지금도 올릴 수 있어요.' })}`;
+      ${soonCard('파티 초대', '다른 용사를 파티에 초대해 필드 보스 · 레이드에 함께 들어가는 기능은 서버에 실제 용사들이 모이면 열려요.')}
+      ${boardHtml(ctx, 'party', { emptyHint: '내 일정을 파티 공용 스케쥴에 미리 올려 둘 수 있어요.' })}`;
   },
   actions,
 };
 
 export const guildView = {
   signature: (ctx) => sig(ctx, 'guild'),
-  render(ctx) {
-    const s = ctx.state;
-    const g = guildById(s.social.guild);
-    const others = GUILDS.filter((x) => x.id !== s.social.guild).map((x) => {
-      const n = guildMembers(x.id, ctx.today).length;
-      return `<div class="pl-row gd"><span class="gd-dot" style="background:${x.color}"></span><div class="pl-info"><b>${esc(x.name)}</b><span class="muted">${esc(x.motto)} · ${n}명</span></div>
-        <button class="btn small ${g ? '' : 'primary'}" data-act="guild-join" data-id="${x.id}">${g ? '옮기기' : '가입'}</button></div>`;
-    }).join('');
-    if (!g) {
-      return `
-        <div class="section-title">${uiIcon('crown', 1)} 길드</div>
-        <div class="soc-card"><b>아직 길드가 없어요</b><p class="muted small">길드에 가입하면 길드 채팅 · 길드 공용 스케쥴(모임 일정 · 링크 공유)을 쓸 수 있어요.</p></div>
-        <div class="section-title">${uiIcon('crown', 1)} 길드 찾기</div>
-        ${others}`;
-    }
-    const members = guildMembers(g.id, ctx.today);
-    const hour = new Date().getHours();
-    const top = members.slice(0, 10).map((p) => playerRow(ctx, p, { online: isOnline(p.id, ctx.today, hour), actions: memberActions(ctx, p) })).join('');
+  render() {
     return `
-      <div class="soc-card guild" style="--gc:${g.color}">
-        <div class="gd-top"><span class="gd-dot" style="background:${g.color}"></span><b class="gd-name">${esc(g.name)}</b><span class="muted small">${members.length + 1}명</span>
-          <button class="btn ghost small push" data-act="guild-chat">${uiIcon('chat', 1)} 길드 채팅</button></div>
-        <div class="muted small">${esc(g.motto)}</div>
-      </div>
-      ${boardHtml(ctx, 'guild')}
-      <div class="section-title">${uiIcon('crown', 1)} 길드원 <span class="muted">전투력 순 · 상위 10명</span></div>
-      ${top}
-      <div class="section-title">${uiIcon('crown', 1)} 다른 길드</div>
-      ${others}
-      <button class="btn ghost small block" style="margin-top:6px" data-act="guild-leave">길드 탈퇴</button>`;
+      <div class="section-title">${uiIcon('crown', 1)} 길드</div>
+      ${soonCard('길드', '길드 만들기 · 가입 · 길드 채팅 · 길드 공용 스케쥴은 서버에 실제 용사들이 모이면 열려요.')}`;
   },
   actions,
 };
@@ -437,19 +407,10 @@ export const guildView = {
 export const friendsView = {
   signature: (ctx) => sig(ctx, 'friends'),
   render(ctx) {
-    const s = ctx.state;
-    const friends = playersById(s.social.friends, ctx.today);
-    const hour = new Date().getHours();
-    const rows = friends.map((p) => playerRow(ctx, p, {
-      online: isOnline(p.id, ctx.today, hour),
-      actions: `<span class="pl-acts">${memberActions(ctx, p, { friend: false }).replace(/^<span class="pl-acts">|<\/span>$/g, '')}<button class="btn small ghost" data-act="friend-remove" data-id="${p.id}" title="친구 삭제">×</button></span>`,
-    })).join('');
     return `
-      <div class="section-title">${uiIcon('friend', 1)} 친구 <span class="muted">${friends.length}/${FRIEND_MAX}</span>
-        <button class="btn primary small push" data-act="friend-open">${uiIcon('plus', 1)} 친구 추가</button></div>
-      ${friends.length ? '' : '<div class="soc-card"><b>아직 친구가 없어요</b><p class="muted small">친구를 추가하면 친구 공용 스케쥴에서 서로의 일정을 볼 수 있어요. 길드원 · 필드에서 만난 사람을 친구로 추가해 보세요.</p></div>'}
-      ${boardHtml(ctx, 'friends', { emptyHint: friends.length ? '' : '친구가 올린 일정이 여기에 보여요. 내 일정은 지금도 올릴 수 있어요.' })}
-      ${friends.length ? `<div class="section-title">${uiIcon('friend', 1)} 친구 목록</div>${rows}` : ''}`;
+      <div class="section-title">${uiIcon('friend', 1)} 친구 <span class="muted">0/${FRIEND_MAX}</span></div>
+      ${soonCard('친구', '닉네임으로 친구를 찾아 추가하고 서로의 일정을 보는 기능은 서버에 실제 용사들이 모이면 열려요.')}
+      ${boardHtml(ctx, 'friends', { emptyHint: '내 일정을 친구 공용 스케쥴에 미리 올려 둘 수 있어요.' })}`;
   },
   actions,
 };

@@ -11,6 +11,9 @@ export const CIRCLES = [
   { key: 'party', label: '파티', icon: 'party' },
   { key: 'friends', label: '친구', icon: 'friend' },
 ];
+const botGate = { on: false };
+/** 테스트용: 가상 모임원 일정 보이기 */
+export function setBotSchedules(v) { botGate.on = Boolean(v); }
 export const CIRCLE_KEYS = CIRCLES.map((c) => c.key);
 export const circleLabel = (key) => (CIRCLES.find((c) => c.key === key) || { label: '' }).label;
 /** 친구 최대 수 */
@@ -57,10 +60,13 @@ export function circleBoard(state, circle, today, { days = BOARD_DAYS } = {}) {
   for (const e of mySharedFor(state, circle)) {
     for (const day of showDays(e, today, days)) items.push({ key: `me:${e.id}:${day}`, entry: e, day, mine: true, linked: Boolean(e.taskId), by: null });
   }
+  // 다른 사람 일정: 지금은 없음 (테스트용 봇 일정을 뺐고, 실제 모임원 일정은 서버 연결 뒤)
   let others = [];
-  if (circle === 'guild' && social.guild) others = circleSchedule('guild', { guild: social.guild, from: today, days });
-  else if (circle === 'party') others = circleSchedule('party', { members: social.party || [], from: today, days });
-  else if (circle === 'friends') others = circleSchedule('friends', { members: social.friends || [], from: today, days });
+  if (botGate.on) {
+    if (circle === 'guild' && social.guild) others = circleSchedule('guild', { guild: social.guild, from: today, days });
+    else if (circle === 'party') others = circleSchedule('party', { members: social.party || [], from: today, days });
+    else if (circle === 'friends') others = circleSchedule('friends', { members: social.friends || [], from: today, days });
+  }
   for (const e of others) items.push({ key: e.id, entry: e, day: e.date, mine: false, linked: false, by: e.by });
   items.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)
     || minutes(a.entry.time) - minutes(b.entry.time)

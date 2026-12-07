@@ -1,8 +1,7 @@
 // 채팅: 필드(지금 필드의 무작위 대화) · 파티 · 길드 · 시스템.
 // 계정 서버 연결 전이라 가상 플레이어가 말하고 대답한다. 서버가 생기면 send/receive 자리만 서버로 바꾼다.
 import { createRng, hashString } from '../../core/rng.js';
-import { playersById, guildMembers, guildById, chatLine, onlinePlayers, worldPlayers, playerView } from '../../core/world.js';
-import { combatPower } from '../../core/progression.js';
+import { guildById } from '../../core/world.js';
 import { fieldBossWindow } from '../../core/adventure.js';
 import { FIELD_BOSS, RARITIES } from '../../core/constants.js';
 import { uiIcon } from '../shared/sprite-canvas.js';
@@ -21,7 +20,8 @@ const MAX = 60;
 function load() {
   try {
     const v = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (v && Array.isArray(v.msgs)) return v.msgs;
+    // 예전 가상 플레이어(봇) 말은 버린다: 내 말 · 시스템 알림만
+    if (v && Array.isArray(v.msgs)) return v.msgs.filter((m) => m.from === 'me' || !m.from);
   } catch {
     // 저장소 없음
   }
@@ -41,7 +41,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
   let seq = Date.now();
   const unread = { field: 0, party: 0, guild: 0, system: 0 };
   let sheet = null; // { channel, el, renderList }
-  let lastChannel = 'field';
+  let lastChannel = 'system';
   const rng = createRng(`chat|${Date.now()}`);
 
   const save = (() => {
@@ -62,13 +62,6 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
     const n = (hashString(day()) % 5) + 1;
     return `초록 들판 ${n}채널`;
   };
-  const speakers = (ch) => {
-    const s = ctx.state;
-    if (ch === 'party') return playersById(s.social.party, day());
-    if (ch === 'guild') return s.social.guild ? guildMembers(s.social.guild, day()).slice(0, 24) : [];
-    if (ch === 'system') return worldPlayers().slice(0, 120).map((p) => playerView(p, day()));
-    return onlinePlayers(combatPower(s), day(), new Date().getHours(), { count: 14, exclude: s.social.party });
-  };
 
   /* ── 메시지 넣기 ─────────────────── */
   function push(ch, from, text) {
@@ -87,10 +80,6 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
     return m;
   }
 
-  function botSay(ch, { reply = false } = {}) {
-    const line = chatLine(rng, ch, speakers(ch), { reply });
-    if (line) push(ch, line.from, line.text);
-  }
 
   /* ── 아래 한 줄(도크) ─────────────────── */
   const dock = document.createElement('button');
@@ -144,9 +133,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
           unread[ch] = 0;
           const s = ctx.state;
           const g = guildById(s.social.guild);
-          where.textContent = ch === 'field' ? `${fieldName()} · ${speakers('field').length + 1}명`
-            : ch === 'party' ? `파티 ${s.social.party.length + 1}명`
-              : ch === 'guild' ? (g ? `${g.name} · ${guildMembers(g.id, day()).length + 1}명` : '길드 없음') : '알림';
+          where.textContent = ch === 'field' ? fieldName() : ch === 'party' ? '파티' : ch === 'guild' ? (g ? g.name : '길드') : '알림';
           const mine = msgs.filter((m) => m.ch === ch);
           list.innerHTML = mine.map((m) => {
             const me = m.from === 'me';
@@ -155,8 +142,8 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
             return `<li class="${me ? 'me' : ''} ${m.from ? '' : 'sys'}">${name ? `<b class="who">${esc(name)}${gg && ch !== 'guild' ? `<small style="color:${gg.color}"> ${esc(gg.name)}</small>` : ''}</b>` : ''}<span class="txt">${esc(m.text)}</span><time>${timeOf(m.at)}</time></li>`;
           }).join('');
           let hint = '';
-          if (ch === 'party' && !s.social.party.length) hint = '파티가 없어요. 소셜 › 파티에서 파티원을 초대하면 파티 채팅을 할 수 있어요. <button class="btn small primary" data-a="party">파티 열기</button>';
-          if (ch === 'guild' && !s.social.guild) hint = '길드에 가입하면 길드원과 대화할 수 있어요. <button class="btn small primary" data-a="guilds">길드 찾기</button>';
+          // 다른 용사와의 채팅(필드 · 파티 · 길드)은 서버 연결 뒤에 열린다
+          if (ch !== 'system') hint = '다른 용사들과의 채팅은 곧 열려요. 지금은 시스템 알림만 볼 수 있어요.';
           empty.hidden = !hint;
           empty.innerHTML = hint;
           const canSend = ch !== 'system' && !hint;
@@ -189,8 +176,6 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
         input.value = '';
         const ch = sheet.channel;
         push(ch, 'me', text);
-        // 가상 플레이어가 가끔 대답
-        if (rng.chance(ch === 'field' ? 0.55 : 0.85)) setTimeout(() => botSay(ch, { reply: true }), 1200 + rng.next() * 2600);
       });
       setTimeout(() => input.focus(), 40);
     });
@@ -224,7 +209,6 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
           break;
         case 'jobAdvance':
           push('system', null, `${ev.tier}차 전직! ${ev.name}이(가) 되었어요 (필살기 「${ev.skill.name}」)`);
-          if (ctx.state.social.guild) setTimeout(() => botSay('guild', { reply: true }), 1500);
           break;
         case 'auctionSold':
           push('system', null, `경매장: ${ev.name} 판매 (${ev.buyer}님 구매, +${ev.net}G 정산함)`);
@@ -234,7 +218,6 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
             push('system', null, `레이드 ${ev.tier}단계 「${ev.boss}」 토벌 성공!`);
             const legend = ev.chest.items.find((it) => it.rarity === 'legendary');
             if (legend) push('system', null, `레이드 보물상자에서 전설 장비 「${legend.name}」 획득!`);
-            if (ctx.state.social.party.length) setTimeout(() => botSay('party', { reply: true }), 1500);
           }
           break;
         case 'fieldBossResult':
@@ -246,10 +229,6 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
         case 'party':
           if (ev.action === 'join') {
             push('party', null, `${ev.name}님이 파티에 들어왔어요`);
-            setTimeout(() => {
-              const p = playersById([ev.id], day())[0];
-              if (p) push('party', p, rng.pick(['안녕하세요! 잘 부탁해요', '초대 감사해요~', '같이 레이드 가요!', '반가워요!']));
-            }, 900 + rng.next() * 1200);
           } else if (ev.action === 'leave') push('party', null, `${ev.name}님이 파티를 떠났어요`);
           else if (ev.action === 'disband') push('party', null, '파티를 해산했어요');
           break;
@@ -267,7 +246,6 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
         case 'guild':
           if (ev.action === 'join') {
             push('guild', null, `${ev.name} 길드에 가입했어요`);
-            setTimeout(() => botSay('guild', { reply: true }), 1400);
           } else push('guild', null, `${ev.name} 길드를 떠났어요`);
           break;
         default:
@@ -277,15 +255,11 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
   });
 
   /* ── 가상 플레이어 대화 ─────────────────── */
-  if (!msgs.length) push('system', null, '채팅에 오신 걸 환영해요! 지금은 계정 서버 연결 전이라 가상 플레이어와 대화해요.');
+  if (!msgs.length) push('system', null, '채팅에 오신 걸 환영해요! 다른 용사들과의 채팅은 곧 열려요.');
   renderDock();
   let announced = '';
   const loop = () => {
-    const s = ctx.state;
-    const r = rng.next();
-    const ch = r < 0.06 ? 'system' : r < 0.26 && s.social.guild ? 'guild' : r < 0.4 && s.social.party.length ? 'party' : 'field';
-    botSay(ch);
-    // 필드 보스 예고
+    // 필드 보스 예고 (시스템)
     const now = Date.now();
     const w = fieldBossWindow(now);
     const mins = (w.openAt - now) / 60000;

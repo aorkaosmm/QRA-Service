@@ -1,5 +1,5 @@
 // 설정 묶음: 작은 탭 5개 — 그래픽 · 알림 · 위젯 · 일정 · 계정 (Windows · 안드로이드 · 웹이 같은 구성, 그 기기에서 동작하는 줄만)
-import { CATEGORIES, CATEGORY_ORDER, BATTLE, WEEKDAYS_KO, DEFAULT_GROUP_ID } from '../../../core/constants.js';
+import { CATEGORIES, CATEGORY_ORDER, WEEKDAYS_KO, DEFAULT_GROUP_ID } from '../../../core/constants.js';
 import { catIcon, uiIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast, openModal } from '../ui.js';
 import { getAuth, socialProfile, authMessage, emailFieldsHtml, readEmailFields, cloudOAuth } from '../login.js';
@@ -25,23 +25,18 @@ function graphicHtml(ctx) {
     : row('테마', '기기 설정을 따르거나 직접 골라요', seg('appTheme', s.appTheme || 'system', [['system', '기기 설정'], ['dark', '다크'], ['light', '라이트']]));
   const opacity = p === 'android' ? ''
     : row('배경 불투명도', p === 'win' ? '위젯 배경 · 작업표시줄 장소 배경' : '필드화면 장소 배경', `<input type="range" min="50" max="100" value="${Math.round(s.widgetOpacity * 100)}" data-setting-range="widgetOpacity" style="width:130px">`);
-  const spawn = row('슬라임 출현', '', seg('spawnRate', s.spawnRate, Object.entries(BATTLE.spawnRates).map(([k, v]) => [k, v.label])));
   if (p === 'win') {
     return `${title('star', '화면')}${theme}${opacity}
       ${title('dungeon', '작업표시줄 필드')}
       ${row('전투 표시', '작업표시줄 위 필드 · 단축키 Ctrl+Alt+B', toggle('battleEnabled', s.battleEnabled))}
-      ${row('클릭 상호작용', '슬라임 클릭 공격 · 용사 클릭 시 위젯 열기', toggle('battleInteractive', s.battleInteractive))}
-      ${spawn}`;
+      ${row('클릭 상호작용', '슬라임 클릭 공격 · 용사 클릭 시 위젯 열기', toggle('battleInteractive', s.battleInteractive))}`;
   }
   if (p === 'android') {
-    return `${title('star', '화면')}${theme}
-      ${title('dungeon', '필드화면')}${spawn}
-      ${note('필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯(용사)은 모두 하나뿐인 같은 필드라서 함께 바뀌어요.')}`;
+    return `${title('star', '화면')}${theme}`;
   }
   return `${title('star', '화면')}${theme}${opacity}
     ${title('dungeon', '필드화면')}
-    ${row('클릭 상호작용', '슬라임을 눌러 공격', toggle('battleInteractive', s.battleInteractive))}
-    ${spawn}`;
+    ${row('클릭 상호작용', '슬라임을 눌러 공격', toggle('battleInteractive', s.battleInteractive))}`;
 }
 
 /** 알림: 일정 알림 · 알림 시점 · 효과음 */
@@ -120,15 +115,9 @@ function accountHtml(ctx) {
   const p = platformOf(ctx);
   const where = p === 'win' ? '이 PC' : p === 'android' ? '이 휴대폰' : '이 브라우저';
   const dataNote = p === 'win'
-    ? `모든 데이터는 ${where}에만 저장돼요. 내보낸 JSON은 다른 PC로 옮기거나 안드로이드 앱에서 가져올 때 씁니다.`
-    : `모든 데이터는 ${where}에만 저장돼요. Windows 앱에서 내보낸 JSON을 가져올 수 있어요.`;
+    ? `게임은 ${where}에서 돌고, 바뀐 기록은 서버 계정에 저절로 맞춰져요. 내보낸 JSON은 백업이나 다른 PC로 옮길 때 씁니다.`
+    : `게임은 ${where}에서 돌고, 바뀐 기록은 서버 계정에 저절로 맞춰져요. Windows 앱에서 내보낸 JSON을 가져올 수 있어요.`;
   return `${loginLinkHtml(ctx)}
-    ${title('star', '프로필')}
-    <div class="form-inline" style="margin-top:0">
-      <input type="text" id="hero-name-input" maxlength="12" value="${esc(state.profile.name)}" placeholder="용사 이름">
-      <button class="btn primary" data-act="rename">저장</button>
-    </div>
-
     ${title('trophy', '모험 기록')}
     <div class="stat-grid" data-live="stats">${statsHtml(state)}</div>
 
@@ -194,7 +183,7 @@ function loginLinkHtml(ctx) {
   const lang = getLang();
   const auth = getAuth();
   const syncText = syncStatusText(ctx);
-  const cloudRows = auth.cloud ? `${row(tr('sync.row'), `<span data-live="sync">${esc(syncText)}</span>`, `<button class="btn small" data-act="sync-now">${tr('sync.now')}</button>`)}
+  const cloudRows = auth.cloud ? `${row(tr('sync.row'), `<span data-live="sync">${esc(syncText)}</span>`, '')}
     ${se.pendingEmail ? note(esc(tr('acct.pendingEmail', { email: se.pendingEmail }))) : ''}` : '';
   const deleteRow = auth.cloud ? row(tr('acct.delete'), tr('acct.deleteDesc'), `<button class="btn small danger" data-act="delete-account">${tr('acct.delete')}</button>`) : '';
   return `${title('lock', tr('acct.title'))}
@@ -244,8 +233,6 @@ function bindSettings(root, ctx) {
     range.addEventListener('input', () => document.documentElement.style.setProperty('--opacity', String(range.value / 100)));
     range.addEventListener('change', () => ctx.act('settings/update', { patch: { widgetOpacity: range.value / 100 } }));
   }
-  const name = root.querySelector('#hero-name-input');
-  if (name) name.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) actions.rename(null, ctx); });
   const group = root.querySelector('#group-name-input');
   if (group) group.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) actions['group-add'](null, ctx); });
   const key = root.querySelector('#admin-key-input');
@@ -254,10 +241,6 @@ function bindSettings(root, ctx) {
 
 const actions = {
   set: (el, ctx) => ctx.act('settings/update', { patch: { [el.dataset.key]: el.dataset.v } }),
-  rename: async (_el, ctx) => {
-    const v = document.getElementById('hero-name-input').value;
-    if ((await ctx.act('hero/rename', { name: v })).ok) toast('이름을 바꿨어요.');
-  },
   'new-daily': (_el, ctx) => openDailyForm(ctx),
   platform: async (el, ctx) => {
     if (!ctx.api.runPlatformAction) return;
@@ -341,11 +324,6 @@ const actions = {
     if (ctx.sync) { await ctx.sync.flush(); ctx.sync.stop(); }
     await getAuth().signOut();
     await ctx.relogin();
-  },
-  'sync-now': async (_el, ctx) => {
-    if (!ctx.sync) return;
-    await ctx.sync.flush(true);
-    ctx.rerender(true);
   },
   'delete-account': async (_el, ctx) => {
     if (!(await confirmDialog(esc(tr('acct.deleteAsk')), { ok: tr('acct.delete'), danger: true }))) return;

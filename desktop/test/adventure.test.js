@@ -10,6 +10,11 @@ import { BOSS_MOVE, bossMoveAt, bossSkills, bossSkillTimes } from '../src/core/b
 import { worldPlayers, powerRanking, onlinePlayers, playerView, GUILDS, chatLine } from '../src/core/world.js';
 import { createRng } from '../src/core/rng.js';
 import { GEM_ORDER, RAID, FIELD_BOSS, POWER_BANDS, DAY_DUNGEON } from '../src/core/constants.js';
+import { setSocialOpen } from '../src/core/engine.js';
+import { setBotSchedules } from '../src/core/social.js';
+// 이 테스트들은 서버 연결 뒤의 길드 · 파티 · 친구 규칙을 본다 (가상 플레이어로)
+setSocialOpen(true);
+setBotSchedules(true);
 
 // 2026-11-27(금)
 const at = (h, m = 0, s = 0, d = 27) => new Date(2026, 10, d, h, m, s).getTime();

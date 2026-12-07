@@ -8,6 +8,11 @@ import {
 } from '../src/core/social.js';
 import { circleSchedule, isOnline, searchPlayers, worldPlayers, GUILDS } from '../src/core/world.js';
 import { addDays } from '../src/core/dates.js';
+import { setSocialOpen } from '../src/core/engine.js';
+import { setBotSchedules } from '../src/core/social.js';
+// 이 테스트들은 서버 연결 뒤의 길드 · 파티 · 친구 규칙을 본다 (가상 플레이어로)
+setSocialOpen(true);
+setBotSchedules(true);
 
 // 2026-12-07(월) 오전 10시
 const at = (h, m = 0, d = 7, mo = 11) => new Date(2026, mo, d, h, m, 0).getTime();
@@ -253,4 +258,18 @@ test('공용 스케쥴 목록: 날짜별로 묶고, 종일 → 시간 순, 같�
   // 길드가 없으면 길드 목록은 비어 있다
   assert.deepEqual(circleBoard(s, 'guild', TODAY), []);
   assert.deepEqual(CIRCLE_KEYS, ['guild', 'party', 'friends']);
+});
+
+test('봇을 뺀 지금: 길드 · 파티 · 친구는 닫혀 있고, 예전 저장의 봇 파티원 · 길드 · 친구는 비운다', async () => {
+  const { setSocialOpen: open, createInitialState: init, applyAction: run, migrate: mig } = await import('../src/core/engine.js');
+  const { setBotSchedules: bots, circleBoard: board } = await import('../src/core/social.js');
+  open(false); bots(false);
+  try {
+    const s = init(Date.parse('2026-12-07T09:00:00'));
+    assert.throws(() => run(s, { type: 'friend/add', payload: { id: 'w001' } }, { now: Date.parse('2026-12-07T09:00:00') }));
+    const old = { ...s, social: { party: ['w001'], guild: 'gd_dawn', friends: ['w002'], shared: [] } };
+    const m = mig(JSON.parse(JSON.stringify(old)));
+    assert.deepEqual([m.social.party, m.social.guild, m.social.friends], [[], null, []]);
+    assert.equal(board({ ...m, social: { ...m.social, friends: ['w002'] } }, 'friends', '2026-12-07').length, 0);
+  } finally { open(true); bots(true); }
 });

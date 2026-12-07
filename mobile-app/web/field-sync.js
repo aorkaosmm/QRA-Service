@@ -110,7 +110,7 @@ export function fieldSetup(s, now = Date.now()) {
   const gear = gearForField(st);
   const today = dayKey(now, s.settings.dayStartHour);
   const used = s.daily && s.daily.day === today ? s.daily.coins : 0;
-  const rate = BATTLE.spawnRates[s.settings.spawnRate] || BATTLE.spawnRates.normal;
+  const rate = BATTLE.spawnRates.high; // 슬라임 출현은 늘 높음 (작업표시줄 필드와 같게)
   const stage = stageForField(s);
   return {
     maxHp: st.maxHp, atk: st.atk, def: st.def, level: st.level, crit: st.critChance, critMult: st.critMult,

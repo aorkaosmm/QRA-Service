@@ -1968,7 +1968,7 @@ function updateFx(dt) {
 }
 
 function spawnLogic(dt) {
-  const rate = BATTLE.spawnRates[game.state.settings.spawnRate] || BATTLE.spawnRates.normal;
+  const rate = BATTLE.spawnRates.high; // 슬라임 출현은 늘 높음
   game.spawnT -= dt;
   if (game.spawnT > 0 || game.hero.state === 'faint' || game.seq) return;
   if (game.scene === 'dungeon') {

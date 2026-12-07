@@ -37,7 +37,8 @@ function fakeServer() {
       const me = who(opts);
       const id = u.searchParams.get('user_id').replace('eq.', '');
       const row = saves.get(id);
-      return reply(200, me && me.id === id && row ? [row] : []);
+      if (!(me && me.id === id && row)) return reply(200, []);
+      return reply(200, [u.searchParams.get('select') === 'version' ? { version: row.version } : row]);
     }
     if (u.pathname === '/rest/v1/rpc/push_save') {
       const me = who(opts);
@@ -144,4 +145,34 @@ test('Windows 서버 로그인: 기다리는 중에 다시 누르면 이전 시�
   });
   assert.deepEqual(await first, { ok: false, error: 'superseded' });
   assert.deepEqual(await second, { ok: true, code: 'g1' });
+});
+
+test('새 계정: 처음 올리기 전에 이 기기 기록을 가져올지 묻고, 1분마다 다른 기기 저장을 받는다', async () => {
+  const srv = fakeServer();
+  const auth = createCloudAuth({ url: 'https://x.supabase.co', anonKey: 'k', storage: mem(), fetchImpl: srv.fetchImpl });
+  const me = await auth.guest();
+  const d1 = { s: st(9, 5) };
+  const asked = [];
+  const s1 = createSync({
+    cloud: auth, api: fakeApi(d1), getState: () => d1.s, storage: mem(), chooseConflict: async () => 'local', pollMs: 0,
+    onNewAccount: async (x) => { asked.push(x); d1.s = st(1, 0); }, // 새로 시작을 고름
+  });
+  assert.equal(await s1.start(me.uid), 'uploaded');
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].fresh, false);
+  assert.equal(asked[0].local.level, 9);
+  assert.equal(srv.saves.get(me.uid).data.hero.level, 1);
+  // 다른 기기가 올림 → 이 기기는 바뀐 게 없으니 확인(poll) 때 받는다
+  const d2 = { s: st(1, 0) };
+  const s2 = createSync({ cloud: auth, api: fakeApi(d2), getState: () => d2.s, storage: mem(), chooseConflict: async () => 'remote', pollMs: 0 });
+  await s2.start(me.uid);
+  d2.s = st(4, 2);
+  await s2.flush(true);
+  await s1.poll();
+  assert.equal(d1.s.hero.level, 4);
+  assert.equal(s1.status().kind, 'pulled');
+  await s1.poll();
+  assert.equal(s1.status().kind, 'same');
+  s1.dispose();
+  s2.dispose();
 });

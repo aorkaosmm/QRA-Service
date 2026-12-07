@@ -601,7 +601,7 @@ async function runSmokeTest() {
     await lj("document.querySelector('#login [data-go=guest]').click()");
     for (let i = 0; i < 40 && !(await lj('window.__calendarRpgReady === true')); i++) await new Promise((r) => setTimeout(r, 250));
     result.loggedIn = await lj("JSON.parse(localStorage.getItem('calendar_rpg_auth') || '{}').current || null");
-    if (!result.login.shown || result.login.logo !== 'CalendaRPG' || !result.login.scene || result.login.buttons !== 'kakao,google,signin' || !result.loggedIn
+    if (!result.login.shown || result.login.logo !== 'CalendaRPG' || !result.login.scene || result.login.buttons !== 'signin,google,kakao' || !result.loggedIn
       || (result.google && result.google.error) !== 'not-configured' || (result.kakao && result.kakao.error) !== 'not-configured') {
       result.ok = false;
       result.errors.push('login screen check failed');

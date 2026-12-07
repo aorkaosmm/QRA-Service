@@ -1,4 +1,5 @@
-// 저장 데이터 서버 동기화 (로컬 우선): 게임은 기기에서 돌고, 바뀐 저장을 몇 초 모았다가 서버에 올린다.
+// 저장 데이터 서버 동기화 (로컬 우선): 게임은 기기에서 돌고, 바뀌면 곧바로(2초 모아서) 서버에 올린다.
+// 바뀐 게 없으면 1분마다 서버를 확인해 다른 기기에서 올린 저장을 받는다.
 // 서버 저장에는 버전이 있다. 내가 마지막으로 맞춘 버전(base)과 서버 버전이 같을 때만 덮어쓰고,
 // 다른 기기가 먼저 올렸으면(버전이 앞섬) — 이 기기에 안 올린 변경이 없으면 서버 것을 받고,
 // 있으면 어느 쪽을 남길지 물어본다.
@@ -35,8 +36,9 @@ const hashOf = (str) => {
 /**
  * cloud: createCloudAuth 결과, api: 게임 백엔드(dispatch · onState), getState: 지금 상태
  * chooseConflict({ local, remote }) → Promise<'local' | 'remote'>
+ * onNewAccount({ local, fresh }) → 서버에 저장이 없는 새 계정에 처음 올리기 전에 (이 기기 기록을 가져올지 등)
  */
-export function createSync({ cloud, api, getState, storage, chooseConflict, debounceMs = 8000, now = () => Date.now(), onStatus: report = () => {} }) {
+export function createSync({ cloud, api, getState, storage, chooseConflict, onNewAccount = null, debounceMs = 2000, pollMs = 60000, now = () => Date.now(), onStatus: report = () => {} }) {
   let uid = null;
   let last = { kind: 'idle', at: null };
   const onStatus = (st) => {
@@ -138,9 +140,38 @@ export function createSync({ cloud, api, getState, storage, chooseConflict, debo
     }
   }
 
+  /** 1분마다: 안 올린 변경이 있으면 올리고, 없으면 서버가 앞섰는지 보고 받는다 */
+  async function poll() {
+    if (!uid || stopped || pushing || applying) return;
+    const meta = loadMeta();
+    if (meta.dirty) { await push(); return; }
+    try {
+      const rows = await cloud.rest(`/rest/v1/saves?select=version&user_id=eq.${encodeURIComponent(uid)}`);
+      const v = Array.isArray(rows) && rows[0] ? Number(rows[0].version) : null;
+      if (v === null) { await push(true); return; } // 서버에 아직 없음 (처음 올리기가 실패했던 경우)
+      if (v === Number(meta.version)) { onStatus({ kind: 'same', version: v }); return; }
+      const remote = await fetchRemote();
+      if (!remote || stopped || pushing) return;
+      if (loadMeta().dirty) await push(); // 확인하는 사이 바뀜: 올리면서 충돌 처리
+      else await applyRemote(remote);
+    } catch (e) {
+      onStatus({ kind: 'offline', error: e });
+    }
+  }
+  let pollTimer = null;
+  const startPoll = () => {
+    clearInterval(pollTimer);
+    if (pollMs > 0) pollTimer = setInterval(() => { poll().catch(() => {}); }, pollMs);
+  };
+
+  /** 바뀌면 늦어도 debounceMs 안에 올린다 (계속 바뀌어도 밀리지 않게: 처음 바뀐 때부터 잰다) */
   function schedule() {
-    clearTimeout(timer);
-    timer = setTimeout(() => { push(); }, debounceMs);
+    if (timer) return;
+    timer = setTimeout(async () => {
+      timer = null;
+      await push();
+      if (uid && !stopped && loadMeta().dirty) schedule(); // 올리는 동안 또 바뀜
+    }, debounceMs);
   }
 
   const offState = api.onState(() => {
@@ -159,6 +190,7 @@ export function createSync({ cloud, api, getState, storage, chooseConflict, debo
     async start(userId) {
       uid = userId;
       stopped = false;
+      startPoll();
       const meta = loadMeta();
       let remote;
       try {
@@ -168,6 +200,12 @@ export function createSync({ cloud, api, getState, storage, chooseConflict, debo
         return 'offline';
       }
       if (!remote) {
+        // 새 계정: 이 기기 기록을 가져갈지 먼저 정한다 (이 기기에서 이 계정으로 맞춘 적이 없을 때만)
+        if (meta.version === undefined && onNewAccount) {
+          const local = getState();
+          applying = true;
+          try { await onNewAccount({ local: saveSummary(local, now()), fresh: isFreshState(local) }); } finally { applying = false; }
+        }
         await push(true); // 서버에 처음: 이 기기 저장을 올린다
         return 'uploaded';
       }
@@ -187,12 +225,16 @@ export function createSync({ cloud, api, getState, storage, chooseConflict, debo
       return 'conflict';
     },
     /** 바로 올리기 (앱을 닫거나 뒤로 보낼 때) */
-    flush: (force = false) => { clearTimeout(timer); return push(force); },
+    flush: (force = false) => { clearTimeout(timer); timer = null; return push(force); },
+    /** 지금 서버와 맞추기 (1분마다 저절로 부름) */
+    poll,
     /** 설정 화면용: { kind, at(마지막으로 맞춘 시각), dirty } */
     status: () => ({ ...last, dirty: Boolean(uid && loadMeta().dirty) }),
     stop() {
       stopped = true;
       clearTimeout(timer);
+      timer = null;
+      clearInterval(pollTimer);
       uid = null;
     },
     dispose() {
