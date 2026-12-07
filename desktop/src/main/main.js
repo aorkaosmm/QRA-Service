@@ -53,7 +53,6 @@ let store = null;
 let state = null;
 let widgetWin = null;
 let battleWin = null;
-let editorWin = null; // 관리자 편집기 (관리자 모드에서만)
 let tray = null;
 let quitting = false;
 let battleHiddenByClose = false; // ✕로 닫으면 용사도 숨김 → 위젯을 다시 열 때 함께 복귀
@@ -76,7 +75,7 @@ function loadState() {
 }
 
 function broadcast(channel, payload) {
-  for (const win of [widgetWin, battleWin, editorWin]) {
+  for (const win of [widgetWin, battleWin]) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
   }
 }
@@ -90,7 +89,6 @@ function dispatch(action, { silent = false } = {}) {
   if (events.length && !silent) broadcast('rpg:events', events);
   applySettingsDiff(prev.settings, state.settings);
   if (isAdmin(prev) !== isAdmin(state)) {
-    if (!isAdmin(state)) closeEditor();
     refreshTray();
   } else if (action.type.startsWith('settings/') || action.type.startsWith('data/')) {
     refreshTray();
@@ -269,61 +267,6 @@ function setBattleVisible(visible) {
   }
 }
 
-/* ───────────── 관리자 편집기 창 ───────────── */
-
-/** 설정에서 관리자 키를 넣으면 따로 뜨는 편집기 창. 위젯 · 작업표시줄 필드와 같은 상태를 보고 고친다 */
-function openEditor() {
-  if (!isAdmin(state)) return false;
-  if (editorWin && !editorWin.isDestroyed()) {
-    if (editorWin.isMinimized()) editorWin.restore();
-    editorWin.show();
-    editorWin.focus();
-    return true;
-  }
-  const wa = (widgetWin && !widgetWin.isDestroyed()
-    ? screen.getDisplayMatching(widgetWin.getBounds())
-    : screen.getPrimaryDisplay()).workArea;
-  const width = Math.min(860, wa.width - 40);
-  const height = Math.min(900, wa.height - 40);
-  // 위젯 왼쪽에 (자리가 없으면 화면 가운데)
-  let x = wa.x + Math.round((wa.width - width) / 2);
-  if (widgetWin && !widgetWin.isDestroyed() && widgetWin.isVisible()) {
-    const wb = widgetWin.getBounds();
-    if (wb.x - width - 12 >= wa.x) x = wb.x - width - 12;
-  }
-  const win = new BrowserWindow({
-    x,
-    y: wa.y + Math.round((wa.height - height) / 2),
-    width,
-    height,
-    minWidth: 420,
-    minHeight: 480,
-    show: false,
-    autoHideMenuBar: true,
-    backgroundColor: '#17151f',
-    title: 'CalendaRPG 관리자 편집기',
-    icon: ICON,
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: SMOKE_ARGS },
-  });
-  editorWin = win;
-  win.setMenu(null);
-  hardenContents(win);
-  win.loadFile(path.join(ROOT, 'src', 'renderer', 'editor', 'index.html'));
-  win.once('ready-to-show', () => {
-    if (win.isDestroyed()) return;
-    win.show();
-    if (IS_DEV) win.webContents.openDevTools({ mode: 'detach' });
-  });
-  win.on('closed', () => {
-    if (editorWin === win) editorWin = null;
-  });
-  return true;
-}
-
-function closeEditor() {
-  if (editorWin && !editorWin.isDestroyed()) editorWin.close();
-}
-
 /* ───────────── 공통 보안 설정 ───────────── */
 
 function hardenContents(win) {
@@ -374,7 +317,6 @@ function refreshTray() {
     { label: '일정 알림', type: 'checkbox', checked: s.notifications, click: (m) => set({ notifications: m.checked }) },
     { label: 'Windows 시작 시 실행', type: 'checkbox', checked: s.launchAtLogin, enabled: app.isPackaged, click: (m) => set({ launchAtLogin: m.checked }) },
     { type: 'separator' },
-    { label: '관리자 편집기 열기', visible: isAdmin(state), click: () => openEditor() },
     { label: '데이터 폴더 열기', click: () => shell.openPath(app.getPath('userData')) },
     { label: '종료', click: () => { quitting = true; app.quit(); } },
   ]));
@@ -498,13 +440,6 @@ function registerIpc() {
 
   ipcMain.on('rpg:open-widget', () => showWidget());
 
-  // 관리자 편집기 창 (위젯 · 편집기에서만, 관리자 모드일 때만)
-  ipcMain.handle('rpg:open-editor', (e) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win || (win !== widgetWin && win !== editorWin)) return false;
-    return openEditor();
-  });
-
   // 작업표시줄 용사의 현재 체력 → 위젯 머리말 체력바
   ipcMain.on('rpg:hp', (_e, hp) => {
     lastHp = hp;
@@ -571,7 +506,7 @@ function registerIpc() {
   });
   ipcMain.handle('rpg:open-url', async (e, url) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win || (win !== widgetWin && win !== editorWin)) return false;
+    if (!win || (win !== widgetWin)) return false;
     if (!isWebUrl(url)) return false;
     try {
       await shell.openExternal(url);
@@ -637,33 +572,6 @@ async function runSmokeTest() {
       result.errors.push('tabs / dungeon hub / open-url check failed');
     }
 
-    // 관리자 편집기: 관리자 키 → 따로 뜨는 편집기 창이 같은 상태를 그린다 → 관리자 모드를 끄면 창이 닫힌다
-    dispatch({ type: 'admin/unlock', payload: { key: '848715' } });
-    openEditor();
-    const until = async (fn, ms) => {
-      const end = Date.now() + ms;
-      while (Date.now() < end) {
-        if (await fn()) return true;
-        await new Promise((r) => setTimeout(r, 200));
-      }
-      return false;
-    };
-    const ready = () => editorWin && !editorWin.isDestroyed() && editorWin.isVisible()
-      && editorWin.webContents.executeJavaScript('Boolean(window.__calendarRpgEditorReady)');
-    result.editorReady = await until(ready, 10000);
-    if (result.editorReady) {
-      dispatch({ type: 'admin/hero', payload: { level: 50 } });
-      await new Promise((r) => setTimeout(r, 1200));
-      result.editorSummary = await editorWin.webContents.executeJavaScript("document.querySelector('[data-live=sum]').textContent");
-      const img = await editorWin.webContents.capturePage();
-      fs.writeFileSync(path.join(outDir, 'smoke-editor.png'), img.toPNG());
-    }
-    dispatch({ type: 'admin/lock' });
-    result.editorClosed = await until(() => !editorWin, 5000);
-    if (!result.editorReady || !result.editorClosed || !/Lv\.50/.test(result.editorSummary || '')) {
-      result.ok = false;
-      result.errors.push('admin editor window check failed');
-    }
   } catch (err) {
     result.ok = false;
     result.errors.push(String(err && err.stack || err));

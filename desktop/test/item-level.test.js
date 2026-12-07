@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createInitialState, applyAction, migrate } from '../src/core/engine.js';
+import { setAdminEnabled, createInitialState, applyAction, migrate } from '../src/core/engine.js';
+setAdminEnabled(true);
 import { generateItem, raidItem, uniqueItem, jobWeaponItem, RARITY_BASE } from '../src/core/items.js';
 import {
   TIER_REQ, TIER_LV, KEY_RANGE, tierOdds, tierRange, bestTier, rollItemLevel, itemLevelOf,

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createInitialState, applyAction, migrate, isAdmin, ADMIN_LIMITS } from '../src/core/engine.js';
+import { setAdminEnabled, createInitialState, applyAction, migrate, isAdmin, ADMIN_LIMITS } from '../src/core/engine.js';
+setAdminEnabled(true);
 import { heroStats, addXp } from '../src/core/progression.js';
 import { baseItemStats, generateItem } from '../src/core/items.js';
 import { baseById } from '../src/core/item-db.js';

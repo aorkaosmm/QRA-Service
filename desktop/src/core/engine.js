@@ -46,10 +46,12 @@ export class ActionError extends Error {
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const INVENTORY_CAP = 300;
-/** 관리자(테스트) 모드 키: 설정에서 이 키를 넣으면 관리자 모드가 켜진다 (앞뒤 공백 무시) */
-const ADMIN_KEY = '848715';
-/** 관리자 모드를 켠 키의 지문. 키를 바꾸면 예전 키로 켜 둔 관리자 모드는 저장 데이터를 읽을 때 꺼진다 */
-const ADMIN_KEY_ID = hashString(`calendar-rpg-admin|${ADMIN_KEY}`).toString(36);
+/** 관리자 모드 키의 지문 (키 자체는 앱에 두지 않는다). 라이브 서버라 앱에서는 관리자 모드를 열 수 없다 */
+const ADMIN_KEY_ID = 'afgkni';
+const adminKeyId = (key) => hashString(`calendar-rpg-admin|${String(key ?? '').trim().toLowerCase()}`).toString(36);
+const adminGate = { enabled: false };
+/** 개발 · 테스트에서만 관리자 모드를 쓸 수 있게 연다 */
+export function setAdminEnabled(v) { adminGate.enabled = Boolean(v); }
 /** 관리자 편집기에서 정할 수 있는 값의 범위 */
 export const ADMIN_LIMITS = { level: 999, gold: 999999999, gems: 999999, stat: 999999, potValue: 9999, record: 999999999999, raidTickets: 99, potLines: 4, pieces: 999999 };
 /** 관리자 모드인지 */
@@ -125,6 +127,32 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
 const socialGate = { open: false };
 /** 서버 연결 뒤(또는 테스트)에 연다 */
 export function setSocialOpen(v) { socialGate.open = Boolean(v); }
+/** 서버(라이브) 용사 · 길드 · 파티 번호 (uuid) */
+export const isLiveId = (id) => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+/** 남겨 둘 모임원 id: 서버 용사, 또는 (테스트에서 연) 가상 플레이어 */
+const keepMember = (id) => isLiveId(id) || (socialGate.open && Boolean(findPlayer(id)));
+/** 서버에서 받은 용사 카드 (파티원 · 친구 · 길드원) 다듬기 */
+function cleanCard(id, c) {
+  if (!isLiveId(id) || !c || typeof c !== 'object') return null;
+  const gear = c.gear && typeof c.gear === 'object' ? c.gear : {};
+  const g = {};
+  for (const slot of Object.keys(SLOTS)) if (typeof gear[slot] === 'string' && RARITIES[gear[slot]]) g[slot] = gear[slot];
+  if (typeof gear.weaponType === 'string') g.weaponType = gear.weaponType.slice(0, 20);
+  if (gear.looks && typeof gear.looks === 'object') {
+    g.looks = {};
+    for (const slot of Object.keys(SLOTS)) if (typeof gear.looks[slot] === 'string') g.looks[slot] = gear.looks[slot].slice(0, 40);
+  }
+  const jobPath = validJobPath(Array.isArray(c.jobPath) ? c.jobPath : []);
+  return {
+    id, name: String(c.name || '용사').slice(0, 24), level: clampInt(c.level, 1, 999), cp: clampInt(c.cp, 0, 1e12),
+    job: jobPath.length ? jobPath[jobPath.length - 1] : null, jobPath, gear: g, guild: isLiveId(c.guild) ? c.guild : null,
+  };
+}
+/** 파티원 정보: 서버 카드(라이브) → 없으면 가상 플레이어(테스트) */
+export function partyMembers(s, ids, day) {
+  const cards = (s.social && s.social.cards) || {};
+  return (ids || []).map((id) => (cards[id] ? { ...cards[id] } : socialGate.open ? playersById([id], day)[0] : null)).filter(Boolean);
+}
 const SOCIAL_SOON = '다른 용사와 함께하는 기능(길드 · 파티 · 친구)은 서버 연결 뒤에 열려요.';
 
 /** 테스트 기간: 로그인할 때마다 모든 재화를 채우고 만렙으로 (출시 때 false) */
@@ -158,14 +186,14 @@ export function migrate(raw, now = Date.now()) {
     dungeon: { ...base.dungeon, ...(raw.dungeon || {}) },
     fieldBoss: { ...base.fieldBoss, ...(raw.fieldBoss || {}) },
     // 테스트용 가상 플레이어(봇)와의 파티 · 길드 · 친구는 비운다 (실제 플레이어는 서버 연결 뒤)
-    social: { ...base.social, ...(raw.social || {}), ...(socialGate.open ? {} : { party: [], guild: null, friends: [] }) },
+    social: { ...base.social, ...(raw.social || {}) },
     auction: { ...base.auction, ...(raw.auction || {}) },
     job: { ...base.job, ...(raw.job || {}) },
     forge: { ...base.forge, ...(raw.forge || {}) },
     field: { ...base.field, ...(raw.field || {}) },
     deco: cleanDeco(raw.deco),
     settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}), spawnRate: 'high' },
-    admin: raw.admin && raw.admin.on && raw.admin.key === ADMIN_KEY_ID ? { on: true, since: Number(raw.admin.since) || now, key: ADMIN_KEY_ID } : null,
+    admin: adminGate.enabled && raw.admin && raw.admin.on && raw.admin.key === ADMIN_KEY_ID ? { on: true, since: Number(raw.admin.since) || now, key: ADMIN_KEY_ID } : null,
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
   const ids = new Set(s.inventory.map((it) => it.id));
@@ -176,7 +204,7 @@ export function migrate(raw, now = Date.now()) {
     d.history = d.history || {};
     if (typeof d.url !== 'string') d.url = '';
   }
-  s.social.party = (Array.isArray(s.social.party) ? s.social.party : []).filter((id) => findPlayer(id)).slice(0, RAID.partyMax - 1);
+  s.social.party = (Array.isArray(s.social.party) ? s.social.party : []).filter(keepMember).slice(0, RAID.partyMax - 1);
   s.job.path = validJobPath(s.job.path);
   // 직업 무기를 받은 직업 (예전 저장은 1차 전직 무기를 이미 받았다)
   s.job.weapons = Array.isArray(raw.job && raw.job.weapons) ? raw.job.weapons.filter((id) => JOBS[id]) : s.job.path.slice(0, 1);
@@ -203,9 +231,16 @@ export function migrate(raw, now = Date.now()) {
   s.field.clears = clampInt(s.field.clears, 0, 1e9);
   s.field.total = clampInt(s.field.total, 0, 1e12);
   s.field.xpAcc = Math.max(0, Math.min(1, Number(s.field.xpAcc) || 0));
-  if (s.social.guild && !guildById(s.social.guild)) s.social.guild = null;
+  if (s.social.guild && !isLiveId(s.social.guild) && !(socialGate.open && guildById(s.social.guild))) s.social.guild = null;
+  if (typeof s.social.guildName !== 'string' || !s.social.guild) s.social.guildName = s.social.guild ? String(s.social.guildName || '') : '';
   // 친구 · 공용 스케쥴 (예전 저장에는 없다)
-  s.social.friends = [...new Set((Array.isArray(s.social.friends) ? s.social.friends : []).filter((id) => findPlayer(id)))].slice(0, FRIEND_MAX);
+  s.social.friends = [...new Set((Array.isArray(s.social.friends) ? s.social.friends : []).filter(keepMember))].slice(0, FRIEND_MAX);
+  {
+    const cards = {};
+    const raw2 = (raw.social && raw.social.cards) || {};
+    for (const id of [...s.social.party, ...s.social.friends]) { const c = cleanCard(id, raw2[id]); if (c) cards[id] = c; }
+    s.social.cards = cards;
+  }
   if (!s.groups.some((g) => g.id === DEFAULT_GROUP_ID)) s.groups.unshift({ ...DEFAULT_GROUPS[0], createdAt: now });
   const groupIds = new Set(s.groups.map((g) => g.id));
   for (const t of s.tasks) {
@@ -643,6 +678,18 @@ const HANDLERS = {
     const pl = findPlayer(p.id);
     c.events.push({ type: 'friend', action: 'remove', id: p.id, name: pl ? pl.name : '' });
   },
+  /** 라이브 서버에서 받은 길드 · 파티 · 친구 (서버가 기준, 저장에는 레이드 · 필드 보스용 카드만) */
+  'social/sync'(s, p) {
+    const party = (Array.isArray(p.party) ? p.party : []).filter(isLiveId).slice(0, RAID.partyMax - 1);
+    const friends = [...new Set((Array.isArray(p.friends) ? p.friends : []).filter(isLiveId))].slice(0, FRIEND_MAX);
+    const cards = {};
+    for (const id of [...party, ...friends]) { const c = cleanCard(id, p.cards && p.cards[id]); if (c) cards[id] = c; }
+    s.social.party = party;
+    s.social.friends = friends;
+    s.social.guild = isLiveId(p.guild) ? p.guild : null;
+    s.social.guildName = s.social.guild ? String(p.guildName || '').slice(0, 16) : '';
+    s.social.cards = cards;
+  },
   /** 공용 스케쥴에 직접 일정 쓰기 */
   'shared/add'(s, p, c) {
     const circle = cleanCircle(s, p.circle);
@@ -1036,7 +1083,8 @@ const HANDLERS = {
   /* 관리자(테스트) 모드: 설정에서 관리자 키를 넣으면 켜지고, 관리자 편집기에서 무엇이든 정할 수 있다.
      정한 값은 보상 · 비용 · 조건 없이 그대로 들어간다 (레벨 보상 · 전직 비용 · 강화 확률 등을 건너뜀) */
   'admin/unlock'(s, p, c) {
-    if (String(p.key ?? '').trim().toLowerCase() !== ADMIN_KEY) throw new ActionError('관리자 키가 맞지 않아요.');
+    if (!adminGate.enabled) throw new ActionError('관리자 모드는 쓸 수 없어요.');
+    if (adminKeyId(p.key) !== ADMIN_KEY_ID) throw new ActionError('관리자 키가 맞지 않아요.');
     const was = isAdmin(s);
     s.admin = { on: true, since: was ? s.admin.since : c.now, key: ADMIN_KEY_ID };
     if (!was) pushLog(s, c.now, { kind: 'admin', text: '관리자 모드를 켰어요' });
@@ -1429,7 +1477,7 @@ function adventureDefaults(today) {
     raid: { tickets: RAID.startTickets, day: today, clears: 0, session: null },
     dungeon: { day: today, usedSec: 0, activeSince: null, frac: 0, count: 0, kills: 0, killMin: [] },
     fieldBoss: { day: null, enteredAt: null, enteredSec: 0, cp: 0, party: [], result: null },
-    social: { party: [], guild: null, friends: [], shared: [] },
+    social: { party: [], guild: null, guildName: '', friends: [], shared: [], cards: {} },
     auction: { listings: [], mailbox: [], bought: {} },
   };
 }
@@ -1492,7 +1540,7 @@ export function fieldBossRoomFor(s, fb = s.fieldBoss) {
       name: s.profile.name, cp: fb.cp, level: st.level, gear, guild: s.social.guild, skillMult: fb.skillMult,
       bossBonus: fb.bossBonus || 0, kit: fb.kit || null, job: currentJob(s.job.path) ? currentJob(s.job.path).id : null,
     },
-    party: playersById(fb.party || [], fb.day),
+    party: partyMembers(s, fb.party, fb.day),
   });
 }
 
@@ -1530,7 +1578,7 @@ function raidMembers(s, ses) {
   const day = s.raid.day;
   return [
     { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0, kit: ses.kit || null },
-    ...playersById(ses.party || [], day).map((p) => ({ id: p.id, name: p.name, cp: p.cp, kit: botKit(p.jobPath) })),
+    ...partyMembers(s, ses.party, day).map((p) => ({ id: p.id, name: p.name, cp: p.cp, kit: botKit(p.jobPath) })),
   ];
 }
 
@@ -1704,7 +1752,7 @@ function cleanSharedList(list) {
     out.push({
       id: String(e.id || newId('sh_')),
       circle: e.circle,
-      guild: e.circle === 'guild' && guildById(e.guild) ? e.guild : null,
+      guild: e.circle === 'guild' && (isLiveId(e.guild) || guildById(e.guild)) ? e.guild : null,
       taskId: e.taskId ? String(e.taskId) : null,
       title,
       date: e.date,

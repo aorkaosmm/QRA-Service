@@ -5,7 +5,6 @@ import { esc, confirmDialog, toast, openModal } from '../ui.js';
 import { getAuth, socialProfile, authMessage, emailFieldsHtml, readEmailFields, cloudOAuth } from '../login.js';
 import { LANGS, getLang, setLang, t as tr } from '../../shared/i18n.js';
 import { openDailyForm, groupDot } from '../forms.js';
-import { openEditor } from '../../editor/editor.js';
 
 const toggle = (key, on) => `<label class="toggle"><input type="checkbox" data-setting="${key}" ${on ? 'checked' : ''}><span></span></label>`;
 const daysText = (days) => (days.length === 7 ? '매일' : days.join() === '1,2,3,4,5' ? '평일' : days.join() === '0,6' ? '주말' : days.map((d) => WEEKDAYS_KO[d]).join('·'));
@@ -130,7 +129,6 @@ function accountHtml(ctx) {
     </div>
     ${note(dataNote)}
 
-    ${adminSection(ctx)}
     <div class="set-foot">글꼴: Galmuri (SIL Open Font License 1.1)</div>`;
 }
 
@@ -235,8 +233,6 @@ function bindSettings(root, ctx) {
   }
   const group = root.querySelector('#group-name-input');
   if (group) group.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) actions['group-add'](null, ctx); });
-  const key = root.querySelector('#admin-key-input');
-  if (key) key.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) actions['admin-unlock'](null, ctx); });
 }
 
 const actions = {
@@ -275,19 +271,6 @@ const actions = {
     else if (res && res.error) toast(esc(res.error), { kind: 'error' });
   },
   'open-folder': (_el, ctx) => ctx.api.openDataFolder(),
-  // 관리자: 키를 넣으면 관리자 모드가 켜지고 편집기가 열린다 (Windows = 따로 뜨는 창, 안드로이드 = 전체 화면)
-  'admin-unlock': async (_el, ctx) => {
-    const input = document.getElementById('admin-key-input');
-    const res = await ctx.act('admin/unlock', { key: input ? input.value : '' });
-    if (!res.ok) return;
-    toast(`${uiIcon('crown', 1)} 관리자 모드가 켜졌어요`);
-    openEditor(ctx);
-  },
-  'admin-open': (_el, ctx) => openEditor(ctx),
-  'admin-lock': async (_el, ctx) => {
-    if (!(await confirmDialog('관리자 모드를 끌까요?<br><span style="color:var(--muted)">편집기가 닫히고, 다시 켜려면 관리자 키를 넣어요.</span>', { ok: '끄기', danger: true }))) return;
-    if ((await ctx.act('admin/lock', {})).ok) toast('관리자 모드를 껐어요');
-  },
   'link-email': (_el, ctx) => {
     openModal(`<h3>${uiIcon('lock', 1)} ${tr('acct.emailRow')} ${tr('acct.link')}</h3>
       <form class="login-form in-modal" novalidate>${emailFieldsHtml('link')}
@@ -357,25 +340,6 @@ export const settingsViews = {
   schedule: settingsSection('schedule'),
   account: settingsSection('account'),
 };
-
-/** 관리자: 키 입력칸, 켜져 있으면 편집기 열기 · 끄기 */
-function adminSection(ctx) {
-  const on = Boolean(ctx.state.admin && ctx.state.admin.on);
-  if (!on) {
-    return `<div class="section-title">${uiIcon('lock', 1)} 관리자</div>
-      <div class="form-inline" style="margin-top:0">
-        <input type="text" id="admin-key-input" maxlength="24" placeholder="관리자 키" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-        <button class="btn" data-act="admin-unlock">확인</button>
-      </div>
-      <div class="desc" style="color:var(--faint);font-family:var(--font-small);font-size:10px;margin-top:4px">관리자 키를 넣으면 레벨 · 직업 · 장비 · 보석을 마음대로 정하는 편집기가 열려요.</div>`;
-  }
-  const where = ctx.api.openEditor ? '따로 뜨는 창' : '앱 위 전체 화면';
-  return `<div class="section-title">${uiIcon('crown', 1)} 관리자 <span class="admin-badge">ADMIN</span></div>
-    <div class="row-setting"><div>관리자 편집기<div class="desc">레벨 · 직업 · 장비 · 보석 · 기록을 마음대로 (${where})</div></div>
-      <button class="btn small primary" data-act="admin-open">편집기 열기</button></div>
-    <div class="row-setting"><div>관리자 모드 끄기<div class="desc">편집기에서 바꾼 값은 그대로 남아요</div></div>
-      <button class="btn small ghost" data-act="admin-lock">끄기</button></div>`;
-}
 
 /** 실행 환경(예: 안드로이드 앱)이 추가하는 설정 줄 */
 function platformSection(ctx) {

@@ -49,6 +49,23 @@ function buildSnapshot(state, hp) {
     const d = addDays(start, i);
     return { day: d, d: parseKey(d).getDate(), wd: WEEKDAYS_KO[i], today: d === today, dots: tasksForDay(state, d).slice(0, 3).map((t) => taskColor(state, t)) };
   });
+  // 달력 위젯: 이번 달 6주 칸 (날마다 일정 4개까지 + 나머지 개수)
+  const t0 = parseKey(today);
+  const first = `${t0.getFullYear()}-${String(t0.getMonth() + 1).padStart(2, '0')}-01`;
+  const gridStart = addDays(first, -parseKey(first).getDay());
+  const month = {
+    label: `${t0.getFullYear()}년 ${t0.getMonth() + 1}월`,
+    days: Array.from({ length: 42 }, (_, i) => {
+      const k = addDays(gridStart, i);
+      const dt = parseKey(k);
+      const list = tasksForDay(state, k);
+      return {
+        d: dt.getDate(), cur: dt.getMonth() === t0.getMonth(), today: k === today,
+        ev: list.slice(0, 4).map((x) => ({ t: x.title, c: taskColor(state, x) || '', done: isTaskDone(x, k) })),
+        more: Math.max(0, list.length - 4),
+      };
+    }),
+  };
   // 필드 설정과 같은 장비 모습 (예전 버전에서 올라와 필드 설정이 아직 없을 때 필드가 이걸로 용사를 그린다)
   const gear = gearForField(st);
   return {
@@ -60,6 +77,7 @@ function buildSnapshot(state, hp) {
     total: items.length,
     items: ordered,
     week,
+    month,
     hero: {
       name: state.profile.name, level: st.level, xp: st.xp, xpNext: st.xpNext,
       hp: hp ? Math.min(hp.hp, st.maxHp) : st.maxHp, maxHp: st.maxHp, gold: state.hero.gold,

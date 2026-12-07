@@ -5,8 +5,7 @@ import { fieldBossWindow, memberFight, fightCasts, raidBoss, dayDungeonFor, dung
 import { botKit } from '../../core/skills.js';
 import { combatPower, powerBand } from '../../core/progression.js';
 import { bossSkills } from '../../core/boss-moves.js';
-import { playersById } from '../../core/world.js';
-import { fieldBossRoomFor } from '../../core/engine.js';
+import { fieldBossRoomFor, partyMembers } from '../../core/engine.js';
 import { dayKey, timeToMinutes } from '../../core/dates.js';
 import { dailiesForDay, isDailyDone, timedItemsForDay } from '../../core/selectors.js';
 import { RAID_THEMES, FIELD_BOSS_THEME } from './places.js';
@@ -51,7 +50,7 @@ export function buildPlace(s, a) {
   if (a.kind === 'raid') {
     const ses = s.raid.session;
     const boss = raidBoss(ses.tier);
-    const party = playersById(ses.party || [], s.raid.day);
+    const party = partyMembers(s, ses.party, s.raid.day);
     const members = [{ id: 'me', cp: ses.cp, isMe: true, bossBonus: ses.bossBonus || 0, kit: ses.kit || null }, ...party.map((m) => ({ ...m, kit: botKit(m.jobPath) }))];
     const seed = `${s.profile.seed}|raid|${ses.startedAt}`;
     const fights = members.map((m) => memberFight(`${seed}|${m.id}`, m, RAID.durationSec));

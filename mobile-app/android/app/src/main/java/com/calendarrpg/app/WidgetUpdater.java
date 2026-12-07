@@ -15,6 +15,13 @@ final class WidgetUpdater {
         for (int id : m.getAppWidgetIds(new ComponentName(c, QuestWidgetProvider.class))) {
             m.updateAppWidget(id, QuestWidgetProvider.build(c, id));
         }
+        for (int id : m.getAppWidgetIds(new ComponentName(c, CalendarWidgetProvider.class))) {
+            try {
+                m.updateAppWidget(id, CalendarWidgetProvider.build(c, m, id));
+            } catch (RuntimeException ignored) {
+                // 그림이 너무 크거나 홈 화면 앱이 바쁘면 다음 갱신 때
+            }
+        }
         updateHeroes(c);
     }
 

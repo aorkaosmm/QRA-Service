@@ -23,12 +23,13 @@ import { rankingView } from './views/ranking.js';
 import { rowActions } from './views/rows.js';
 import { mountChat } from './chat.js';
 import { jobReady, jobLabel } from './jobs-ui.js';
-import { openEditor, closeEditorOverlay } from '../editor/editor.js';
 import { paintDeco } from './deco-look.js';
 import { ensureLogin, getAuth } from './login.js';
 import { TEST_PERIOD, TEST_GRANT } from '../../core/engine.js';
 import { createSync } from '../shared/cloud-sync.js';
 import { createMarket } from '../shared/market-live.js';
+import { createLive } from '../shared/social-live.js';
+import { cloudConfig } from '../shared/cloud-config.js';
 import { APP_NAME, navLabel, getLang, t as tr } from '../shared/i18n.js';
 
 /** 작은 탭 = 화면 하나 */
@@ -262,22 +263,6 @@ async function main() {
     jobTag.textContent = jobTitle(jobId);
     jobTag.style.setProperty('--jc', jobTitleColor(jobId));
     look = null;
-    // 관리자 모드: ADMIN 표시 (누르면 편집기)
-    let adminTag = document.getElementById('hero-admin');
-    if (!adminTag) {
-      adminTag = document.createElement('button');
-      adminTag.id = 'hero-admin';
-      adminTag.type = 'button';
-      adminTag.className = 'admin-badge';
-      adminTag.textContent = 'ADMIN';
-      adminTag.title = '관리자 편집기 열기';
-      adminTag.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openEditor(ctx);
-      });
-      $('hero-lv').parentElement.after(adminTag);
-    }
-    adminTag.hidden = !(s.admin && s.admin.on);
     $('hero-lv').textContent = st.level;
     $('xp-fill').style.width = `${Math.min(100, (st.xp / st.xpNext) * 100)}%`;
     $('xp-text').textContent = `${st.xp} / ${st.xpNext} EXP`;
@@ -329,7 +314,11 @@ async function main() {
     const w = fieldBossWindow(Date.now());
     const fb = ctx.state.fieldBoss;
     const bossCall = w.phase === 'open' && !(fb.enteredAt && fb.day === w.day);
-    const badges = { bag: unseen || (jobReady(ctx.state) ? '!' : 0), today: left, dungeon: bossCall ? '!' : 0, auction: ctx.state.auction.mailbox.length };
+    const ld = ctx.live && ctx.live.data;
+    const badges = {
+      bag: unseen || (jobReady(ctx.state) ? '!' : 0), today: left, dungeon: bossCall ? '!' : 0, auction: ctx.state.auction.mailbox.length,
+      party: ld ? ld.invites.length : 0, friends: ld ? ld.requestsIn.length : 0,
+    };
     const cur = groupOf(ctx.ui.tab);
     $('tabs').innerHTML = GROUPS.map((g, i) => {
       const b = groupBadge(g, badges);
@@ -654,9 +643,17 @@ async function main() {
     if (ctx.sync) { ctx.sync.dispose(); ctx.sync = null; }
     ctx.market = null;
     ctx.ui.mk = null;
+    if (ctx.live) { ctx.live.stop(); ctx.live = null; }
+    ctx.ui.gd = null;
     const auth = getAuth();
     if (!auth.cloud || !ctx.session) return;
     ctx.market = createMarket({ cloud: auth, ctx });
+    ctx.live = createLive({ cloud: auth, ctx, config: cloudConfig() });
+    // 서버 소식(초대 · 길드원 · 랭킹)이 오면 그 화면만 다시 그린다
+    ctx.live.onChange(() => {
+      if (['guild', 'party', 'friends', 'ranking', 'dungeon'].includes(ctx.ui.tab)) ctx.rerender(true);
+      renderTabs();
+    });
     let storage = null;
     try { storage = window.localStorage; } catch { storage = null; }
     ctx.sync = createSync({
@@ -667,7 +664,7 @@ async function main() {
         if (box) box.textContent = syncStatusText(ctx);
       },
     });
-    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => testGrant()).then(() => ctx.market && ctx.market.reconcile()).catch(() => {});
+    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => testGrant()).then(() => { if (ctx.live) ctx.live.start(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
   }
   /** 테스트 기간: 로그인할 때마다 안내 팝업 + 모든 재화 · 만렙 지급 */
   async function testGrant() {
@@ -688,7 +685,7 @@ async function main() {
   window.addEventListener('beforeunload', flushSync);
   // 채팅(아래 한 줄 + 채팅 창), 안드로이드 뒤로 가기: 던전 전투 화면이면 허브로
   ctx.chat = mountChat(ctx, api, { openGuilds });
-  window.__calendarRpgBack = () => closeEditorOverlay() || (ctx.ui.tab === 'dungeon' && dungeonBack(ctx));
+  window.__calendarRpgBack = () => (ctx.ui.tab === 'dungeon' && dungeonBack(ctx));
   // 안드로이드 뒤로 가기: 일정 › 캘린더가 아니면 그리로 (옮겼으면 true)
   window.__calendarRpgHome = () => {
     if (ctx.ui.tab === 'calendar') return false;

@@ -30,7 +30,6 @@ contextBridge.exposeInMainWorld('calendarRpg', {
   windowCmd: (cmd) => ipcRenderer.send('rpg:window', cmd),
   openWidget: () => ipcRenderer.send('rpg:open-widget'),
   // 관리자 편집기 창 (관리자 모드일 때만 열린다)
-  openEditor: () => ipcRenderer.invoke('rpg:open-editor'),
   exportData: () => ipcRenderer.invoke('rpg:export'),
   importData: () => ipcRenderer.invoke('rpg:import'),
   openDataFolder: () => ipcRenderer.send('rpg:open-data-folder'),

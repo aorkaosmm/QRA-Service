@@ -54,13 +54,13 @@ const minutes = (t) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) :
  * 같은 날 안에서는 종일 → 시간 순, 같은 시각이면 내 것이 먼저.
  * @returns {Array<{ day, items: Array<{ key, entry, day, mine, linked, by }> }>}
  */
-export function circleBoard(state, circle, today, { days = BOARD_DAYS } = {}) {
+export function circleBoard(state, circle, today, { days = BOARD_DAYS, others: live = null } = {}) {
   const social = state.social || {};
   const items = [];
   for (const e of mySharedFor(state, circle)) {
     for (const day of showDays(e, today, days)) items.push({ key: `me:${e.id}:${day}`, entry: e, day, mine: true, linked: Boolean(e.taskId), by: null });
   }
-  // 다른 사람 일정: 지금은 없음 (테스트용 봇 일정을 뺐고, 실제 모임원 일정은 서버 연결 뒤)
+  // 다른 사람 일정: 테스트용 가상 모임원 (라이브 서버 일정은 아래 opts.others)
   let others = [];
   if (botGate.on) {
     if (circle === 'guild' && social.guild) others = circleSchedule('guild', { guild: social.guild, from: today, days });
@@ -68,6 +68,11 @@ export function circleBoard(state, circle, today, { days = BOARD_DAYS } = {}) {
     else if (circle === 'friends') others = circleSchedule('friends', { members: social.friends || [], from: today, days });
   }
   for (const e of others) items.push({ key: e.id, entry: e, day: e.date, mine: false, linked: false, by: e.by });
+  // 라이브 서버: 모임원이 올린 일정 (서버가 내 길드 · 파티 · 친구 것만 준다)
+  for (const r of live || []) {
+    if (!r || r.circle !== circle || !r.data || !r.by) continue;
+    for (const day of showDays(r.data, today, days)) items.push({ key: `o:${r.owner}:${r.data.id}:${day}`, entry: r.data, day, mine: false, linked: false, by: r.by });
+  }
   items.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)
     || minutes(a.entry.time) - minutes(b.entry.time)
     || (a.mine === b.mine ? 0 : a.mine ? -1 : 1));

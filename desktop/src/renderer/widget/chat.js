@@ -1,27 +1,26 @@
-// 채팅: 필드(지금 필드의 무작위 대화) · 파티 · 길드 · 시스템.
-// 계정 서버 연결 전이라 가상 플레이어가 말하고 대답한다. 서버가 생기면 send/receive 자리만 서버로 바꾼다.
-import { createRng, hashString } from '../../core/rng.js';
-import { guildById } from '../../core/world.js';
+// 채팅: 전체 · 파티 · 길드 (라이브 서버, 실시간) + 시스템(내 게임 알림, 이 기기에만).
+// 서버 채팅은 social-live.js 가 받아 오고(WebSocket, 끊기면 몇 초마다), 여기는 보여 주고 보낸다.
+import { createRng } from '../../core/rng.js';
 import { fieldBossWindow } from '../../core/adventure.js';
 import { FIELD_BOSS, RARITIES } from '../../core/constants.js';
 import { uiIcon } from '../shared/sprite-canvas.js';
 import { esc, openModal } from './ui.js';
 
 export const CHANNELS = [
-  { key: 'field', label: '필드', color: '#ece9f5' },
+  { key: 'world', label: '전체', color: '#ece9f5' },
   { key: 'party', label: '파티', color: '#6fdc8c' },
   { key: 'guild', label: '길드', color: '#7fe3ff' },
   { key: 'system', label: '시스템', color: '#ffd447' },
 ];
 const CH = Object.fromEntries(CHANNELS.map((c) => [c.key, c]));
-const STORE_KEY = 'calendar-rpg-chat-v1';
+const STORE_KEY = 'calendar-rpg-chat-v2';
 const MAX = 60;
 
 function load() {
   try {
     const v = JSON.parse(localStorage.getItem(STORE_KEY));
-    // 예전 가상 플레이어(봇) 말은 버린다: 내 말 · 시스템 알림만
-    if (v && Array.isArray(v.msgs)) return v.msgs.filter((m) => m.from === 'me' || !m.from);
+    // 이 기기에는 시스템 알림만 남긴다 (서버 채팅은 열 때 서버에서)
+    if (v && Array.isArray(v.msgs)) return v.msgs.filter((m) => m.ch === 'system');
   } catch {
     // 저장소 없음
   }
@@ -39,9 +38,9 @@ const timeOf = (ts) => {
 export function mountChat(ctx, api, { openGuilds } = {}) {
   let msgs = load();
   let seq = Date.now();
-  const unread = { field: 0, party: 0, guild: 0, system: 0 };
+  const unread = { world: 0, party: 0, guild: 0, system: 0 };
   let sheet = null; // { channel, el, renderList }
-  let lastChannel = 'system';
+  let lastChannel = 'world';
   const rng = createRng(`chat|${Date.now()}`);
 
   const save = (() => {
@@ -49,31 +48,56 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
     return () => {
       clearTimeout(t);
       t = setTimeout(() => {
-        try { localStorage.setItem(STORE_KEY, JSON.stringify({ msgs })); } catch { /* 무시 */ }
+        try { localStorage.setItem(STORE_KEY, JSON.stringify({ msgs: msgs.filter((m) => m.ch === 'system') })); } catch { /* 무시 */ }
       }, 400);
     };
   })();
 
-  /* ── 누가 말할 수 있나 ─────────────────── */
-  const day = () => ctx.today;
-  const fieldName = () => {
-    const d = ctx.ui.dg;
-    if (d && (d.mode === 'fieldBoss' || d.mode === 'practice')) return '필드 보스 맵';
-    const n = (hashString(day()) % 5) + 1;
-    return `초록 들판 ${n}채널`;
-  };
+  /* ── 서버 채팅 ─────────────────── */
+  let bound = null;
+  const loaded = new Set();
+  const myUid = () => (ctx.session && ctx.session.uid) || '';
+  /** 서버 줄 → 메시지 (같은 것은 한 번만) */
+  function fromServer(r, { quiet = false } = {}) {
+    if (!r || !CH[r.channel] || msgs.some((m) => m.sid === r.id)) return null;
+    const me = r.user_id === myUid();
+    return push(r.channel, me ? 'me' : { id: r.user_id, name: r.name, job: r.job }, r.text, { sid: r.id, at: Date.parse(r.created_at) || Date.now(), quiet: quiet || me });
+  }
+  /** 로그인 · 계정이 바뀌면 새 서버 연결에 붙는다 */
+  function bindLive() {
+    const live = ctx.live || null;
+    if (live === bound) return live;
+    msgs = msgs.filter((m) => m.ch === 'system');
+    loaded.clear();
+    bound = live;
+    if (live) live.onChat((rows) => { if (bound === live) for (const r of rows) fromServer(r); });
+    return live;
+  }
+  async function loadHistory(ch) {
+    const live = bindLive();
+    if (!live || ch === 'system' || loaded.has(ch)) return;
+    loaded.add(ch);
+    try {
+      const rows = await live.chatHistory(ch);
+      for (const r of rows) fromServer(r, { quiet: true });
+      msgs.sort((a, b) => a.at - b.at);
+      if (sheet && sheet.channel === ch) sheet.renderList();
+    } catch {
+      loaded.delete(ch);
+    }
+  }
 
   /* ── 메시지 넣기 ─────────────────── */
-  function push(ch, from, text) {
-    const m = { id: seq++, ch, from: from === 'me' ? 'me' : from ? { id: from.id, name: from.name, guild: from.guild || null } : null, text: String(text).slice(0, 80), at: Date.now() };
+  function push(ch, from, text, { sid = null, at = Date.now(), quiet = false } = {}) {
+    const m = { id: seq++, sid, ch, from: from === 'me' ? 'me' : from ? { id: from.id, name: from.name, job: from.job || null } : null, text: String(text).slice(0, 200), at };
     msgs.push(m);
     const per = msgs.filter((x) => x.ch === ch);
     if (per.length > MAX) {
       const drop = new Set(per.slice(0, per.length - MAX).map((x) => x.id));
       msgs = msgs.filter((x) => !drop.has(x.id));
     }
-    if (!sheet || sheet.channel !== ch) unread[ch] += 1;
-    save();
+    if (!quiet && (!sheet || sheet.channel !== ch)) unread[ch] += 1;
+    if (ch === 'system') save();
     renderDock(m);
     if (sheet && sheet.channel === ch) sheet.renderList();
     if (sheet) sheet.renderTabs();
@@ -85,7 +109,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
   const dock = document.createElement('button');
   dock.id = 'chat-dock';
   dock.type = 'button';
-  dock.title = '채팅 (필드 · 파티 · 길드 · 시스템)';
+  dock.title = '채팅 (전체 · 파티 · 길드 · 시스템)';
   const strip = document.getElementById('battle-strip');
   if (strip) strip.appendChild(dock);
   else document.getElementById('view').after(dock);
@@ -114,7 +138,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
         <div class="chat-tabs"></div>
         <ul class="chat-list"></ul>
         <div class="chat-empty muted small" hidden></div>
-        <form class="chat-input"><input id="chat-text" maxlength="60" autocomplete="off" placeholder="메시지 입력 (60자)"><button class="btn primary small" type="submit">전송</button></form>
+        <form class="chat-input"><input id="chat-text" maxlength="200" autocomplete="off" placeholder="메시지 입력"><button class="btn primary small" type="submit">전송</button></form>
       </div>`, (el, close) => {
       const list = el.querySelector('.chat-list');
       const tabs = el.querySelector('.chat-tabs');
@@ -132,21 +156,26 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
           const ch = sheet.channel;
           unread[ch] = 0;
           const s = ctx.state;
-          const g = guildById(s.social.guild);
-          where.textContent = ch === 'field' ? fieldName() : ch === 'party' ? '파티' : ch === 'guild' ? (g ? g.name : '길드') : '알림';
+          const live = bindLive();
+          loadHistory(ch);
+          where.textContent = ch === 'world' ? '모든 용사' : ch === 'party' ? '파티' : ch === 'guild' ? (s.social.guildName || '길드') : '알림';
           const mine = msgs.filter((m) => m.ch === ch);
           list.innerHTML = mine.map((m) => {
             const me = m.from === 'me';
             const name = me ? ctx.state.profile.name : m.from ? m.from.name : '';
-            const gg = m.from && m.from !== 'me' ? guildById(m.from.guild) : null;
-            return `<li class="${me ? 'me' : ''} ${m.from ? '' : 'sys'}">${name ? `<b class="who">${esc(name)}${gg && ch !== 'guild' ? `<small style="color:${gg.color}"> ${esc(gg.name)}</small>` : ''}</b>` : ''}<span class="txt">${esc(m.text)}</span><time>${timeOf(m.at)}</time></li>`;
+            return `<li class="${me ? 'me' : ''} ${m.from ? '' : 'sys'}">${name ? `<b class="who">${esc(name)}</b>` : ''}<span class="txt">${esc(m.text)}</span><time>${timeOf(m.at)}</time></li>`;
           }).join('');
           let hint = '';
-          // 다른 용사와의 채팅(필드 · 파티 · 길드)은 서버 연결 뒤에 열린다
-          if (ch !== 'system') hint = '다른 용사들과의 채팅은 곧 열려요. 지금은 시스템 알림만 볼 수 있어요.';
+          if (ch !== 'system') {
+            if (!live) hint = '채팅은 서버 계정에서 할 수 있어요. 로그인해 주세요.';
+            else if (ch === 'guild' && !s.social.guild) hint = '길드에 가입하면 길드 채팅을 할 수 있어요. <button class="btn small" data-a="guilds">길드 찾기</button>';
+            else if (ch === 'party' && !s.social.party.length) hint = '파티를 맺으면 파티 채팅을 할 수 있어요. <button class="btn small" data-a="party">파티 초대</button>';
+            else if (!mine.length) hint = ch === 'world' ? '모든 용사가 보는 채팅이에요. 먼저 인사해 보세요!' : '아직 대화가 없어요.';
+          }
+          const blocked = ch === 'system' || !live || (ch === 'guild' && !s.social.guild) || (ch === 'party' && !s.social.party.length);
           empty.hidden = !hint;
           empty.innerHTML = hint;
-          const canSend = ch !== 'system' && !hint;
+          const canSend = !blocked;
           form.hidden = ch === 'system';
           input.disabled = !canSend;
           list.scrollTop = list.scrollHeight;
@@ -169,13 +198,22 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
         if (e.target.closest('[data-a=guilds]') && openGuilds) { close(); openGuilds(ctx); }
         if (e.target.closest('[data-a=party]') && ctx.switchTab) { close(); ctx.switchTab('party'); }
       });
-      form.addEventListener('submit', (e) => {
+      form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const text = input.value.trim();
-        if (!text || input.disabled) return;
-        input.value = '';
+        const live = bindLive();
+        if (!text || input.disabled || !live) return;
         const ch = sheet.channel;
-        push(ch, 'me', text);
+        input.value = '';
+        try {
+          const id = await live.chatSend(ch, text);
+          // 실시간으로 다시 오기 전에 바로 보이게 (같은 번호는 한 번만)
+          if (!msgs.some((m) => m.sid === id)) push(ch, 'me', text, { sid: id, quiet: true });
+        } catch (err) {
+          input.value = text;
+          push('system', null, err.message || '보내지 못했어요.', { quiet: true });
+          if (sheet) { sheet.renderTabs(); }
+        }
       });
       setTimeout(() => input.focus(), 40);
     });
@@ -254,8 +292,10 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
     }
   });
 
-  /* ── 가상 플레이어 대화 ─────────────────── */
-  if (!msgs.length) push('system', null, '채팅에 오신 걸 환영해요! 다른 용사들과의 채팅은 곧 열려요.');
+  /* ── 시스템 예고 ─────────────────── */
+  if (!msgs.length) push('system', null, '채팅에 오신 걸 환영해요! [전체] 탭에서 다른 용사들과 이야기해요.');
+  // 서버 채팅은 창을 열지 않아도 받는다 (아래 한 줄 · 안 읽은 수)
+  setInterval(() => bindLive(), 3000);
   renderDock();
   let announced = '';
   const loop = () => {

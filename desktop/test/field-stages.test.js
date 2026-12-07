@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createInitialState, applyAction, migrate } from '../src/core/engine.js';
+import { setAdminEnabled, createInitialState, applyAction, migrate } from '../src/core/engine.js';
+setAdminEnabled(true);
 import {
   FIELD_STAGES, FIELD_MAX_STAGE, FIELD_KILL_TARGET, ONE_SHOT_SEC, WEEK_SEC, MONSTER_PROJ, BOSS_SKILL_KINDS,
   fieldStage, fieldProgress, xpPerKill, monsterById,

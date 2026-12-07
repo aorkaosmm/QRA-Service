@@ -42,7 +42,6 @@ await esbuild.build({
 let css = [
   path.join(desktop, 'src/renderer/shared/base.css'),
   path.join(desktop, 'src/renderer/widget/widget.css'),
-  path.join(desktop, 'src/renderer/editor/editor.css'),
   path.join(here, 'web', 'app.css'),
 ].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
 css = css.replace(/url\('\.\.\/\.\.\/\.\.\/assets\/fonts\/([^']+)'\)/g, (_, f) => `url('fonts/${f}')`);

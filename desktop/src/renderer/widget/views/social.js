@@ -1,13 +1,11 @@
 // 소셜 (길드 · 파티 · 친구): 모임마다 공용 스케쥴.
 // 공용 스케쥴 = 내가 직접 쓴 일정 + 내 일정에서 공유한 일정 + 다른 사람이 올린 일정. 일정에 링크가 있으면 누르면 사이트가 열린다.
-// 계정 서버 연결 전이라 다른 사람은 가상 플레이어(world.js)이고, 내가 올린 일정은 저장 데이터(social.shared)에 있다.
+// 라이브 서버(social-live.js)가 기준: 길드 · 파티 · 친구 · 다른 용사의 공용 일정은 서버에서, 내가 올린 일정은 저장(social.shared)에서 서버로.
 import { RAID, WEEKDAYS_KO } from '../../../core/constants.js';
 import { combatPower, heroStats } from '../../../core/progression.js';
 import { addDays, parseKey } from '../../../core/dates.js';
 import { tasksForDay, isTaskDone } from '../../../core/selectors.js';
-import {
-  playersById, onlinePlayers, guildMembers, guildById, GUILDS, isOnline, searchPlayers,
-} from '../../../core/world.js';
+import { isOnlineCard } from '../../shared/social-live.js';
 import {
   circleLabel, FRIEND_MAX, BOARD_DAYS, circleBoard, boardItem, mySharedFor, sharedCirclesOf,
 } from '../../../core/social.js';
@@ -39,6 +37,9 @@ const myFace = (s, scale) => {
 
 /* ── 공용 스케쥴 ─────────────────────────────── */
 
+/** 서버에서 받은 모임원 일정 */
+const boardOpts = (ctx) => ({ others: ctx.live ? ctx.live.data.shared : null });
+
 /** 링크 단추 (줄 오른쪽, 누르면 사이트) */
 const linkBtn = (url) => `<button type="button" class="sh-link" data-act="open-url" data-url="${esc(url)}" title="${esc(url)}">${uiIcon('link', 2)}<small>${esc(linkLabel(url))}</small></button>`;
 
@@ -62,7 +63,7 @@ function boardRow(ctx, circle, it) {
 
 /** 모임의 공용 스케쥴 (오늘부터 2주): 일정 쓰기 · 내 일정 공유 + 날짜별 목록 */
 function boardHtml(ctx, circle, { emptyHint = '' } = {}) {
-  const groups = circleBoard(ctx.state, circle, ctx.today);
+  const groups = circleBoard(ctx.state, circle, ctx.today, boardOpts(ctx));
   const mine = mySharedFor(ctx.state, circle).length;
   const body = groups.length
     ? groups.map((g) => `<div class="sh-day ${g.day === ctx.today ? 'today' : ''}">${dayLabel(ctx, g.day)}</div>${g.items.map((it) => boardRow(ctx, circle, it)).join('')}`).join('')
@@ -144,7 +145,7 @@ export function openSharedForm(ctx, { circle, entry = null, date = null }) {
 
 /** 공용 스케쥴 한 줄을 눌렀을 때: 내 것은 고치기, 내 일정에서 공유한 것은 원래 일정 · 공유 취소, 다른 사람 것은 자세히 + 내 일정에 담기 */
 function openBoardItem(ctx, circle, key) {
-  const it = boardItem(ctx.state, circle, ctx.today, key);
+  const it = boardItem(ctx.state, circle, ctx.today, key, boardOpts(ctx));
   if (!it) return;
   const e = it.entry;
   if (it.mine && !it.linked) {
@@ -152,10 +153,9 @@ function openBoardItem(ctx, circle, key) {
     return;
   }
   const when = `${dayLabel(ctx, it.day)} · ${whenText(e)}${REPEAT_LABEL[e.repeat] ? ` · ↻ ${REPEAT_LABEL[e.repeat]}` : ''}`;
-  const g = it.by ? guildById(it.by.guild) : null;
   const who = it.mine
     ? `<div class="sh-who">${myFace(ctx.state, 2)}<div><b>${esc(ctx.state.profile.name)}</b> <span class="muted">(나)</span><div class="muted small">내 일정에서 공유한 일정이에요. 원래 일정을 고치면 여기도 같이 바뀌어요.</div></div></div>`
-    : `<div class="sh-who">${face(it.by, 2)}<div>${jobLine(it.by.job)}<b>${esc(it.by.name)}</b><div class="muted small">Lv.${it.by.level} · 전투력 ${fmt(it.by.cp)}${g ? ` · <span style="color:${g.color}">${esc(g.name)}</span>` : ''}</div></div></div>`;
+    : `<div class="sh-who">${face(it.by, 2)}<div>${jobLine(it.by.job)}<b>${esc(it.by.name)}</b><div class="muted small">Lv.${it.by.level} · 전투력 ${fmt(it.by.cp)}</div></div></div>`;
   openModal(`
     <h3>${uiIcon('calendar', 1)} ${esc(e.title)}</h3>
     <div class="sh-detail">
@@ -248,158 +248,259 @@ function openSharePicker(ctx, circle) {
   });
 }
 
-/* ── 플레이어 줄 (길드원 · 친구 · 찾기) ─────────────────────────────── */
+/* ── 플레이어 줄 (길드원 · 파티원 · 친구 · 찾기) ─────────────────────────────── */
 
-function playerRow(ctx, p, { actions = '', online = null } = {}) {
-  const g = guildById(p.guild);
-  const dot = online === null ? '' : `<i class="on-dot ${online ? 'on' : ''}" title="${online ? '접속 중' : '접속 안 함'}"></i>`;
-  return `<div class="pl-row">${face(p, 1)}<div class="pl-info">${jobLine(p.job)}<b>${dot}${esc(p.name)}</b><span class="muted">Lv.${p.level} · 전투력 ${fmt(p.cp)}${g ? ` · ${esc(g.name)}` : ''}</span></div>${actions}</div>`;
+function playerRow(ctx, p, { actions = '', tag = '' } = {}) {
+  const on = isOnlineCard(p);
+  const me = ctx.session && p.id === ctx.session.uid;
+  return `<div class="pl-row">${face(p, 1)}<div class="pl-info">${jobLine(p.job)}<b><i class="on-dot ${on || me ? 'on' : ''}" title="${on || me ? '접속 중' : '접속 안 함'}"></i>${esc(p.name)}${me ? ' <span class="muted">(나)</span>' : ''}${tag}</b><span class="muted">Lv.${p.level} · 전투력 ${fmt(p.cp)}</span></div>${actions ? `<span class="pl-acts">${actions}</span>` : ''}</div>`;
 }
 
-/** 파티 초대 · 친구 추가 단추 (이미면 표시만) */
-function memberActions(ctx, p, { invite = true, friend = true } = {}) {
-  const s = ctx.state;
-  const inParty = s.social.party.includes(p.id);
-  const isFriend = s.social.friends.includes(p.id);
-  const full = s.social.party.length >= RAID.partyMax - 1;
-  const out = [];
-  if (friend) out.push(isFriend ? '<span class="muted small">친구</span>' : `<button class="btn small" data-act="friend-add" data-id="${p.id}" ${s.social.friends.length >= FRIEND_MAX ? 'disabled' : ''}>${uiIcon('friend', 1)} 친구</button>`);
-  if (invite) out.push(inParty ? '<span class="muted small">파티원</span>' : `<button class="btn small primary" data-act="party-add" data-id="${p.id}" ${full ? 'disabled' : ''}>초대</button>`);
-  return `<span class="pl-acts">${out.join('')}</span>`;
+const live = (ctx) => ctx.live || null;
+const L = (ctx) => (ctx.live ? ctx.live.data : null);
+const myId = (ctx) => (ctx.session && ctx.session.uid) || '';
+
+/** 서버 동작: 실패하면 안내만 */
+async function liveDo(ctx, fn, ok) {
+  try {
+    await fn();
+    if (ok) { sfx('check'); toast(ok); }
+    return true;
+  } catch (e) {
+    toast(esc(e.message || '서버에서 처리하지 못했어요.'), { kind: 'error', life: 4200 });
+    return false;
+  }
 }
 
-/** 파티 초대 창: 친구 · 길드원 · 지금 접속 중 (내 전투력 근처) */
-function openInvite(ctx) {
-  const draw = (el) => {
-    const s = ctx.state;
-    const cp = combatPower(s);
-    const inParty = new Set(s.social.party);
-    const full = s.social.party.length >= RAID.partyMax - 1;
-    const friends = playersById(s.social.friends, ctx.today);
-    const guildList = s.social.guild ? guildMembers(s.social.guild, ctx.today).filter((p) => !s.social.friends.includes(p.id)).slice(0, 8) : [];
-    const online = onlinePlayers(cp, ctx.today, new Date().getHours(), { count: 10, exclude: [...guildList, ...friends].map((p) => p.id) });
-    const row = (p) => playerRow(ctx, p, {
-      actions: inParty.has(p.id) ? '<span class="muted small">파티원</span>' : `<button class="btn small primary" data-inv="${p.id}" ${full ? 'disabled' : ''}>초대</button>`,
-    });
-    el.querySelector('.pl-list').innerHTML = `
-      ${friends.length ? `<div class="section-title">${uiIcon('friend', 1)} 친구</div>${friends.map(row).join('')}` : ''}
-      ${guildList.length ? `<div class="section-title">${uiIcon('crown', 1)} 길드원</div>${guildList.map(row).join('')}` : ''}
-      <div class="section-title">${uiIcon('party', 1)} 지금 접속 중 (내 전투력 근처)</div>${online.map(row).join('')}`;
-    el.querySelector('.pl-count').textContent = `${s.social.party.length + 1}/${RAID.partyMax}`;
+/** 서버 계정이 아니거나 아직 못 받았을 때 */
+function gate(ctx, what) {
+  if (!live(ctx)) return `<div class="soc-card soon"><b>${what}은(는) 서버 계정에서 열려요</b><p class="muted small">로그인하면 다른 용사들과 함께할 수 있어요.</p></div>`;
+  const d = L(ctx);
+  if (!d.ready) return `<div class="soc-card soon"><b>${d.error ? esc(d.error) : '서버에서 불러오는 중…'}</b>${d.error ? '<p><button class="btn small" data-act="live-refresh">다시 시도</button></p>' : ''}</div>`;
+  return '';
+}
+
+/** 용사 고르기 창: 이름 찾기 + 지금 접속 중 (+ 친구 · 길드원) → 단추 하나 (파티 초대 · 친구 요청) */
+function openPicker(ctx, { title, button, onPick, withFriends = false }) {
+  let q = '';
+  let list = [];
+  let seq = 0;
+  const load = async (el) => {
+    const my = ++seq;
+    const box = el.querySelector('.pl-list');
+    box.innerHTML = '<div class="muted small" style="padding:6px 2px">불러오는 중…</div>';
+    try {
+      list = q ? await ctx.live.search(q) : await ctx.live.online(20);
+    } catch {
+      list = [];
+    }
+    if (my !== seq) return;
+    const d = L(ctx);
+    const extra = !q && withFriends ? [...d.friends, ...d.guildMembers.filter((c) => c.id !== myId(ctx))] : [];
+    const seen = new Set();
+    const rows = [...extra, ...list].filter((c) => (seen.has(c.id) ? false : seen.add(c.id)));
+    box.innerHTML = `<div class="section-title">${q ? `「${esc(q)}」 찾기 ${rows.length}명` : `${uiIcon('party', 1)} 친구 · 길드원 · 지금 접속 중`}</div>${rows.length
+      ? rows.map((c) => playerRow(ctx, c, { actions: `<button class="btn small primary" data-pick="${esc(c.id)}">${button}</button>` })).join('')
+      : `<div class="muted small" style="padding:6px 2px">${q ? '찾는 이름이 없어요.' : '지금 접속한 용사가 없어요. 이름으로 찾아 보세요.'}</div>`}`;
   };
-  openModal(`<h3>${uiIcon('party', 1)} 파티 초대 <span class="pl-count muted"></span></h3>
-    <p class="muted small" style="margin:0 0 6px">지금은 계정 서버 연결 전이라 가상 플레이어와 파티를 맺어요. 파티원은 필드 보스 · 레이드에 함께 들어가요.</p>
+  openModal(`<h3>${title}</h3>
+    <div class="field"><input type="search" id="pk-q" maxlength="20" placeholder="닉네임으로 찾기" autocomplete="off" autofocus></div>
     <div class="pl-list"></div>
-    <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok">완료</button></div>`, (el, close) => {
-    draw(el);
+    <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok">닫기</button></div>`, (el, close) => {
+    load(el);
+    const input = el.querySelector('#pk-q');
+    let t = null;
+    input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { q = input.value.trim(); load(el); }, 300); });
     el.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-inv]');
+      const b = e.target.closest('[data-pick]');
       if (b) {
-        const res = await ctx.act('party/invite', { id: b.dataset.inv });
-        if (res.ok) { sfx('check'); draw(el); }
+        b.disabled = true;
+        const done = await onPick(b.dataset.pick);
+        b.textContent = done ? '완료 ✓' : button;
+        b.disabled = Boolean(done);
       }
       if (e.target.closest('[data-a=ok]')) close();
     });
   });
 }
 
-/** 친구 추가 창: 이름으로 찾기 + 지금 접속 중 */
-function openFriendAdd(ctx) {
-  let query = '';
-  const draw = (el) => {
-    const s = ctx.state;
-    const mine = new Set(s.social.friends);
-    const list = query
-      ? searchPlayers(query, ctx.today, { limit: 15 })
-      : onlinePlayers(combatPower(s), ctx.today, new Date().getHours(), { count: 12 });
-    const row = (p) => playerRow(ctx, p, {
-      actions: mine.has(p.id) ? '<span class="muted small">친구 ✓</span>' : `<button class="btn small primary" data-add="${p.id}" ${s.social.friends.length >= FRIEND_MAX ? 'disabled' : ''}>친구 추가</button>`,
+const GUILD_COLORS = ['#ffd447', '#ff6b81', '#4ade80', '#6bb8ff', '#b18cff', '#ff9f43'];
+
+function openGuildCreate(ctx) {
+  let color = GUILD_COLORS[0];
+  openModal(`<h3>${uiIcon('crown', 1)} 길드 만들기</h3>
+    <div class="field"><label>길드 이름 (2~16자)</label><input type="text" id="gd-name" maxlength="16" placeholder="예: 달빛기사단" autofocus></div>
+    <div class="field"><label>길드 색</label><div class="seg" id="gd-color">${GUILD_COLORS.map((c, i) => `<button type="button" data-c="${c}" class="${i ? '' : 'on'}"><i class="gd-chip" style="background:${c}"></i></button>`).join('')}</div></div>
+    <div class="modal-actions"><span class="spacer"></span><button class="btn ghost" data-a="cancel">취소</button><button class="btn primary" data-a="ok">만들기</button></div>`, (el, close) => {
+    el.querySelector('#gd-color').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-c]');
+      if (!b) return;
+      color = b.dataset.c;
+      el.querySelectorAll('#gd-color button').forEach((x) => x.classList.toggle('on', x === b));
     });
-    el.querySelector('.pl-list').innerHTML = `<div class="section-title">${query ? `「${esc(query)}」 찾기 ${list.length}명` : `${uiIcon('party', 1)} 지금 접속 중`}</div>${list.length ? list.map(row).join('') : '<div class="muted small" style="padding:6px 2px">찾는 이름이 없어요.</div>'}`;
-    el.querySelector('.pl-count').textContent = `${s.social.friends.length}/${FRIEND_MAX}`;
-  };
-  openModal(`<h3>${uiIcon('friend', 1)} 친구 추가 <span class="pl-count muted"></span></h3>
-    <div class="field"><input type="search" id="fr-q" maxlength="20" placeholder="이름으로 찾기 (예: 토끼, 기사)" autocomplete="off" autofocus></div>
-    <div class="pl-list"></div>
-    <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok">완료</button></div>`, (el, close) => {
-    draw(el);
-    const q = el.querySelector('#fr-q');
-    q.addEventListener('input', () => { query = q.value.trim(); draw(el); });
-    el.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-add]');
-      if (b) {
-        const res = await ctx.act('friend/add', { id: b.dataset.add });
-        if (res.ok) { sfx('check'); draw(el); }
-      }
-      if (e.target.closest('[data-a=ok]')) close();
+    el.querySelector('[data-a=cancel]').addEventListener('click', () => close());
+    el.querySelector('[data-a=ok]').addEventListener('click', async () => {
+      const name = el.querySelector('#gd-name').value.trim();
+      if (name.length < 2) { toast('길드 이름은 2자 이상이에요.', { kind: 'error' }); return; }
+      if (await liveDo(ctx, () => ctx.live.guildCreate(name, color), `${uiIcon('crown', 1)} 「${esc(name)}」 길드를 만들었어요!`)) close();
     });
   });
 }
 
 /* ── 화면 ─────────────────────────────── */
 
-const sig = (ctx, extra) => JSON.stringify([ctx.state.social, ctx.today, new Date().getHours(), ctx.state.tasks.length, combatPower(ctx.state), extra]);
+const sig = (ctx, extra) => JSON.stringify([ctx.state.social.shared, ctx.today, new Date().getHours(), ctx.state.tasks.length, combatPower(ctx.state),
+  ctx.live ? ctx.live.data.rev || 0 : -1, (ctx.ui.gd || {}).q || '', (ctx.ui.gd || {}).rev || 0, extra]);
 
 /** 소셜 화면 공용 동작 */
 const actions = {
   'sh-new': (el, ctx) => openSharedForm(ctx, { circle: el.dataset.circle }),
   'sh-pick': (el, ctx) => openSharePicker(ctx, el.dataset.circle),
   'sh-open': (el, ctx) => openBoardItem(ctx, el.dataset.circle, el.dataset.key),
-  'party-invite': (el, ctx) => openInvite(ctx),
-  'party-kick': (el, ctx) => ctx.act('party/kick', { id: el.dataset.id }),
-  'party-disband': async (el, ctx) => {
-    if (await confirmDialog('파티를 해산할까요?', { ok: '해산', danger: true })) ctx.act('party/disband', {});
+  'live-refresh': (el, ctx) => { if (ctx.live) ctx.live.refresh(); },
+  // 파티
+  'party-invite': (el, ctx) => openPicker(ctx, {
+    title: `${uiIcon('party', 1)} 파티 초대`, button: '초대', withFriends: true,
+    onPick: (id) => liveDo(ctx, () => ctx.live.partyInvite(id), `${uiIcon('party', 1)} 초대를 보냈어요. 상대가 수락하면 파티원이 돼요.`),
+  }),
+  'party-add': (el, ctx) => liveDo(ctx, () => ctx.live.partyInvite(el.dataset.id), `${uiIcon('party', 1)} 초대를 보냈어요`),
+  'party-accept': (el, ctx) => liveDo(ctx, () => ctx.live.partyAccept(el.dataset.id), `${uiIcon('party', 1)} 파티에 들어갔어요!`),
+  'party-decline': (el, ctx) => liveDo(ctx, () => ctx.live.partyDecline(el.dataset.id)),
+  'party-kick': async (el, ctx) => {
+    if (await confirmDialog('이 용사를 파티에서 내보낼까요?', { ok: '내보내기', danger: true })) liveDo(ctx, () => ctx.live.partyKick(el.dataset.id));
   },
-  'party-add': async (el, ctx) => {
-    const res = await ctx.act('party/invite', { id: el.dataset.id });
-    if (res.ok) { sfx('check'); toast(`${uiIcon('party', 1)} 파티에 초대했어요`); }
+  'party-leave': async (el, ctx) => {
+    if (await confirmDialog('파티에서 나갈까요?', { ok: '나가기', danger: true })) liveDo(ctx, () => ctx.live.partyLeave(), '파티에서 나왔어요');
   },
-  'friend-add': async (el, ctx) => {
-    const res = await ctx.act('friend/add', { id: el.dataset.id });
-    if (res.ok) { sfx('check'); toast(`${uiIcon('friend', 1)} 친구가 됐어요!`); }
-  },
-  'friend-open': (el, ctx) => openFriendAdd(ctx),
+  // 친구
+  'friend-open': (el, ctx) => openPicker(ctx, {
+    title: `${uiIcon('friend', 1)} 친구 추가`, button: '친구 요청',
+    onPick: (id) => liveDo(ctx, () => ctx.live.friendRequest(id), `${uiIcon('friend', 1)} 친구 요청을 보냈어요`),
+  }),
+  'friend-accept': (el, ctx) => liveDo(ctx, () => ctx.live.friendAccept(el.dataset.id), `${uiIcon('friend', 1)} 친구가 됐어요!`),
   'friend-remove': async (el, ctx) => {
-    const p = playersById([el.dataset.id], ctx.today)[0];
-    if (await confirmDialog(`${esc(p ? p.name : '')}님을 친구에서 삭제할까요?`, { ok: '삭제', danger: true })) ctx.act('friend/remove', { id: el.dataset.id });
+    const msg = el.dataset.kind === 'decline' ? '친구 요청을 거절할까요?' : el.dataset.kind === 'cancel' ? '보낸 친구 요청을 취소할까요?' : '친구에서 삭제할까요?';
+    if (await confirmDialog(msg, { ok: '확인', danger: true })) liveDo(ctx, () => ctx.live.friendRemove(el.dataset.id));
   },
+  // 길드
+  'guild-create': (el, ctx) => openGuildCreate(ctx),
   'guild-join': async (el, ctx) => {
-    if (ctx.state.social.guild && !(await confirmDialog('지금 길드를 떠나 새 길드에 가입할까요?<br><span class="muted">지금 길드 공용 스케쥴에 올린 일정은 그 길드에 남아요.</span>', { ok: '가입' }))) return;
-    const res = await ctx.act('guild/join', { id: el.dataset.id });
-    if (res.ok) { sfx('check'); toast(`${esc(guildById(el.dataset.id).name)} 길드에 가입했어요!`); }
+    if (ctx.state.social.guild && !(await confirmDialog('지금 길드를 떠나 새 길드에 가입할까요?', { ok: '가입' }))) return;
+    liveDo(ctx, () => ctx.live.guildJoin(el.dataset.id), `${uiIcon('crown', 1)} 길드에 가입했어요!`);
   },
   'guild-leave': async (el, ctx) => {
-    if (await confirmDialog('길드를 탈퇴할까요?', { ok: '탈퇴', danger: true })) ctx.act('guild/leave', {});
+    if (await confirmDialog('길드를 탈퇴할까요?<br><span class="muted">길드장이 나가면 다른 길드원이 길드장이 돼요.</span>', { ok: '탈퇴', danger: true })) liveDo(ctx, () => ctx.live.guildLeave(), '길드를 탈퇴했어요');
+  },
+  'guild-notice': (el, ctx) => {
+    const d = L(ctx);
+    openModal(`<h3>${uiIcon('crown', 1)} 길드 공지</h3>
+      <div class="field"><textarea id="gd-notice" maxlength="200" placeholder="길드원에게 알릴 말">${esc((d.guild && d.guild.notice) || '')}</textarea></div>
+      <div class="modal-actions"><span class="spacer"></span><button class="btn ghost" data-a="cancel">취소</button><button class="btn primary" data-a="ok">저장</button></div>`, (m, close) => {
+      m.querySelector('[data-a=cancel]').addEventListener('click', () => close());
+      m.querySelector('[data-a=ok]').addEventListener('click', async () => {
+        if (await liveDo(ctx, () => ctx.live.guildNotice(m.querySelector('#gd-notice').value), '공지를 저장했어요')) close();
+      });
+    });
+  },
+  'guild-search': (el, ctx) => {
+    const input = document.getElementById('gd-q');
+    ctx.ui.gd = { ...(ctx.ui.gd || {}), q: input ? input.value.trim() : '', list: null };
+    ctx.rerender(true);
   },
   'guild-chat': (el, ctx) => { if (ctx.chat) ctx.chat.open('guild'); },
   'party-chat': (el, ctx) => { if (ctx.chat) ctx.chat.open('party'); },
 };
 
-/** 서버 연결 전: 다른 용사와 함께하는 기능은 준비 중 (테스트용 봇은 뺐다) */
-const soonCard = (what, desc) => `<div class="soc-card soon"><b>${what} 준비 중</b><p class="muted small">${desc}</p></div>`;
+/** 받은 파티 초대 */
+function invitesHtml(ctx) {
+  const d = L(ctx);
+  if (!d.invites.length) return '';
+  return `<div class="soc-card invite">${d.invites.map((i) => `
+    <div class="pl-row">${i.from ? face(i.from, 1) : ''}<div class="pl-info"><b>${esc(i.from ? i.from.name : '용사')}님의 파티 초대</b><span class="muted">수락하면 지금 파티를 떠나 그 파티로 가요</span></div>
+      <span class="pl-acts"><button class="btn small primary" data-act="party-accept" data-id="${esc(i.id)}">수락</button><button class="btn small ghost" data-act="party-decline" data-id="${esc(i.id)}">거절</button></span></div>`).join('')}</div>`;
+}
 
 export const partyView = {
   signature: (ctx) => sig(ctx, 'party'),
   render(ctx) {
     const s = ctx.state;
+    const g = gate(ctx, '파티');
     const cp = combatPower(s);
-    const slots = [`<div class="pm me">${myFace(s, 2)}${jobLine(heroStats(s).job ? heroStats(s).job.id : null)}<div class="nm">${esc(s.profile.name)}</div><div class="cp">${fmt(cp)}</div></div>`];
-    for (let i = 0; i < RAID.partyMax - 1; i++) slots.push('<div class="pm empty" aria-disabled="true"><span class="muted">빈 자리</span></div>');
+    if (g) {
+      return `<div class="section-title">${uiIcon('party', 1)} 파티</div>${g}
+        ${boardHtml(ctx, 'party', { emptyHint: '내 일정을 파티 공용 스케쥴에 미리 올려 둘 수 있어요.' })}`;
+    }
+    const d = L(ctx);
+    const me = myId(ctx);
+    const leader = d.party ? d.party.leader : me;
+    const others = d.partyMembers.filter((c) => c.id !== me);
+    const total = cp + others.reduce((a, c) => a + c.cp, 0);
+    const slots = [`<div class="pm me">${myFace(s, 2)}${jobLine(heroStats(s).job ? heroStats(s).job.id : null)}<div class="nm">${leader === me && others.length ? `${uiIcon('crown', 1)} ` : ''}${esc(s.profile.name)}</div><div class="cp">${fmt(cp)}</div></div>`];
+    for (const c of others) {
+      slots.push(`<div class="pm">${face(c, 2)}${jobLine(c.job)}<div class="nm">${c.id === leader ? `${uiIcon('crown', 1)} ` : ''}<i class="on-dot ${isOnlineCard(c) ? 'on' : ''}"></i>${esc(c.name)}</div><div class="cp">${fmt(c.cp)}</div>
+        ${leader === me ? `<button class="pm-x" data-act="party-kick" data-id="${esc(c.id)}" title="내보내기">×</button>` : ''}</div>`);
+    }
+    for (let i = others.length; i < RAID.partyMax - 1; i++) slots.push(`<button type="button" class="pm empty" data-act="party-invite"><span>${uiIcon('plus', 1)} 초대</span></button>`);
     return `
-      <div class="section-title">${uiIcon('party', 1)} 파티 <span class="muted">1/${RAID.partyMax} · 전투력 ${fmt(cp)}</span></div>
+      ${invitesHtml(ctx)}
+      <div class="section-title">${uiIcon('party', 1)} 파티 <span class="muted">${others.length + 1}/${RAID.partyMax} · 합계 전투력 ${fmt(total)}</span></div>
       <div class="party-row">${slots.join('')}</div>
-      ${soonCard('파티 초대', '다른 용사를 파티에 초대해 필드 보스 · 레이드에 함께 들어가는 기능은 서버에 실제 용사들이 모이면 열려요.')}
-      ${boardHtml(ctx, 'party', { emptyHint: '내 일정을 파티 공용 스케쥴에 미리 올려 둘 수 있어요.' })}`;
+      <div class="sh-btns">
+        <button class="btn small primary" data-act="party-invite">${uiIcon('plus', 1)} 초대</button>
+        ${others.length ? `<button class="btn small" data-act="party-chat">${uiIcon('chat', 1)} 파티 채팅</button><button class="btn small ghost" data-act="party-leave">나가기</button>` : ''}
+      </div>
+      <p class="muted small">파티원은 필드 보스 · 레이드에 함께 들어가 같이 싸워요. 초대는 상대가 수락하면 들어와요.</p>
+      ${boardHtml(ctx, 'party', { emptyHint: '파티원과 함께 볼 일정을 올려 보세요.' })}`;
   },
   actions,
 };
 
+/** 길드 목록 (가입 전) */
+function guildListHtml(ctx) {
+  const st = ctx.ui.gd || (ctx.ui.gd = { q: '', list: null, rev: 0 });
+  if (!st.list && !st.loading) {
+    st.loading = true;
+    ctx.live.guilds(st.q).then((list) => { st.list = list; }).catch(() => { st.list = []; })
+      .finally(() => { st.loading = false; st.rev = (st.rev || 0) + 1; ctx.rerender(true); });
+  }
+  const rows = (st.list || []).map((g) => `
+    <div class="pl-row"><i class="gd-chip big" style="background:${esc(g.color)}"></i><div class="pl-info"><b>${esc(g.name)}</b><span class="muted">${g.members}/30명${g.notice ? ` · ${esc(g.notice.slice(0, 40))}` : ''}</span></div>
+      <span class="pl-acts"><button class="btn small primary" data-act="guild-join" data-id="${esc(g.id)}" ${g.members >= 30 ? 'disabled' : ''}>가입</button></span></div>`).join('');
+  return `
+    <div class="soc-card"><b>아직 길드가 없어요</b><p class="muted small">길드에 가입하면 길드 채팅 · 길드 공용 스케쥴을 함께 써요. 직접 만들 수도 있어요.</p>
+      <button class="btn primary small" data-act="guild-create">${uiIcon('plus', 1)} 길드 만들기</button></div>
+    <div class="section-title">${uiIcon('crown', 1)} 길드 찾기</div>
+    <div class="form-inline" style="margin-top:0"><input type="search" id="gd-q" maxlength="16" placeholder="길드 이름" value="${esc(st.q)}"><button class="btn" data-act="guild-search">찾기</button></div>
+    <div class="pl-list">${st.list ? rows || '<div class="muted small" style="padding:6px 2px">아직 길드가 없어요. 첫 길드를 만들어 보세요!</div>' : '<div class="muted small" style="padding:6px 2px">불러오는 중…</div>'}</div>`;
+}
+
 export const guildView = {
   signature: (ctx) => sig(ctx, 'guild'),
-  render() {
+  render(ctx) {
+    const g = gate(ctx, '길드');
+    if (g) return `<div class="section-title">${uiIcon('crown', 1)} 길드</div>${g}`;
+    const d = L(ctx);
+    if (!d.guild) return `<div class="section-title">${uiIcon('crown', 1)} 길드</div>${guildListHtml(ctx)}`;
+    const me = myId(ctx);
+    const isLeader = d.guild.leader === me;
+    const online = d.guildMembers.filter((c) => isOnlineCard(c) || c.id === me).length;
+    const members = d.guildMembers.map((c) => playerRow(ctx, c, {
+      tag: c.id === d.guild.leader ? ` <span class="gd-lead">${uiIcon('crown', 1)} 길드장</span>` : '',
+      actions: c.id === me || (d.partyMembers.some((x) => x.id === c.id)) ? '' : `<button class="btn small" data-act="party-add" data-id="${esc(c.id)}">파티 초대</button>`,
+    })).join('');
     return `
-      <div class="section-title">${uiIcon('crown', 1)} 길드</div>
-      ${soonCard('길드', '길드 만들기 · 가입 · 길드 채팅 · 길드 공용 스케쥴은 서버에 실제 용사들이 모이면 열려요.')}`;
+      <div class="gd-head" style="--gc:${esc(d.guild.color)}">
+        <i class="gd-chip big" style="background:${esc(d.guild.color)}"></i>
+        <div><b>${esc(d.guild.name)}</b><span class="muted small">${d.guildMembers.length}/30명 · 접속 ${online}명</span></div>
+      </div>
+      <div class="gd-notice ${d.guild.notice ? '' : 'muted'}">${d.guild.notice ? esc(d.guild.notice) : '공지가 없어요.'}${isLeader ? ' <button class="btn small ghost" data-act="guild-notice">공지 쓰기</button>' : ''}</div>
+      <div class="sh-btns">
+        <button class="btn small primary" data-act="guild-chat">${uiIcon('chat', 1)} 길드 채팅</button>
+        <button class="btn small ghost" data-act="guild-leave">탈퇴</button>
+      </div>
+      <div class="section-title">${uiIcon('party', 1)} 길드원</div>
+      <div class="pl-list">${members}</div>
+      ${boardHtml(ctx, 'guild', { emptyHint: '길드원과 함께할 일정을 올려 보세요.' })}`;
   },
   actions,
 };
@@ -407,10 +508,29 @@ export const guildView = {
 export const friendsView = {
   signature: (ctx) => sig(ctx, 'friends'),
   render(ctx) {
+    const g = gate(ctx, '친구');
+    if (g) {
+      return `<div class="section-title">${uiIcon('friend', 1)} 친구</div>${g}
+        ${boardHtml(ctx, 'friends', { emptyHint: '내 일정을 친구 공용 스케쥴에 미리 올려 둘 수 있어요.' })}`;
+    }
+    const d = L(ctx);
+    const inParty = new Set(d.partyMembers.map((c) => c.id));
+    const reqIn = d.requestsIn.map((c) => playerRow(ctx, c, {
+      actions: `<button class="btn small primary" data-act="friend-accept" data-id="${esc(c.id)}">수락</button><button class="btn small ghost" data-act="friend-remove" data-kind="decline" data-id="${esc(c.id)}">거절</button>`,
+    })).join('');
+    const reqOut = d.requestsOut.map((c) => playerRow(ctx, c, {
+      actions: `<span class="muted small">요청 보냄</span><button class="btn small ghost" data-act="friend-remove" data-kind="cancel" data-id="${esc(c.id)}">취소</button>`,
+    })).join('');
+    const list = [...d.friends].sort((a, b) => Number(isOnlineCard(b)) - Number(isOnlineCard(a)) || b.cp - a.cp).map((c) => playerRow(ctx, c, {
+      actions: `${inParty.has(c.id) ? '<span class="muted small">파티원</span>' : `<button class="btn small" data-act="party-add" data-id="${esc(c.id)}">파티 초대</button>`}<button class="btn small ghost" data-act="friend-remove" data-id="${esc(c.id)}" title="친구 삭제">×</button>`,
+    })).join('');
     return `
-      <div class="section-title">${uiIcon('friend', 1)} 친구 <span class="muted">0/${FRIEND_MAX}</span></div>
-      ${soonCard('친구', '닉네임으로 친구를 찾아 추가하고 서로의 일정을 보는 기능은 서버에 실제 용사들이 모이면 열려요.')}
-      ${boardHtml(ctx, 'friends', { emptyHint: '내 일정을 친구 공용 스케쥴에 미리 올려 둘 수 있어요.' })}`;
+      ${reqIn ? `<div class="section-title">${uiIcon('friend', 1)} 받은 친구 요청</div><div class="pl-list">${reqIn}</div>` : ''}
+      <div class="section-title">${uiIcon('friend', 1)} 친구 <span class="muted">${d.friends.length}/${FRIEND_MAX}</span></div>
+      <div class="sh-btns"><button class="btn small primary" data-act="friend-open">${uiIcon('plus', 1)} 친구 추가</button></div>
+      <div class="pl-list">${list || '<div class="muted small" style="padding:6px 2px">아직 친구가 없어요. 닉네임으로 찾아 친구 요청을 보내 보세요.</div>'}</div>
+      ${reqOut ? `<div class="section-title">보낸 요청</div><div class="pl-list">${reqOut}</div>` : ''}
+      ${boardHtml(ctx, 'friends', { emptyHint: '친구와 함께 볼 일정을 올려 보세요.' })}`;
   },
   actions,
 };

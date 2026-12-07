@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createInitialState, applyAction, migrate, ADMIN_LIMITS } from '../src/core/engine.js';
+import { setAdminEnabled, createInitialState, applyAction, migrate, ADMIN_LIMITS } from '../src/core/engine.js';
+setAdminEnabled(true);
 import { dailiesForDay } from '../src/core/selectors.js';
 import { GEM_ORDER } from '../src/core/constants.js';
 import { widgetDeco, argbHex, decoLook } from '../src/renderer/widget/deco-look.js';

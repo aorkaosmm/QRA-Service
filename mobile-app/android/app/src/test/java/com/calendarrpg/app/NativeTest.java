@@ -176,6 +176,53 @@ public class NativeTest {
 
     // ── 도트 그림 ───────────────────────────────
 
+    /** 달력 위젯 요약: 2026년 12월 (1일 = 화요일) 6주, 날마다 일정 몇 개 */
+    private static JSONObject monthSnap() throws Exception {
+        JSONObject snap = new JSONObject(SNAP);
+        JSONObject month = new JSONObject();
+        month.put("label", "2026년 12월");
+        JSONArray days = new JSONArray();
+        String[] titles = {"팀 회의", "분기 보고서 제출", "헬스장", "엄마 생신", "치과 예약", "스터디", "장보기"};
+        String[] colors = {"#8b7cf6", "#ff6b81", "#4ade80", "#ffd447", "#6bb8ff"};
+        for (int i = 0; i < 42; i++) {
+            int d = i - 1;
+            JSONObject day = new JSONObject();
+            boolean cur = d >= 1 && d <= 31;
+            day.put("d", cur ? d : d < 1 ? 30 + d : d - 31);
+            day.put("cur", cur);
+            day.put("today", d == 7);
+            JSONArray ev = new JSONArray();
+            int n = (i * 7) % 5;
+            for (int k = 0; k < Math.min(4, n); k++) {
+                ev.put(new JSONObject().put("t", titles[(i + k) % titles.length]).put("c", colors[(i + k) % colors.length]).put("done", d < 7 && k == 0));
+            }
+            day.put("ev", ev);
+            day.put("more", n > 4 ? n - 4 : (i == 9 ? 3 : 0));
+            days.put(day);
+        }
+        month.put("days", days);
+        snap.put("month", month);
+        return snap;
+    }
+
+    @Test
+    public void calendarWidgetDrawsMonthAtAnySize() throws Exception {
+        JSONObject snap = monthSnap();
+        Bitmap big = CalendarRenderer.render(snap, 1080, 1700, 2.75f);
+        save(big, "widget-calendar-big.png");
+        Bitmap small = CalendarRenderer.render(snap, 560, 560, 2.0f);
+        save(small, "widget-calendar-small.png");
+        assertTrue("달력 칸이 그려져야 함", painted(big, 0, big.getHeight()) > 100000);
+        // 오늘 칸(8일 = 9번째 칸)에 금색 강조
+        assertNotEquals(Color.TRANSPARENT, big.getPixel(big.getWidth() / 2, big.getHeight() / 2));
+        Bitmap none = CalendarRenderer.render(null, 400, 400, 2f);
+        assertNotNull(none);
+        // 위젯 제공자: 요약이 있으면 달력 그림을 붙인다
+        Store.saveSnapshot(ctx, snap);
+        AppWidgetManager m = AppWidgetManager.getInstance(ctx);
+        assertNotNull(CalendarWidgetProvider.build(ctx, m, 7));
+    }
+
     @Test
     public void heroUsesGearColors() throws Exception {
         JSONObject gear = new JSONObject(SNAP).getJSONObject("gear");

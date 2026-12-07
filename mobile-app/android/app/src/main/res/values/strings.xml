@@ -7,6 +7,8 @@
     <string name="widget_quests_name">오늘의 임무</string>
     <string name="widget_quests_title">오늘의 임무</string>
     <string name="widget_quests_desc">오늘 할 일·일일임무를 보고 바로 체크해요</string>
+    <string name="widget_calendar_name">달력</string>
+    <string name="widget_calendar_desc">이번 달 달력과 일정 (화면 가득까지 늘릴 수 있어요)</string>
     <string name="widget_hero_name">용사</string>
     <string name="widget_hero_desc">내 용사의 레벨·체력·경험치</string>
     <string name="widget_check">완료 표시</string>

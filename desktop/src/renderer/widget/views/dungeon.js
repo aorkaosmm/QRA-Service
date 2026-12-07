@@ -8,10 +8,9 @@ import {
   fieldBossWindow, fieldBossRoom, memberFight, fightCasts, dpsOf, TAP_MULT, SKILL_MULT, raidBoss, simulateRaid,
   simulateFieldBoss, dayDungeonFor, gemRate, dungeonDrops,
 } from '../../../core/adventure.js';
-import { autoSkillOf, botKit } from '../../../core/skills.js';
+import { autoSkillOf, autoDesc, botKit, AUTO_FIRST } from '../../../core/skills.js';
 import { bossSkills, bossSkillTimes } from '../../../core/boss-moves.js';
-import { playersById } from '../../../core/world.js';
-import { fieldBossRoomFor } from '../../../core/engine.js';
+import { fieldBossRoomFor, partyMembers } from '../../../core/engine.js';
 import { uiIcon, gemIcon, heroImg, chestIcon, bossImg, slimeImg } from '../../shared/sprite-canvas.js';
 import { openChest } from '../chest-open.js';
 import { esc, toast, openModal, confirmDialog } from '../ui.js';
@@ -59,36 +58,22 @@ const gemSummary = (list) => {
 /** 시간별 기록 줄: [{ t(표시 시각, 없으면 '지금'), cls, html }] → 최근 것이 위 */
 const logRows = (rows, max = 14) => rows.slice(0, max).map((r) => `<li class="${r.cls || ''}"><span class="t">${r.t == null ? '지금' : clock(r.t)}</span><span class="x">${r.html}</span></li>`).join('');
 
-/** 필드화면 대신 쓰는 공격 패드: 누르면 공격, 내 공격 피해 숫자만 가볍게 띄운다 */
-function padScene(pad, onTap) {
-  const down = (e) => {
-    e.preventDefault();
-    onTap();
-  };
-  if (pad && onTap) pad.addEventListener('pointerdown', down);
-  return {
-    start() {},
-    stop() { if (pad && onTap) pad.removeEventListener('pointerdown', down); },
-    hit(d, { input = false, big = false } = {}) {
-      if (!pad || !input) return;
-      const pop = document.createElement('span');
-      pop.className = `pop${big ? ' big' : ''}`;
-      pop.textContent = fmt(d);
-      // 가운데 글자를 가리지 않게 양옆에서
-      pop.style.left = `${Math.random() < 0.5 ? 10 + Math.random() * 18 : 72 + Math.random() * 18}%`;
-      pad.appendChild(pop);
-      pad.classList.remove('hit');
-      void pad.offsetWidth;
-      pad.classList.add('hit');
-      setTimeout(() => pop.remove(), 750);
-    },
-    defeat() {
-      if (!pad) return;
-      pad.classList.add('down');
-      const b = pad.querySelector('b');
-      if (b) b.textContent = '보스 토벌!';
-    },
-  };
+/** 전투 화면 스킬 3칸: 1차 · 2차 · 3차 직업의 자동 시전 스킬 (아직 전직 전이면 잠긴 칸) */
+const TIER_NAMES = ['1차', '2차', '3차'];
+function skillSlots(autos) {
+  return [0, 1, 2].map((i) => {
+    const a = autos[i];
+    if (!a) {
+      return `<div class="sk-slot locked"><div class="sk-ico">${uiIcon('lock', 2)}</div>
+        <div class="sk-txt"><b>잠김</b><small>${TIER_NAMES[i]} 전직 후 열려요</small></div></div>`;
+    }
+    const info = autoSkillOf(a.job) || {};
+    const col = info.color || '#ffd447';
+    const col2 = info.color2 || col;
+    return `<div class="sk-slot" data-sk="${i}" title="${esc(info.name ? autoDesc({ ...info, cd: Math.round(a.cd) }) : '')}">
+      <div class="sk-ico" style="--c1:${col};--c2:${col2}"><b>${esc((info.name || '?').slice(0, 1))}</b><i class="sk-cd"></i><span class="sk-t"></span></div>
+      <div class="sk-txt"><b>${esc(info.name || '자동 시전')}</b><small>${esc(info.label || '')} · ${Math.round(a.cd)}초마다 자동</small></div></div>`;
+  }).join('');
 }
 
 /** 연습 전투를 그만두면 필드의 용사도 돌아온다 */
@@ -194,7 +179,7 @@ function raidPreview(ctx, tier) {
   const st = heroStats(s);
   const members = [
     { id: 'me', name: '나', cp: combatPower(s), isMe: true, bossBonus: st.bossBonus || 0, kit: st.kit },
-    ...playersById(s.social.party, ctx.today).map((p) => ({ ...p, kit: botKit(p.jobPath) })),
+    ...partyMembers(s, s.social.party, ctx.today).map((p) => ({ ...p, kit: botKit(p.jobPath) })),
   ];
   const idle = simulateRaid(boss, members, { seed: 'preview' });
   if (idle.win) return { cls: 'ok', text: `예상: 자동 공격만으로 약 ${idle.sec}초에 토벌` };
@@ -304,7 +289,7 @@ const skillRows = (skills) => `<div class="dg-skills">${skills.map((k) => {
 /** 파티 한 줄: 초상 · 인원 · 합계 전투력 · 파티 관리(소셜 › 파티) */
 function partyLine(ctx) {
   const s = ctx.state;
-  const party = playersById(s.social.party, ctx.today);
+  const party = partyMembers(s, s.social.party, ctx.today);
   const faces = [heroImg({ ...heroStats(s).gear, job: myJob(s) }, 1), ...party.map((p) => face(p, 1))].join('');
   const total = combatPower(s) + party.reduce((a, p) => a + p.cp, 0);
   return `<div class="dg-party">
@@ -398,7 +383,7 @@ function raidPage(ctx) {
       </div>
       ${partyLine(ctx)}
       ${infoList([
-        ['수행 방법', `파티(최대 ${RAID.partyMax}명)가 ${RAID.durationSec}초 안에 레이드 보스를 쓰러뜨리면 성공이에요. 공격 패드를 누르고 필살기를 쓰면 피해가 커져요.`],
+        ['수행 방법', `파티(최대 ${RAID.partyMax}명)가 ${RAID.durationSec}초 안에 레이드 보스를 쓰러뜨리면 성공이에요. 용사와 파티원이 자동으로 공격하고, 전직 스킬이 쿨다운마다 저절로 나가요.`],
         ['요구 사항', `입장권 1장 (성공할 때만 써요, 매일 1장 · 최대 ${RAID.ticketMax}장) · 전투력 ${band}단계라 ${band}단계까지 도전할 수 있어요`],
         ['보상', '레이드 보물상자: 레이드 전용 장비(일반 장비보다 35% 강함) · 골드 · 경험치 · 보석'],
       ])}
@@ -409,7 +394,7 @@ function raidPage(ctx) {
 
 /* ── 전투 화면 공통 ─────────────────────────────── */
 
-function battleShell({ title, timerId, sub = '', board = true, skill = true, back = '← 던전', giveUp = false, where = '필드' }) {
+function battleShell({ title, timerId, sub = '', board = true, back = '← 던전', giveUp = false, where = '필드' }) {
   return `
     <div class="dg-battle">
       <div class="dg-bar">
@@ -418,11 +403,11 @@ function battleShell({ title, timerId, sub = '', board = true, skill = true, bac
         <span class="timer" id="${timerId}">-:--</span>
       </div>
       <div class="boss-hp"><span class="nm" id="dg-boss-name"></span><div class="bar"><i id="dg-hp"></i></div><span class="pct" id="dg-hp-pct"></span></div>
-      <div class="dg-pad" id="dg-pad"><b>눌러서 공격!</b><span>전투 모습은 ${where}에서 보여요</span></div>
+      <div class="dg-skillbar" id="dg-skillbar"></div>
       <div class="dg-me">
         <div class="mine">내 피해 <b id="dg-mydmg">0</b>${sub}</div>
+        <span class="muted small">전투 모습은 ${where}에서</span>
         ${giveUp ? '<button class="btn ghost small" data-act="raid-giveup">포기</button>' : ''}
-        ${skill ? '<button class="btn gold" data-act="dg-skill" id="dg-skill">필살기</button>' : ''}
       </div>
       <div class="dg-log-title">전투 기록</div>
       <ol class="dg-log" id="dg-log"></ol>
@@ -462,7 +447,7 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
   const arriveAt = travel ? startAt + fromSec * 1000 : 0;
   const skills = bossSkills(bossId);
   // 필드도 이 터치 · 필살기 피해를 같이 본다. 연습은 상태에 없는 전투라 장소 정보도 넘긴다
-  const fight = { key, inp, tapDmg, skillDmg, tap: () => tap(), ended: false, practice: null };
+  const fight = { key, inp, tapDmg, skillDmg, tap: null, ended: false, practice: null };
   if (practice) {
     fight.practice = {
       kind: 'fieldBoss', key, name: '필드 보스 연습', gate: 'arena', theme: { ...theme, accent: '#ffd447' },
@@ -488,39 +473,26 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
   };
   let ended = false;
   const nowSec = () => (Date.now() - startAt) / 1000;
-  const addExtra = (t, d) => {
-    const k = Math.max(0, Math.min(T, Math.floor(t)));
-    inp.extraBySec[k] = (inp.extraBySec[k] || 0) + d;
+  // 스킬 3칸 (조작 없이 자동 시전 · 쿨다운만 보여 준다)
+  const myAutos = (members[meIdx].kit && members[meIdx].kit.autos) || [];
+  const bar = el.querySelector('#dg-skillbar');
+  if (bar) bar.innerHTML = skillSlots(myAutos);
+  const slotEls = bar ? [...bar.querySelectorAll('[data-sk]')].map((x) => ({ i: Number(x.dataset.sk), x, cd: x.querySelector('.sk-cd'), t: x.querySelector('.sk-t') })) : [];
+  const drawSlots = (t) => {
+    for (const sl of slotEls) {
+      const a = myAutos[sl.i];
+      const cd = Math.max(2, Math.round(a.cd));
+      const first = fromSec + AUTO_FIRST[sl.i % AUTO_FIRST.length];
+      let left;
+      if (ended || t >= T) left = 0;
+      else if (t < first) left = first - t;
+      else left = cd - ((t - first) % cd);
+      const frac = Math.max(0, Math.min(1, left / cd));
+      sl.cd.style.setProperty('--p', `${(frac * 100).toFixed(1)}%`);
+      sl.t.textContent = left > 0.05 && !ended ? (left < 10 ? left.toFixed(1) : String(Math.ceil(left))) : '';
+      sl.x.classList.toggle('ready', !ended && left > cd - 0.6 && t >= first);
+    }
   };
-  const tap = () => {
-    const t = nowSec();
-    if (ended || t < fromSec || t >= T) return;
-    const now = Date.now();
-    inp.tapTimes = inp.tapTimes.filter((x) => now - x < 1000);
-    if (inp.tapTimes.length >= rules.tapsPerSecMax) return;
-    inp.tapTimes.push(now);
-    inp.taps += 1;
-    addExtra(t, tapDmg);
-    scene.hit(tapDmg, { mine: true, input: true });
-    sfx('hit');
-    pushFight();
-  };
-  const scene = padScene(el.querySelector('#dg-pad'), tap);
-  scene.start();
-  const skillBtn = el.querySelector('#dg-skill');
-  const skill = () => {
-    const t = nowSec();
-    if (ended || t < fromSec || t >= T) return;
-    if (Date.now() - inp.lastSkill < rules.skillCooldownSec * 1000) return;
-    inp.lastSkill = Date.now();
-    inp.skills += 1;
-    addExtra(t, skillDmg);
-    inp.skillLog.push({ sec: Math.floor(t), dmg: skillDmg });
-    scene.hit(skillDmg, { mine: true, big: true, input: true });
-    sfx('levelup');
-    pushFight();
-  };
-  if (skillBtn) skillBtn.addEventListener('click', skill);
   el.querySelector('#dg-boss-name').textContent = boss.name;
   const logEl = el.querySelector('#dg-log');
   let logSig = '';
@@ -576,7 +548,9 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
     logSig = html;
     logEl.innerHTML = html;
   };
+  let timer = null;
   const tick = () => {
+    if (!el.querySelector('#dg-hp')) { clearInterval(timer); return; } // 다른 화면으로 나감
     const t = nowSec();
     const tt = Math.max(0, Math.min(T, t));
     let total = 0;
@@ -596,11 +570,7 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
     el.querySelector('#dg-mydmg').textContent = fmt(dmg[meIdx]);
     const rankEl = el.querySelector('#dg-myrank');
     if (rankEl) rankEl.textContent = myRank;
-    if (skillBtn) {
-      const cd = Math.max(0, rules.skillCooldownSec - (Date.now() - inp.lastSkill) / 1000);
-      skillBtn.disabled = cd > 0 || t < fromSec || ended;
-      skillBtn.textContent = cd > 0 ? `${skillName} ${Math.ceil(cd)}` : skillName;
-    }
+    drawSlots(t);
     const board = el.querySelector('#dg-board');
     if (board) {
       const rows = order.slice(0, 5);
@@ -615,13 +585,12 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
       ended = true;
       fight.ended = true;
       pushFight();
-      if (left <= 0) scene.defeat();
       onEnd({ killed: left <= 0, inp, t: tt, myRank, rankLabel });
     }
   };
-  const timer = setInterval(tick, 200);
+  timer = setInterval(tick, 200);
   tick();
-  live = { key, stop() { clearInterval(timer); scene.stop(); } };
+  live = { key, stop() { clearInterval(timer); } };
 }
 
 /* ── 필드 보스 ─────────────────────────────── */
@@ -640,7 +609,7 @@ function fieldBossBattle(el, ctx, practice) {
     room = fieldBossRoom({
       day: ctx.today,
       me: { name: s.profile.name, cp: combatPower(s), level: st.level, gear: myGear(s), skillMult: st.skill.mult, bossBonus: st.bossBonus || 0, kit: st.kit },
-      party: playersById(s.social.party, ctx.today),
+      party: partyMembers(s, s.social.party, ctx.today),
       practice: true,
     });
     startAt = d.practiceStart;
@@ -740,7 +709,7 @@ function raidBattle(el, ctx) {
   const boss = raidBoss(ses.tier);
   const members = [
     { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, party: true, gear: myGear(s), skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0, kit: ses.kit || null },
-    ...playersById(ses.party || [], s.raid.day).map((p) => ({ ...p, party: true, kit: botKit(p.jobPath) })),
+    ...partyMembers(s, ses.party, s.raid.day).map((p) => ({ ...p, party: true, kit: botKit(p.jobPath) })),
   ];
   runBossFight(el, ctx, {
     key: `raid:${ses.startedAt}`,
@@ -808,7 +777,9 @@ function showRaidResult(ctx, ev) {
 function dayBattle(el, ctx) {
   let leaving = false;
   let logSig = '';
+  let timer = null;
   const tick = () => {
+    if (!el.querySelector('#dd-left')) { clearInterval(timer); return; } // 다른 화면으로 나감
     const s = ctx.state;
     const d = s.dungeon;
     const dg = dayDungeonFor(d.day);
@@ -864,7 +835,7 @@ function dayBattle(el, ctx) {
       if (logEl) logEl.innerHTML = html;
     }
   };
-  const timer = setInterval(tick, 500);
+  timer = setInterval(tick, 500);
   tick();
   live = { key: `day:${ctx.state.dungeon.day}`, stop() { clearInterval(timer); } };
 }
