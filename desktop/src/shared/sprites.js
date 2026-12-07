@@ -3,6 +3,7 @@
 
 import { flipX, flipY, rotateCW, resample, scaleRows, padRows, overlayRows } from './pixel.js';
 import { jobLook } from './job-looks.js';
+import { wornColors } from './item-art.js';
 
 /* ───────────── 공통 색 ───────────── */
 
@@ -777,6 +778,8 @@ export function composeHero(pose, gear = {}) {
   const palette = {
     ...heroPalette(gear),
     1: wp.x, 2: wp.m, 3: wp.g, 4: wp.p, 5: wp.G, 6: '#ffffffcc',
+    // 장착한 장비의 그림 색 (item-art.js): 투구 · 갑옷 · 망토 · 무기가 아이콘과 같은 색으로 보인다
+    ...wornColors(gear),
     ...jobCapePalette(look.cape),
   };
   return { rows: canvas.map((r) => r.join('')), palette, foot: { x: 16, y: 23 } };

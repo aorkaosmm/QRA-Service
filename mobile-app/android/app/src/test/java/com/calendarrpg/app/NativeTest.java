@@ -1768,4 +1768,146 @@ public class NativeTest {
         assertTrue(hasColor(PixelArt.hero(ctx, "idle0", f.allies.get(0).gear, 1, false), 0xff4a4f5a));
         assertTrue(hasColor(PixelArt.hero(ctx, "idle0", f.allies.get(1).gear, 1, false), 0xff5e1a1a));
     }
+
+    /* ── 풀세트 이펙트 · 장착 장비 모습 (set-fx.js · item-art.js 와 같은 식) ── */
+
+    private JSONObject setFxFixture() throws Exception {
+        return new JSONObject(resource("setfx-from-app.json"));
+    }
+
+    @Test
+    public void setFxPatternsMatchTheAppFormula() throws Exception {
+        JSONObject parts = setFxFixture().getJSONObject("parts");
+        assertEquals("무늬 16가지", 16, parts.length());
+        SetFx.Parts p = new SetFx.Parts();
+        java.util.Iterator<String> kinds = parts.keys();
+        int scenes = 0;
+        while (kinds.hasNext()) {
+            String kind = kinds.next();
+            JSONArray list = parts.getJSONArray(kind);
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject sc = list.getJSONObject(i);
+                double t = sc.getDouble("t");
+                SetFx.parts(kind, t, p);
+                String at = kind + " t=" + t;
+                JSONArray glows = sc.getJSONArray("glows");
+                JSONArray dots = sc.getJSONArray("dots");
+                assertEquals(at + " 빛 수", glows.length(), p.nGlows);
+                assertEquals(at + " 도트 수", dots.length(), p.nDots);
+                for (int g = 0; g < glows.length(); g++) {
+                    JSONObject e = glows.getJSONObject(g);
+                    int j = g * SetFx.GLOW;
+                    assertEquals(at + " 빛 x", e.getDouble("x"), p.glows[j], 1e-9);
+                    assertEquals(at + " 빛 y", e.getDouble("y"), p.glows[j + 1], 1e-9);
+                    assertEquals(at + " 빛 r", e.getDouble("r"), p.glows[j + 2], 1e-9);
+                    assertEquals(at + " 빛 색", e.getInt("c"), (int) p.glows[j + 3]);
+                    assertEquals(at + " 빛 a", e.getDouble("a"), p.glows[j + 4], 1e-9);
+                }
+                for (int d = 0; d < dots.length(); d++) {
+                    JSONObject e = dots.getJSONObject(d);
+                    int j = d * SetFx.DOT;
+                    String dd = at + " 도트 " + d;
+                    assertEquals(dd + " x", e.getDouble("x"), p.dots[j], 1e-9);
+                    assertEquals(dd + " y", e.getDouble("y"), p.dots[j + 1], 1e-9);
+                    assertEquals(dd + " w", e.getDouble("w"), p.dots[j + 2], 1e-9);
+                    assertEquals(dd + " h", e.getDouble("h"), p.dots[j + 3], 1e-9);
+                    assertEquals(dd + " 색", e.getInt("c"), (int) p.dots[j + 4]);
+                    assertEquals(dd + " a", e.getDouble("a"), p.dots[j + 5], 1e-9);
+                    assertEquals(dd + " 앞", e.getBoolean("front"), p.dots[j + 6] != 0);
+                }
+                scenes++;
+            }
+        }
+        assertEquals(16 * 6, scenes);
+        // 풀세트 테두리 진하기 (setFxOutline)
+        JSONArray ol = setFxFixture().getJSONArray("outline");
+        for (int i = 0; i < ol.length(); i++) {
+            JSONObject o = ol.getJSONObject(i);
+            assertEquals("테두리 t=" + o.getDouble("t"), o.getDouble("a"), SetFx.outline(o.getDouble("t")), 1e-9);
+        }
+        // 모르는 무늬는 학자 무늬(setFxParts 의 default), 없으면 아무것도 안 그린다
+        SetFx.Parts g = new SetFx.Parts();
+        SetFx.parts("glyphs", 2.5, g);
+        SetFx.parts("???", 2.5, p);
+        assertEquals(g.nDots, p.nDots);
+        for (int i = 0; i < g.nDots * SetFx.DOT; i++) assertEquals(g.dots[i], p.dots[i], 0);
+        SetFx.parts(null, 2.5, p);
+        assertEquals(0, p.nDots + p.nGlows);
+    }
+
+    @Test
+    public void fullSetShowsItsEffectAndHeroWearsItemArtColors() throws Exception {
+        JSONObject fx = setFxFixture();
+        JSONObject full = fx.getJSONObject("full");
+        JSONObject gear = full.getJSONObject("setup").getJSONObject("gear");
+        Field f = Field.get(ctx);
+        // 3부위만: 이펙트 없음 · 레이드 세트 4부위: 레이드 무늬
+        f.setup(fx.getJSONObject("partial").getJSONObject("setup"));
+        assertNull(f.setFxKind);
+        f.setup(fx.getJSONObject("raid").getJSONObject("setup"));
+        assertEquals(fx.getJSONObject("raid").getString("kind"), f.setFxKind);
+        // 세트 4부위: 세트 테마 무늬 · 세트 장식 색 · 보석 색 (앱이 보낸 그대로)
+        f.setup(setupWith("{\"gear\":" + gear + "}"));
+        JSONObject sfx = gear.getJSONObject("setFx");
+        assertEquals(full.getString("kind"), f.setFxKind);
+        assertEquals(PixelArt.color(sfx.getString("c1")), f.setFxC1);
+        assertEquals(PixelArt.color(sfx.getString("c2")), f.setFxC2);
+        assertEquals(0xff, Color.alpha(f.setFxC1));
+
+        // 용사 그림: 장착 장비 아이콘과 같은 색 (투구 h · 갑옷 a · 망토 c · 무기 1)
+        JSONObject colors = gear.getJSONObject("colors");
+        java.util.Map<Character, Integer> pal = PixelArt.heroPalette(ctx, gear);
+        for (String k : new String[]{"h", "H", "a", "A", "c", "C", "1", "2"}) {
+            assertEquals("용사 그림 색 " + k, PixelArt.color(colors.getString(k)), (int) pal.get(k.charAt(0)));
+        }
+        Bitmap worn = PixelArt.hero(ctx, "idle0", gear, 1, false);
+        assertTrue("투구 · 갑옷 색", hasColor(worn, PixelArt.color(colors.getString("h"))));
+        assertTrue("무기 색", hasColor(worn, PixelArt.color(colors.getString("1"))));
+        // 같은 등급이라도 장비가 다르면 그림이 다르다 (그림 캐시 열쇠도 다르다)
+        JSONObject bare = new JSONObject(gear.toString());
+        bare.remove("colors");
+        bare.remove("look");
+        assertNotEquals(PixelArt.gearSig(bare), PixelArt.gearSig(gear));
+        assertFalse(samePixels(worn, PixelArt.hero(ctx, "idle0", bare, 1, false)));
+
+        // 필드: 같은 순간을 이펙트 있이 · 없이 그리면 용사 둘레만 다르다
+        f.advance(up);
+        run(f, 600);
+        Bitmap on = render(f, FieldRenderer.STRIP, 1080, 294);
+        save(on, "field-set-fx.png");
+        String kind = f.setFxKind;
+        f.setFxKind = null;
+        Bitmap off = render(f, FieldRenderer.STRIP, 1080, 294);
+        int n = 0, x0 = 9999, x1 = -1, y0 = 9999, y1 = -1;
+        for (int y = 0; y < on.getHeight(); y++) {
+            for (int x = 0; x < on.getWidth(); x++) {
+                if (on.getPixel(x, y) == off.getPixel(x, y)) continue;
+                n++;
+                x0 = Math.min(x0, x);
+                x1 = Math.max(x1, x);
+                y0 = Math.min(y0, y);
+                y1 = Math.max(y1, y);
+            }
+        }
+        assertTrue("세트 이펙트가 그려진다: " + n, n > 300);
+        assertTrue("이펙트는 용사 둘레에만: " + x0 + "~" + x1, x1 - x0 < 1080 / 3);
+        assertTrue("불씨가 몸 높이까지 오른다: " + y0 + "~" + y1, y1 - y0 > 294 / 4);
+        // 무늬 16가지를 한 장에 (용사 둘레만 잘라서)
+        int cw = Math.min(1080, (x1 - x0) + 160), cx = Math.max(0, Math.min(1080 - cw, (x0 + x1) / 2 - cw / 2));
+        String[] all = {"flames", "rage", "frost", "sparks", "halo", "smoke", "leaves", "stars", "drips", "wind", "runes", "shield", "feathers", "quake", "coins", "glyphs"};
+        Bitmap sheet = Bitmap.createBitmap(cw * 8, 294 * 2, Bitmap.Config.ARGB_8888);
+        Canvas sc = new Canvas(sheet);
+        for (int i = 0; i < all.length; i++) {
+            f.setFxKind = all[i];
+            Bitmap b = render(f, FieldRenderer.STRIP, 1080, 294);
+            sc.drawBitmap(Bitmap.createBitmap(b, cx, 0, cw, 294), (i % 8) * cw, (i / 8) * 294, null);
+        }
+        save(sheet, "field-set-fx-all.png");
+        // 쓰러지면 · 자는 동안은 이펙트가 꺼진다
+        f.setFxKind = kind;
+        f.hero.state = "faint";
+        Bitmap faint = render(f, FieldRenderer.STRIP, 1080, 294);
+        f.setFxKind = null;
+        assertTrue(samePixels(faint, render(f, FieldRenderer.STRIP, 1080, 294)));
+    }
 }

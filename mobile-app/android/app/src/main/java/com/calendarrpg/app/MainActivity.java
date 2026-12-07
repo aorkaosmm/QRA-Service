@@ -33,27 +33,53 @@ public class MainActivity extends BridgeActivity {
         parent.addView(fieldView, 0, new ViewGroup.MarginLayoutParams(0, 0));
         parent.setBackgroundColor(0xff17151f);
         wv.setBackgroundColor(Color.TRANSPARENT);
+        // 웹 화면 자체가 옮겨지거나 크기가 바뀌면(시스템 바 · 화면 회전 등) 알고 있는 띠 자리로 다시 놓는다
+        wv.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (l != ol || t != ot || r != or || b != ob) placeField();
+        });
     }
+
+    /** 마지막으로 받은 필드화면 자리 (웹 화면 기준 CSS 픽셀 x · y · w · h)와 앱 바탕색 */
+    private double[] stripCss;
+    private int stripBg = 0xff17151f;
 
     /** 웹 화면의 필드화면 자리 (CSS 픽셀) → 필드 뷰를 그 자리에 (부모 뷰 기준 픽셀) */
     void setStripCss(double x, double y, double w, double h, int background) {
         runOnUiThread(() -> {
-            if (fieldView == null || getBridge() == null) return;
-            WebView wv = getBridge().getWebView();
-            float d = getResources().getDisplayMetrics().density;
-            int l = (int) Math.round(x * d) + wv.getLeft();
-            int t = (int) Math.round(y * d) + wv.getTop();
-            int r = (int) Math.round((x + w) * d) + wv.getLeft();
-            int b = (int) Math.round((y + h) * d) + wv.getTop();
-            fieldView.place(l, t, r - l, b - t, background);
+            stripCss = new double[] { x, y, w, h };
+            stripBg = background;
+            placeField();
         });
+    }
+
+    /** 알고 있는 띠 자리로 필드 뷰를 놓는다 (UI 스레드) */
+    private void placeField() {
+        if (fieldView == null || stripCss == null || getBridge() == null) return;
+        WebView wv = getBridge().getWebView();
+        if (wv == null) return;
+        float d = getResources().getDisplayMetrics().density;
+        double x = stripCss[0];
+        double y = stripCss[1];
+        int l = (int) Math.round(x * d) + wv.getLeft();
+        int t = (int) Math.round(y * d) + wv.getTop();
+        int r = (int) Math.round((x + stripCss[2]) * d) + wv.getLeft();
+        int b = (int) Math.round((y + stripCss[3]) * d) + wv.getTop();
+        fieldView.place(l, t, r - l, b - t, stripBg);
     }
 
     @Override
     public void onResume() {
         super.onResume();
         Field.appShowing = true;
-        if (fieldView != null) fieldView.resume();
+        if (fieldView != null) {
+            fieldView.resume();
+            placeField();
+        }
+        // 다시 열 때: 웹 화면에도 필드화면 자리를 몇 초 동안 다시 재어 달라고 (시스템 바 여백이 늦게 들어와도)
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView wv = getBridge().getWebView();
+            wv.post(() -> wv.evaluateJavascript("window.__calendarRpgFieldSettle && window.__calendarRpgFieldSettle()", null));
+        }
     }
 
     @Override

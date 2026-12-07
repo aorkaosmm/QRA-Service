@@ -1,13 +1,15 @@
 // 스프라이트 → 캔버스/이미지 변환 (캐시). 렌더러 전용.
 import { rasterize, flipX } from '../../shared/pixel.js';
 import {
-  UI_ICONS, CATEGORY_ICONS, ITEM_ICONS, WEAPON_ICONS, itemIconPalette, composeHero,
+  UI_ICONS, CATEGORY_ICONS, composeHero,
   CHEST_CLOSED, CHEST_OPEN, CHEST_PALETTE, CHEST_GOLD_PALETTE, POTION, POTION_PALETTE,
   GEM_ROWS, gemPalette, HORN, HORN_PALETTE, CHEST_RAID_PALETTE, MONSTER_COLORS, SLIME_FRAMES, SLIME_COLORS, CROWN, CROWN_PALETTE,
 } from '../../shared/sprites.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
 import { auraParts, jobLook, rgba } from '../../shared/job-looks.js';
 import { GEMS, GEM_ORDER } from '../../core/constants.js';
+import { itemArt, itemArtKey, ART, wornKey } from '../../shared/item-art.js';
+import { setFxParts, setFxOutline } from '../../shared/set-fx.js';
 
 const canvasCache = new Map();
 const urlCache = new Map();
@@ -51,6 +53,28 @@ export function silhouette(canvas, color = '#ffffff') {
   return c;
 }
 
+/**
+ * 그림 둘레 테두리 (한 색): 한 색으로 칠한 그림을 상하좌우로 px 픽셀씩 밀어 깐 뒤 그림 자리는 비운다 (풀세트 이펙트 테두리).
+ * 결과는 그림보다 사방 px 픽셀 큰 캔버스 → (그림 x - px, 그림 y - px)에 그린다. 안드로이드 FieldRenderer.outline 과 같은 방식.
+ */
+const outlineCache = new WeakMap();
+export function outlineCanvas(spr, color, px = 1) {
+  let m = outlineCache.get(spr);
+  if (!m) { m = new Map(); outlineCache.set(spr, m); }
+  const key = `${color}|${px}`;
+  if (m.has(key)) return m.get(key);
+  const sil = silhouette(spr, color);
+  const c = document.createElement('canvas');
+  c.width = spr.width + px * 2;
+  c.height = spr.height + px * 2;
+  const x = c.getContext('2d');
+  for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) x.drawImage(sil, dx * px, dy * px);
+  x.globalCompositeOperation = 'destination-out';
+  x.drawImage(spr, px, px);
+  m.set(key, c);
+  return c;
+}
+
 function spriteURL(key, rows, palette) {
   if (urlCache.has(key)) return urlCache.get(key);
   const url = spriteCanvas(rows, palette).toDataURL();
@@ -73,22 +97,34 @@ export function catIcon(category, scale = 2, cls = '') {
   return img(spriteURL(`cat:${category}`, d.rows, d.palette), 10, 10, scale, cls);
 }
 
+/** 장비 아이콘 HTML (16×16 도트, item-art.js — 장비마다 다른 그림). scale = 정수 배율 */
 export function itemIcon(item, scale = 3, cls = '') {
-  const wt = item.slot === 'weapon' ? item.weaponType || 'sword' : '';
-  const rows = wt && wt !== 'sword' ? WEAPON_ICONS[wt] : ITEM_ICONS[item.slot];
-  return img(spriteURL(`item:${item.slot}:${wt}:${item.rarity}`, rows, itemIconPalette(item.rarity)), 12, 12, scale, cls);
+  const a = itemArt(item);
+  return img(spriteURL(`ia:${itemArtKey(item)}`, a.rows, a.palette), ART, ART, scale, cls);
 }
 
-/** 무기 종류 아이콘 (직업 화면) */
+/** 장비 그림 캔버스 (상자 개봉 · 대장간 · 필드가 패널과 같은 그림을 쓴다) */
+export function itemCanvas(item, scale = 1) {
+  const a = itemArt(item);
+  return spriteCanvas(a.rows, a.palette, { scale, key: `ia:${itemArtKey(item)}` });
+}
+
+/** 분류마다 대표 모양 (무기 종류 아이콘 · 빈 칸 그림자) */
+const REP_ARCH = { sword: 1, bow: 2, gun: 3, staff: 6, helmet: 4, armor: 7, cape: 4 };
+
+/** 무기 종류 아이콘 (직업 화면): 그 무기의 대표 모양, 등급이 높을수록 좋은 재질 */
 export function weaponIcon(type, scale = 2, rarity = 'rare') {
-  const rows = type && type !== 'sword' ? WEAPON_ICONS[type] : ITEM_ICONS.weapon;
-  return img(spriteURL(`wicon:${type}:${rarity}`, rows, itemIconPalette(rarity)), 12, 12, scale);
+  const t = REP_ARCH[type] != null ? type : 'sword';
+  const grade = rarity === 'legendary' ? 2 : rarity === 'epic' ? 1 : 0;
+  return itemIcon({ slot: 'weapon', weaponType: t, base: `${t}-${REP_ARCH[t]}-${grade}`, rarity }, scale);
 }
 
+/** 빈 장비 칸 (흐린 그림자) */
 export function slotIcon(slot, scale = 3, cls = '') {
-  const rows = ITEM_ICONS[slot];
-  const ghost = { o: '#00000055', m: '#ffffff22', M: '#ffffff18', x: '#ffffff30', c: '#ffffff22', C: '#ffffff18', p: '#ffffff18', y: '#ffffff22' };
-  return img(spriteURL(`slot:${slot}`, rows, ghost), 12, 12, scale, cls);
+  const cat = slot === 'weapon' ? 'sword' : slot;
+  const a = itemArt({ slot, ...(slot === 'weapon' ? { weaponType: 'sword' } : {}), base: `${cat}-${REP_ARCH[cat] ?? 1}-0`, rarity: 'common' });
+  const ghost = Object.fromEntries(Object.keys(a.palette).map((k) => [k, k === 'o' ? '#00000055' : '#ffffff1c']));
+  return img(spriteURL(`slot:${slot}`, a.rows, ghost), ART, ART, scale, cls);
 }
 
 export function shopIcon(key, scale = 3) {
@@ -98,7 +134,7 @@ export function shopIcon(key, scale = 3) {
 }
 
 /** 용사 초상화를 캔버스에 그린다 (장비 반영) */
-export function drawHero(canvas, pose, gear, { scale = 3, flip = false, aura = null, t = 0 } = {}) {
+export function drawHero(canvas, pose, gear, { scale = 3, flip = false, aura = null, t = 0, setFx = null } = {}) {
   const c = composeHero(pose, gear);
   const sig = `hero:${pose}:${gearSig(gear)}`;
   const sprite = spriteCanvas(c.rows, c.palette, { scale, flip, key: sig });
@@ -107,11 +143,50 @@ export function drawHero(canvas, pose, gear, { scale = 3, flip = false, aura = n
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const dx = Math.round((canvas.width - sprite.width) / 2);
   const dy = canvas.height - sprite.height;
-  // 3차 직업: 발밑 오라 (필드와 같은 모양 — 뒤쪽 → 용사 → 앞쪽 고리)
+  // 3차 직업: 발밑 오라 (필드와 같은 모양 — 뒤쪽 → 용사 → 앞쪽 고리) · 풀세트 이펙트 (set-fx.js)
   const fx = dx + (flip ? 15 : 16) * scale;
   if (aura) drawAuraPx(ctx, fx, canvas.height, scale, aura, t, false);
+  if (setFx) {
+    drawSetFxPx(ctx, fx, canvas.height, scale, setFx, t, false);
+    // 풀세트 테두리 (세트 장식 색, 숨 쉬듯)
+    ctx.globalAlpha = setFxOutline(t);
+    ctx.drawImage(outlineCanvas(sprite, setFx.c1, scale), dx - scale, dy - scale);
+    ctx.globalAlpha = 1;
+  }
   ctx.drawImage(sprite, dx, dy);
   if (aura) drawAuraPx(ctx, fx, canvas.height, scale, aura, t, true);
+  if (setFx) drawSetFxPx(ctx, fx, canvas.height, scale, setFx, t, true);
+}
+
+/**
+ * 풀세트 이펙트를 캔버스 픽셀로 (패널 초상): fx = 발밑 가운데 x, by = 바닥 y, s = 도트 배율, fxDef = setFxOf() 결과.
+ * front = false 면 부드러운 빛 · 뒤쪽 도트, true 면 앞쪽 도트 (battle.js drawSetFx 와 같은 순서)
+ */
+export function drawSetFxPx(ctx, fx, by, s, fxDef, t, front) {
+  const P = setFxParts(fxDef.kind, t);
+  const col = (c) => (c ? fxDef.c2 : fxDef.c1);
+  if (!front) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const g of P.glows) {
+      const cx = fx + (g.x + 0.5) * s;
+      const cy = by - (g.y + 0.5) * s;
+      const r = g.r * s;
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      grad.addColorStop(0, rgba(col(g.c), g.a));
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+  for (const d of P.dots) {
+    if (d.front !== front) continue;
+    ctx.globalAlpha = d.a;
+    ctx.fillStyle = col(d.c);
+    ctx.fillRect(fx + Math.round(d.x) * s, by - (Math.round(d.y) + Math.max(1, Math.round(d.h))) * s, Math.max(1, Math.round(d.w)) * s, Math.max(1, Math.round(d.h)) * s);
+  }
+  ctx.globalAlpha = 1;
 }
 
 /**
@@ -147,7 +222,7 @@ export function drawAuraPx(ctx, fx, by, s, color, t, front) {
 
 export function gearSig(gear) {
   const w = gear.weapon ? (gear.weapon.type || gear.weapon.weaponType || 'sword')[0] : '';
-  return ['weapon', 'helmet', 'armor', 'cape'].map((s) => (gear[s] ? gear[s].rarity[0] : '-')).join('') + w + (gear.job ? `:${gear.job}` : '');
+  return ['weapon', 'helmet', 'armor', 'cape'].map((s) => (gear[s] ? gear[s].rarity[0] : '-')).join('') + w + (gear.job ? `:${gear.job}` : '') + `|${wornKey(gear)}`;
 }
 
 /* ── 던전 · 레이드 ─────────────────────────────── */

@@ -1,7 +1,7 @@
 // 대장간 무대: 화덕 불빛 아래 모루 위 장비를 망치로 내리친다. 결과마다 빛·불꽃·연기.
 // 가볍게: 작은 캔버스 하나, 화면에 붙어 있을 때만 그리고(초당 30번), 파티클은 60개까지.
 import { spriteCanvas } from '../shared/sprite-canvas.js';
-import { ITEM_ICONS, WEAPON_ICONS, itemIconPalette } from '../../shared/sprites.js';
+import { itemArt, itemArtKey } from '../../shared/item-art.js';
 
 const O = '#1a1423';
 const ANVIL = [
@@ -42,9 +42,10 @@ const CUBE_PAL = {
 const rand = (a, b) => a + Math.random() * (b - a);
 const ease = (t) => 1 - (1 - t) * (1 - t);
 
-function iconRows(item) {
-  if (item.slot === 'weapon' && item.weaponType && item.weaponType !== 'sword') return WEAPON_ICONS[item.weaponType];
-  return ITEM_ICONS[item.slot];
+/** 장비 그림 (16×16, 패널 아이콘과 같은 그림) */
+function itemSprite(item, S) {
+  const a = itemArt(item);
+  return spriteCanvas(a.rows, a.palette, { scale: S, key: `fs-ia:${itemArtKey(item)}:${S}` });
 }
 
 export class ForgeStage {
@@ -256,8 +257,8 @@ export class ForgeStage {
       this.light(c.x, c.y - 8, 16 + this.flash * 10, this.glow, glowA);
       let lift = 0;
       if (this.fx && (this.fx.kind === 'success' || this.fx.kind === 'up' || this.fx.kind === 'awaken')) lift = Math.round(Math.sin(Math.min(1, this.fx.t / 0.6) * Math.PI) * 6);
-      const icon = spriteCanvas(iconRows(this.item), itemIconPalette(this.item.rarity), { scale: S, key: `fs-item:${this.item.slot}:${this.item.weaponType || ''}:${this.item.rarity}:${S}` });
-      ctx.drawImage(icon, (c.x - 6) * S, (c.y - 13 - lift) * S);
+      const icon = itemSprite(this.item, S);
+      ctx.drawImage(icon, (c.x - 8) * S, (c.y - 17 - lift) * S);
       if (this.fx && this.fx.kind === 'drop') {
         ctx.fillStyle = `rgba(26,20,35,${Math.max(0, 1 - this.fx.t / 1.2)})`;
         ctx.fillRect((c.x - 1) * S, (c.y - 12) * S, S, 4 * S);
@@ -303,9 +304,9 @@ export class ForgeStage {
       const p = Math.min(1, sw.t / sw.dur);
       const x = 24 + ease(p) * (c.x - 6 - 24);
       if (this.matItem) {
-        const icon = spriteCanvas(iconRows(this.matItem), itemIconPalette(this.matItem.rarity), { scale: S, key: `fs-item:${this.matItem.slot}:${this.matItem.weaponType || ''}:${this.matItem.rarity}:${S}` });
+        const icon = itemSprite(this.matItem, S);
         ctx.globalAlpha = 1 - p * 0.6;
-        ctx.drawImage(icon, x * S, (c.y - 13 - Math.sin(p * Math.PI) * 10) * S);
+        ctx.drawImage(icon, (x - 2) * S, (c.y - 17 - Math.sin(p * Math.PI) * 10) * S);
         ctx.globalAlpha = 1;
       }
       this.light(x + 6, c.y - 8, 10, '#7fe3ff', 0.5);

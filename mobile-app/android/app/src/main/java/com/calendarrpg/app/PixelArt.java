@@ -98,6 +98,9 @@ final class PixelArt {
         }
         String job = jobId(gear);
         if (job != null) sb.append(':').append(job);
+        // 장착 장비 그림 열쇠 (item-art.js wornKey): 같은 등급이라도 장비가 다르면 색이 다르다
+        String look = gear.isNull("look") ? "" : gear.optString("look", "");
+        if (!look.isEmpty()) sb.append('#').append(look);
         return sb.toString();
     }
 
@@ -148,6 +151,10 @@ final class PixelArt {
         } else {
             for (char k : new char[]{'1', '2', '3', '4', '5', '6'}) pal.put(k, Color.TRANSPARENT);
         }
+        // 장착한 장비의 그림 색 (item-art.js wornColors → fieldSetup 의 gear.colors):
+        // 투구(h H j) · 갑옷(a A q) · 망토(c C) · 무기(1~5)가 아이콘과 같은 색 (composeHero 처럼 무기 색 다음, 직업 망토 전)
+        JSONObject worn = gear == null ? null : gear.optJSONObject("colors");
+        if (worn != null) pal.putAll(palette(worn));
         // 2차 이상 직업: 망토 색 · 등 문양 (composeHero 처럼 맨 나중에)
         JSONObject cape = capePalette(c, gear);
         if (cape != null) pal.putAll(palette(cape));

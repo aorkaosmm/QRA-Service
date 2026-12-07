@@ -74,7 +74,7 @@ function buyTab(ctx) {
         <button class="btn small gold" data-act="au-buy" data-id="${esc(l.id)}" ${s.hero.gold < l.price ? 'disabled' : ''}>구매</button></li>`;
     }
     const it = l.item;
-    return `<li class="au-row" data-act="au-view" data-id="${esc(l.id)}">${itemIcon(it, 3)}
+    return `<li class="au-row" data-act="au-view" data-id="${esc(l.id)}">${itemIcon(it, 2)}
       <div class="au-info"><b class="t-${it.rarity}">${esc(it.name)}${it.raid ? ' <span class="raid-chip">레이드</span>' : ''}</b><small>${RARITIES[it.rarity].label} · ${slotLabel(it)} · Lv ${it.level} · ${statLine(it)}</small><small>${esc(l.seller)}</small></div>
       <div class="au-price">${deal(l.price, marketValue(it))}<b>${fmt(l.price)}G</b></div>
       <button class="btn small gold" data-act="au-buy" data-id="${esc(l.id)}" ${s.hero.gold < l.price ? 'disabled' : ''}>구매</button></li>`;
@@ -120,7 +120,7 @@ function openSellModal(ctx, { item = null, gem = null }) {
   const value = item ? marketValue(item) : unit * Math.min(10, maxQty);
   openModal(`
     <h3>${uiIcon('coin', 1)} 경매장에 올리기</h3>
-    <div class="au-sell-head">${item ? itemIcon(item, 4) : gemIcon(gem, 4)}
+    <div class="au-sell-head">${item ? itemIcon(item, 3) : gemIcon(gem, 4)}
       <div>${item ? `<b class="t-${item.rarity}">${esc(item.name)}</b><small class="muted">${RARITIES[item.rarity].label} · ${slotLabel(item)} · Lv ${item.level}<br>${statLine(item)}</small>` : `<b>${GEMS[gem].label}</b><small class="muted">보유 ${fmt(maxQty)}개 · 시세 개당 ${unit}G</small>`}</div></div>
     ${gem ? `<label class="field"><span>개수</span><input id="au-qty" type="number" min="1" max="${maxQty}" value="${Math.min(10, maxQty)}"></label>` : ''}
     <label class="field"><span>가격 (G)</span><input id="au-price" type="number" min="1" max="${AUCTION.maxPrice}" value="${value}"></label>
@@ -172,7 +172,7 @@ function mineTab(ctx) {
   const s = ctx.state;
   const now = Date.now();
   const rows = s.auction.listings.map((l) => `
-    <li class="au-row">${l.kind === 'gem' ? gemIcon(l.gem, 3) : itemIcon(l.item, 3)}
+    <li class="au-row">${l.kind === 'gem' ? gemIcon(l.gem, 3) : itemIcon(l.item, 2)}
       <div class="au-info"><b class="${l.kind === 'item' ? `t-${l.item.rarity}` : ''}">${esc(l.kind === 'gem' ? `${GEMS[l.gem].label} ×${l.qty}` : l.item.name)}</b>
         <small>${fmt(l.price)}G · 남은 시간 ${left(l.expiresAt - now)} · 시세 ${fmt(l.value)}G</small></div>
       <button class="btn small ghost" data-act="au-cancel" data-id="${l.id}">취소</button></li>`).join('');
@@ -183,7 +183,7 @@ function mineTab(ctx) {
 function mailTab(ctx) {
   const s = ctx.state;
   const rows = [...s.auction.mailbox].reverse().map((m) => {
-    const ico = m.kind === 'gold' ? uiIcon('coin', 3) : m.kind === 'gem' ? gemIcon(m.gem, 3) : itemIcon(m.item, 3);
+    const ico = m.kind === 'gold' ? uiIcon('coin', 3) : m.kind === 'gem' ? gemIcon(m.gem, 3) : itemIcon(m.item, 2);
     const what = m.kind === 'gold' ? `+${fmt(m.amount)}G` : m.kind === 'gem' ? `${GEMS[m.gem].label} ×${m.qty}` : esc(m.item.name);
     return `<li class="au-row">${ico}<div class="au-info"><b>${what}</b><small>${esc(m.text)}</small></div>
       <button class="btn small primary" data-act="au-claim" data-id="${m.id}">받기</button></li>`;

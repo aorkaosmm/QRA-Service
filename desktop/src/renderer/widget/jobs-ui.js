@@ -168,7 +168,7 @@ function celebrate(ctx, ev) {
         <div>${uiIcon('star', 2)} 보너스 ${bonusLine(job.bonus)}</div>
         <div>${uiIcon('flame', 2)} 필살기 「${esc(job.skill.name)}」 ×${job.skill.mult}</div>
         <div class="job-kit">${skillLines(job)}</div>
-        ${ev.item ? `<button class="btn small ghost t-${ev.item.rarity}" data-a="weapon">${itemIcon(ev.item, 2)} ${esc(ev.item.name)} 획득 · 장착 (자세히)</button>` : ''}
+        ${ev.item ? `<button class="btn small ghost t-${ev.item.rarity}" data-a="weapon">${itemIcon(ev.item, 1)} ${esc(ev.item.name)} 획득 · 장착 (자세히)</button>` : ''}
       </div>
       <div class="muted small">전투력 ${fmt(combatPower(ctx.state))} · 가방의 ${heroStats(ctx.state).job ? WEAPON_LABELS[job.weapon] : '무기'}만 장착할 수 있어요</div>
       <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok" autofocus>확인</button></div>

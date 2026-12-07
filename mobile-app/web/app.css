@@ -29,6 +29,9 @@ body { -webkit-tap-highlight-color: transparent; }
 }
 #app .titlebar { order: 0; padding-top: calc(8px + var(--safe-t)); -webkit-app-region: none; }
 #app #view { order: 1; overscroll-behavior: contain; }
+/* 맨 위 용사 정보 줄은 용사 묶음에서만. 다른 묶음에서는 작은 탭 줄이 맨 위 (상태 표시줄 여백만큼 비운다) */
+#app[data-group]:not([data-group="hero"]) .titlebar { display: none; }
+#app[data-group]:not([data-group="hero"]) #subtabs { padding-top: calc(6px + var(--safe-t)); }
 #battle-strip {
   order: 2;
   position: relative;
@@ -47,6 +50,7 @@ body { -webkit-tap-highlight-color: transparent; }
 html.native-field, html.native-field body, html.native-field #app.frame { background: transparent; }
 html.native-field #app .titlebar { background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 90%, var(--bg)), var(--bg)); }
 html.native-field #app #view { background: var(--bg); }
+html.native-field #app .subtabs { background: color-mix(in srgb, var(--panel) 72%, var(--bg)); }
 html.native-field #battle-strip { background: transparent; }
 html.native-field #battle-strip #stage { display: none; }
 #app .tabs {

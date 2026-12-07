@@ -7,6 +7,7 @@ import { fieldBossWindow } from '../../core/adventure.js';
 import { resolveApi } from '../shared/api.js';
 import { uiIcon, drawHero } from '../shared/sprite-canvas.js';
 import { jobLook, jobTitle, jobTitleColor } from '../../shared/job-looks.js';
+import { setFxOf } from '../../shared/set-fx.js';
 import { setSoundEnabled, sfx } from '../shared/sfx.js';
 import { esc, toast, floatText, isModalOpen } from './ui.js';
 import { openChest, chestKindFor } from './chest-open.js';
@@ -165,6 +166,11 @@ async function main() {
   $('btn-min').addEventListener('click', () => api.windowCmd('minimize'));
   $('btn-close').addEventListener('click', () => api.windowCmd('hide'));
   $('hero-portrait').addEventListener('click', () => switchTab('bag'));
+  // 용사 묶음이 아닐 때 머리말 자리: Windows 는 창을 끌 손잡이 · 창 버튼만 남은 얇은 줄 (용사 정보는 용사 묶음에서)
+  const brand = document.createElement('div');
+  brand.className = 'app-brand';
+  brand.innerHTML = `${uiIcon('calendar', 1)}<span>Calendar RPG</span>`;
+  $('hero-portrait').before(brand);
   if (ctx.isWeb) {
     document.querySelector('.win-btns').style.display = 'none';
     $('resize-grip').style.display = 'none';
@@ -199,21 +205,21 @@ async function main() {
       const st = heroStats(ctx.state);
       const job = st.job ? st.job.id : null;
       frame++;
-      look = { gear: { ...st.gear, job }, aura: jobLook(job).aura, pose: frame % 9 === 0 ? 'blink' : frame % 2 ? 'idle1' : 'idle0' };
+      look = { gear: { ...st.gear, job }, aura: jobLook(job).aura, setFx: setFxOf(st.gear), pose: frame % 9 === 0 ? 'blink' : frame % 2 ? 'idle1' : 'idle0' };
     }
-    const { gear, aura, pose } = look;
+    const { gear, aura, setFx, pose } = look;
     const t = performance.now() / 1000;
     const s2 = Math.max(1, Math.round(2 * dpr()));
     if (portrait.width !== 32 * s2) { portrait.width = 32 * s2; portrait.height = 24 * s2; }
-    drawHero(portrait, pose, gear, { scale: s2, aura, t });
+    drawHero(portrait, pose, gear, { scale: s2, aura, t, setFx });
     document.querySelectorAll('canvas[data-hero]').forEach((c) => {
       const s3 = Math.max(1, Math.round(3 * dpr()));
       if (c.width !== 32 * s3) { c.width = 32 * s3; c.height = 24 * s3; }
-      drawHero(c, pose, gear, { scale: s3, aura, t });
+      drawHero(c, pose, gear, { scale: s3, aura, t, setFx });
     });
   }
   setInterval(drawPortraits, 550);
-  setInterval(() => { if (look && look.aura && !document.hidden) drawPortraits(false); }, 100);
+  setInterval(() => { if (look && (look.aura || look.setFx) && !document.hidden) drawPortraits(false); }, 100);
 
   function renderHeader() {
     const s = ctx.state;
@@ -309,6 +315,8 @@ async function main() {
       </button>`;
     }).join('');
     subEl.dataset.group = cur.key;
+    // 맨 위 용사 정보(초상 · 레벨 · 경험치 · 체력 · 골드)는 용사 묶음에서만 보인다 (widget.css · app.css)
+    $('app').dataset.group = cur.key;
     subEl.style.setProperty('--n', String(cur.subs.length));
     subEl.innerHTML = cur.subs.map((k) => {
       const t = SUBS[k];

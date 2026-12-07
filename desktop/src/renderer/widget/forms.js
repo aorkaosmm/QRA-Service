@@ -340,7 +340,7 @@ export function itemCardHtml(ctx, item, { compare = null, compact = false } = {}
   return `
     <div class="icard rc-${item.rarity} ${item.uid ? 'is-unique' : ''} ${item.set || item.raid ? 'is-set' : ''} ${compact ? 'compact' : ''}">
       <div class="item-head">
-        <div class="frame-ico">${itemIcon(item, compact ? 3 : 4)}</div>
+        <div class="frame-ico">${itemIcon(item, compact ? 2 : 3)}</div>
         <div>
           <div class="nm t-${item.rarity}">${esc(enhLabel(item) + item.name)}</div>
           <div class="sub"><b class="t-${item.rarity}">${RARITIES[item.rarity].label}</b> · ${esc(tags)}</div>

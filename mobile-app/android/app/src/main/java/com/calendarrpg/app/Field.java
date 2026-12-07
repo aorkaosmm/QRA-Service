@@ -280,6 +280,10 @@ final class Field {
         float x, y = H + 8, vy, t, openT;
         boolean landed;
         String state = "closed", slot = "weapon", weaponType = "", rarity = "common", name = "";
+        /** 장비 그림 (item-art.js 가 만든 16×16 격자 + 팔레트, 패널 아이콘과 같은 그림) */
+        String artKey = "";
+        JSONArray artRows;
+        JSONObject artPal;
     }
 
     static final class Part {
@@ -423,6 +427,9 @@ final class Field {
     float crit = 0.05f, critMult = 1.8f, spawnMin = 6, spawnMax = 12;
     String name = "용사", chatter = "오늘도 힘내요!";
     JSONObject gear = new JSONObject();
+    // 풀세트 이펙트 (set-fx.js setFxOf → gear.setFx): 무늬 · 세트 장식 색 · 보석 색. 풀세트가 아니면 null
+    String setFxKind;
+    int setFxC1, setFxC2;
     // 직업 · 장비가 정한 전투 방식 (heroStats 와 같은 값): 기본 공격, 무기 계열별 공격(파티원), 패시브, 원소 빛깔, 자동 시전 스킬
     SkillFx.Attack attack = SkillFx.Attack.sword();
     final java.util.Map<String, SkillFx.Attack> attacks = new java.util.HashMap<>();
@@ -2432,6 +2439,12 @@ final class Field {
         c.weaponType = item.optString("weaponType", "");
         c.rarity = item.optString("rarity", "common");
         c.name = item.optString("name", "");
+        JSONObject art = item.optJSONObject("art");
+        if (art != null && art.optJSONArray("rows") != null) {
+            c.artRows = art.optJSONArray("rows");
+            c.artPal = art.optJSONObject("palette");
+            c.artKey = item.optString("artKey", c.slot + "|" + c.rarity);
+        }
         chests.add(c);
     }
 
@@ -3465,7 +3478,14 @@ final class Field {
         // 앱이 아직 받아 가지 않은 동전(rCoins)은 앱의 남은 수에 안 들어 있다
         if (o.has("coinsLeft")) coinsLeft = Math.max(0, o.optInt("coinsLeft", coinsLeft) - rCoins);
         JSONObject g = o.optJSONObject("gear");
-        if (g != null) gear = g;
+        if (g != null) {
+            gear = g;
+            JSONObject fx = g.optJSONObject("setFx");
+            String kind = fx == null ? "" : fx.optString("kind", "");
+            setFxKind = kind.isEmpty() ? null : kind;
+            setFxC1 = fx == null ? 0 : PixelArt.color(fx.optString("c1", null));
+            setFxC2 = fx == null ? 0 : PixelArt.color(fx.optString("c2", null));
+        }
         JSONObject sp = o.optJSONObject("spawn");
         if (sp != null) {
             spawnMin = (float) sp.optDouble("min", spawnMin);

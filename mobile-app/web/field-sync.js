@@ -8,8 +8,34 @@ import { activityNow, buildPlace, chatterText } from '../../desktop/src/renderer
 import { ATTACKS, autoSkillOf, elemGlow } from '../../desktop/src/core/skills.js';
 import { fieldProgress, monsterById, MONSTER_PROJ } from '../../desktop/src/core/field-stages.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../desktop/src/shared/monsters.js';
+import { itemArt, itemArtKey, wornColors, wornKey } from '../../desktop/src/shared/item-art.js';
+import { setFxOf } from '../../desktop/src/shared/set-fx.js';
 
 const SLOTS = ['weapon', 'helmet', 'armor', 'cape'];
+
+/** 웹 색 '#rrggbb(aa)' → 안드로이드 색 '#aarrggbb' (Color.parseColor 는 8자리를 AARRGGBB 로 읽는다) */
+export const argb = (c) => {
+  const h = String(c).replace('#', '');
+  return h.length === 8 ? `#${h.slice(6)}${h.slice(0, 6)}` : `#ff${h}`;
+};
+
+/**
+ * 필드 용사가 입은 모습: 부위별 등급 · 무기 종류 · 직업(2차 망토 · 3차 오라)
+ * + 장착 장비 그림 색(colors: 용사 그림 글자 → 색, item-art.js wornColors) · 모습 열쇠(look, 그림 캐시용)
+ * + 풀세트 이펙트(setFx: 무늬 · 장식 색 · 보석 색, set-fx.js setFxOf. 풀세트가 아니면 null).
+ * 필드 설정(fieldSetup)과 위젯 요약(app.js)이 같이 쓴다 → 어느 화면이든 같은 모습.
+ */
+export function gearForField(st) {
+  const gear = {};
+  for (const slot of SLOTS) gear[slot] = st.gear[slot] ? st.gear[slot].rarity : null;
+  gear.weaponType = st.gear.weapon ? st.gear.weapon.weaponType || 'sword' : null;
+  gear.job = st.job ? st.job.id : null;
+  gear.colors = Object.fromEntries(Object.entries(wornColors(st.gear)).map(([k, v]) => [k, argb(v)]));
+  gear.look = wornKey(st.gear);
+  const fx = setFxOf(st.gear);
+  gear.setFx = fx ? { kind: fx.kind, c1: argb(fx.c1), c2: argb(fx.c2) } : null;
+  return gear;
+}
 
 /** 자동 시전 스킬 → 필드가 움직일 모양 (이름 · 메커니즘 · 색 · 재사용 대기 · 배율 · 닿는 거리) */
 export const autoForField = (a) => ({
@@ -53,11 +79,8 @@ export function stageForField(s) {
  */
 export function fieldSetup(s, now = Date.now()) {
   const st = heroStats(s);
-  const gear = {};
-  for (const slot of SLOTS) gear[slot] = st.gear[slot] ? st.gear[slot].rarity : null;
-  gear.weaponType = st.gear.weapon ? st.gear.weapon.weaponType || 'sword' : null;
-  // 직업: 2차 망토 · 3차 발밑 오라 (sprites.json 의 jobs 표)
-  gear.job = st.job ? st.job.id : null;
+  // 장비 모습 · 직업(2차 망토 · 3차 발밑 오라) · 풀세트 이펙트
+  const gear = gearForField(st);
   const today = dayKey(now, s.settings.dayStartHour);
   const used = s.daily && s.daily.day === today ? s.daily.coins : 0;
   const rate = BATTLE.spawnRates[s.settings.spawnRate] || BATTLE.spawnRates.normal;
@@ -133,7 +156,16 @@ function currentActivity(s, fight, now = Date.now()) {
   return { key: a.key, sig, build: () => placeForField(buildPlace(s, a)) };
 }
 
-const itemOf = (it) => (it ? { slot: it.slot, rarity: it.rarity, weaponType: it.weaponType || '', name: it.name || '' } : null);
+/** 장비 → 필드가 보여 줄 모양 (상자에서 떠오르는 그림 = 패널 아이콘과 같은 item-art 그림) */
+const itemOf = (it) => {
+  if (!it) return null;
+  const a = itemArt(it);
+  const used = Object.entries(a.palette).filter(([k]) => a.rows.some((r) => r.includes(k)));
+  return {
+    slot: it.slot, rarity: it.rarity, weaponType: it.weaponType || '', name: it.name || '',
+    artKey: itemArtKey(it), art: { rows: a.rows, palette: Object.fromEntries(used.map(([k, v]) => [k, argb(v)])) },
+  };
+};
 
 /** 앱에서 생긴 일 → 필드가 보여 줄 일 */
 export function fieldEvents(ev) {
@@ -237,9 +269,10 @@ export function startFieldSync({ api, bridge, getState, strip }) {
     }
   };
 
-  // 필드화면 자리 (CSS 픽셀, 테두리 안쪽)와 앱 바탕색
-  const sendRect = () => {
+  // 필드화면 자리 (CSS 픽셀, 테두리 안쪽)와 앱 바탕색. force = 같은 자리여도 다시 (다시 열었을 때 네이티브가 놓친 경우)
+  const sendRect = (force = false) => {
     if (!strip) return;
+    if (force === true) rectSig = '';
     const b = strip.getBoundingClientRect();
     const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#17151f';
     const rect = {
@@ -264,10 +297,58 @@ export function startFieldSync({ api, bridge, getState, strip }) {
       const f = window.__calendarRpgFight;
       if (r && r.hit === 'boss' && f && f.tap && f.key === actKey) f.tap();
     });
-    if (window.ResizeObserver) new ResizeObserver(sendRect).observe(strip);
   }
-  window.addEventListener('resize', sendRect);
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', sendRect);
+
+  // 자리 맞추기: 앱을 처음 켜거나 다시 열 때 시스템 바 여백(--safe-area-inset-*) · 글꼴이 늦게 들어오면
+  // 아래 탭이 두꺼워져 필드화면 띠가 위로 올라가는데, 띠 크기는 그대로라 띠만 지켜봐서는 놓친다
+  // (그러면 네이티브 필드가 예전 자리에 남아 아래 탭에 가려진다).
+  // → 화면을 나누는 줄(용사 정보 · 작은 탭 · 본문 · 띠 · 아래 탭) 모두의 바깥 크기를 지켜보고,
+  //   켤 때 · 다시 열 때는 몇 초 동안 매 프레임 다시 잰다.
+  let settleUntil = 0;
+  let settleRaf = 0;
+  const settle = (ms = 3000) => {
+    sendRect(true);
+    settleUntil = Math.max(settleUntil, performance.now() + ms);
+    for (const t of [80, 250, 600, 1200, 2500]) setTimeout(() => sendRect(), t);
+    if (settleRaf || !window.requestAnimationFrame) return;
+    const step = () => {
+      sendRect();
+      settleRaf = performance.now() < settleUntil ? requestAnimationFrame(step) : 0;
+    };
+    settleRaf = requestAnimationFrame(step);
+  };
+  if (strip && window.ResizeObserver) {
+    const ro = new ResizeObserver(() => sendRect());
+    const watch = (el) => {
+      try {
+        ro.observe(el, { box: 'border-box' });
+      } catch {
+        ro.observe(el);
+      }
+    };
+    const frame = strip.parentElement;
+    watch(document.documentElement);
+    if (frame) {
+      watch(frame);
+      for (const el of frame.children) watch(el);
+      // 나중에 생기는 줄도 (작은 탭 줄 등)
+      if (window.MutationObserver) {
+        new MutationObserver((list) => {
+          for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) watch(n);
+          sendRect();
+        }).observe(frame, { childList: true });
+      }
+    }
+  }
+  window.addEventListener('resize', () => sendRect());
+  window.addEventListener('orientationchange', () => settle());
+  window.addEventListener('pageshow', () => settle());
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => sendRect());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') settle();
+  });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => settle(1000)).catch(() => {});
+  window.__calendarRpgFieldSettle = () => settle();
 
   api.onState(() => {
     sendSetup();
@@ -277,7 +358,7 @@ export function startFieldSync({ api, bridge, getState, strip }) {
     for (const ev of events) for (const out of fieldEvents(ev)) call('fieldEvent', { event: out });
   });
 
-  sendRect();
+  settle();
   sendSetup();
   sendActivity();
   setInterval(() => {
@@ -287,9 +368,10 @@ export function startFieldSync({ api, bridge, getState, strip }) {
   setInterval(() => {
     if (document.visibilityState !== 'hidden') take();
   }, 500);
+  // 혹시 놓친 자리 바뀜도 1초 안에 (같은 자리면 아무것도 보내지 않는다)
   setInterval(() => {
-    sendSetup();
-    sendRect();
-  }, 15000);
-  return { take, sendRect, sendSetup, sendActivity };
+    if (document.visibilityState !== 'hidden') sendRect();
+  }, 1000);
+  setInterval(sendSetup, 15000);
+  return { take, sendRect, settle, sendSetup, sendActivity };
 }

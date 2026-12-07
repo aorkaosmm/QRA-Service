@@ -14,10 +14,10 @@ import { dayKey, addDays, parseKey, formatKo, timeToMinutes } from '../../deskto
 import {
   dailiesForDay, isDailyDone, tasksForDay, isTaskDone, taskColor, timedItemsForDay,
 } from '../../desktop/src/core/selectors.js';
-import { WEEKDAYS_KO, SLOT_ORDER } from '../../desktop/src/core/constants.js';
+import { WEEKDAYS_KO } from '../../desktop/src/core/constants.js';
 import { toast } from '../../desktop/src/renderer/widget/ui.js';
 import { widgetDeco } from '../../desktop/src/renderer/widget/deco-look.js';
-import { startFieldSync } from './field-sync.js';
+import { startFieldSync, gearForField } from './field-sync.js';
 
 const SAVE_KEY = 'calendar_rpg_save';
 const SNAPSHOT_KEY = 'widget_snapshot';
@@ -49,9 +49,8 @@ function buildSnapshot(state, hp) {
     const d = addDays(start, i);
     return { day: d, d: parseKey(d).getDate(), wd: WEEKDAYS_KO[i], today: d === today, dots: tasksForDay(state, d).slice(0, 3).map((t) => taskColor(state, t)) };
   });
-  const gear = {};
-  for (const slot of SLOT_ORDER) gear[slot] = st.gear[slot] ? st.gear[slot].rarity : null;
-  gear.weaponType = st.gear.weapon ? st.gear.weapon.weaponType || 'sword' : null;
+  // 필드 설정과 같은 장비 모습 (예전 버전에서 올라와 필드 설정이 아직 없을 때 필드가 이걸로 용사를 그린다)
+  const gear = gearForField(st);
   return {
     v: 1,
     updatedAt: Date.now(),
@@ -268,7 +267,8 @@ function scheduleNotifications(state) {
   scheduleNotifications(state);
 
   if (native) {
-    App.addListener('resume', () => { handlePending(); restoreOverlay(); if (field) { field.sendRect(); field.take(); } });
+    // 다시 열 때: 시스템 바 여백이 늦게 다시 들어와도 필드화면 자리를 몇 초 동안 계속 맞춘다
+    App.addListener('resume', () => { handlePending(); restoreOverlay(); if (field) { field.settle(); field.take(); } });
     App.addListener('pause', () => { if (field) field.take(); syncWidgets(state, hp, { now: true }); });
     // 뒤로 가기: 창 닫기 → 관리자 편집기 · 던전 전투 화면 → 일정 › 캘린더 → 앱 내리기
     App.addListener('backButton', () => {

@@ -12,6 +12,10 @@ import { bossMoveAt } from '../../desktop/src/core/boss-moves.js';
 import { ATTACKS, allJobSkills } from '../../desktop/src/core/skills.js';
 import { buildPlace } from '../../desktop/src/renderer/battle/activity.js';
 import { fieldSetup, placeForField, autoForField } from '../web/field-sync.js';
+import { createRng } from '../../desktop/src/core/rng.js';
+import { setItem, raidItem, generateItem } from '../../desktop/src/core/items.js';
+import { SETS } from '../../desktop/src/core/item-db.js';
+import { setFxParts, setFxOutline, SET_FX_KINDS, THEME_FX, RAID_FX } from '../../desktop/src/shared/set-fx.js';
 
 const OUT = fileURLToPath(new URL('../android/app/src/test/resources/', import.meta.url));
 const NOW = new Date(2026, 10, 28, 21, 1, 0).getTime();
@@ -56,6 +60,37 @@ for (let n = 1; n <= 10; n++) {
 }
 writeFileSync(`${OUT}stages-from-app.json`, `${JSON.stringify({ stages })}\n`);
 
+// 풀세트 이펙트: 무늬 16가지의 여러 순간 (SetFx.parts 가 setFxParts 와 같은 장면을 만드는지)
+// + 세트 4부위 · 레이드 세트 4부위 · 세트 3부위(이펙트 없음)를 낀 용사의 필드 설정 (gear.colors · gear.look · gear.setFx)
+const FX_T = [0, 0.37, 1.234, 7.77, 59.9, 1234.567];
+const fxParts = {};
+for (const kind of SET_FX_KINDS) fxParts[kind] = FX_T.map((t) => ({ t, ...setFxParts(kind, t) }));
+const SLOTS4 = ['weapon', 'helmet', 'armor', 'cape'];
+const dressed = (items) => {
+  const t = createInitialState(NOW, { seed: 'fixture-seed' });
+  t.hero.level = 60;
+  t.hero.maxLevelReached = 60;
+  for (const it of items) {
+    t.inventory.push(it);
+    t.hero.equipment[it.slot] = it.id;
+  }
+  return fieldSetup(t, NOW);
+};
+const frng = createRng('set-fx-fixture');
+const fireSet = SETS.find((x) => x.theme === 'fire');
+const setPieces = SLOTS4.map((slot) => setItem(frng, fireSet.pieces.find((x) => x.slot === slot), 60));
+const raidPieces = SLOTS4.map((slot) => raidItem(frng, { tier: 4, level: 60, rarity: 'legendary', slot, weaponPref: 'sword', now: NOW }));
+const plainHelmet = generateItem(frng, { level: 60, rarity: 'epic', slot: 'helmet', now: NOW });
+const setFx = {
+  parts: fxParts,
+  outline: FX_T.map((t) => ({ t, a: setFxOutline(t) })),
+  full: { setup: dressed(setPieces), kind: THEME_FX[fireSet.theme], set: fireSet.id },
+  raid: { setup: dressed(raidPieces), kind: RAID_FX[4] },
+  partial: { setup: dressed([setPieces[0], plainHelmet, setPieces[2], setPieces[3]]) },
+};
+writeFileSync(`${OUT}setfx-from-app.json`, `${JSON.stringify(setFx)}\n`);
+
+console.log(`setfx-from-app.json: 무늬 ${SET_FX_KINDS.length}가지 × ${FX_T.length}순간 · 풀세트 ${setFx.full.setup.gear.setFx && setFx.full.setup.gear.setFx.kind} · 레이드 ${setFx.raid.setup.gear.setFx && setFx.raid.setup.gear.setFx.kind} · 3부위 ${setFx.partial.setup.gear.setFx}`);
 console.log(`raid-from-app.json: 자동 시전 ${activity.casts.length}번 · 파티원 ${activity.allies.length}명 · 스킬 ${setup.autos.length}개 (${setup.attack.kind}/${setup.attack.proj})`);
 console.log(`skills-from-app.json: 스킬 ${skills.autos.length}개`);
 console.log(`stages-from-app.json: ${stages.map((x) => `${x.stage.n}:${x.stage.boss.skill.kind}(${x.stage.kills})`).join(' ')}`);

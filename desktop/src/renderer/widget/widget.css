@@ -76,6 +76,26 @@ html, body { background: transparent; overflow: hidden; }
 .bar.ok { --fill: var(--ok); }
 
 .win-btns { align-self: flex-start; display: flex; gap: 2px; -webkit-app-region: no-drag; }
+
+/* 용사 정보(초상 · 레벨 · 경험치 · 체력 · 골드)는 용사 묶음에서만.
+   다른 묶음에서는 창을 끌 손잡이 · 창 버튼만 남은 얇은 줄 (안드로이드 · 브라우저는 줄째 숨김: app.css) */
+.app-brand { display: none; }
+#app[data-group]:not([data-group="hero"]) .titlebar { padding: 3px 6px 3px 10px; }
+#app[data-group]:not([data-group="hero"]) #hero-portrait,
+#app[data-group]:not([data-group="hero"]) .hero-info { display: none; }
+#app[data-group]:not([data-group="hero"]) .app-brand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-family: var(--font-small);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+#app[data-group]:not([data-group="hero"]) .win-btns { align-self: center; }
 .icon-btn {
   display: inline-grid;
   place-items: center;

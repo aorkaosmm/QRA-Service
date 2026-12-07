@@ -21,6 +21,7 @@ import { DECO_CATS, DECO_ITEMS, DECO_EXCHANGE, exchangeLeft } from '../../core/d
 import { dayKey } from '../../core/dates.js';
 import { itemIcon, gemIcon, uiIcon, drawHero } from '../shared/sprite-canvas.js';
 import { jobLook } from '../../shared/job-looks.js';
+import { setFxOf } from '../../shared/set-fx.js';
 import { esc, toast, confirmDialog } from '../widget/ui.js';
 
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
@@ -295,7 +296,7 @@ export function mountEditor(root, { api, state, onClose, standalone = false }) {
       const sc = Math.max(1, Math.round(2 * Math.max(1, window.devicePixelRatio || 1)));
       cv.width = 32 * sc;
       cv.height = 24 * sc;
-      drawHero(cv, 'idle0', { ...st.gear, job: st.job ? st.job.id : null }, { scale: sc, aura: st.job ? jobLook(st.job.id).aura : null, t: 0.6 });
+      drawHero(cv, 'idle0', { ...st.gear, job: st.job ? st.job.id : null }, { scale: sc, aura: st.job ? jobLook(st.job.id).aura : null, t: 0.6, setFx: setFxOf(st.gear) });
     }
     $('[data-live="xpmax"]').textContent = `0~${fmt(xpToNext(s.hero.level) - 1)}`;
     $('[data-live="jobnow"]').textContent = `지금: ${jobPathName(s.job.path)}`;

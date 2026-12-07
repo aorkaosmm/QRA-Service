@@ -76,7 +76,7 @@ function itemCard(ctx, it) {
   return `
     <div class="fg-card rc-${it.rarity} ${recent ? `anim-${recent.result}` : ''}">
       ${recent ? `<div class="fg-burst ${recent.result}">${esc(recent.text)}</div>` : ''}
-      <div class="fg-ico">${itemIcon(it, 4)}</div>
+      <div class="fg-ico">${itemIcon(it, 3)}</div>
       <div class="fg-info">
         <b class="t-${it.rarity}">${esc(enhLabel(it))}${esc(it.name)}</b>
         <small>${RARITIES[it.rarity].label} · ${slot} · Lv ${it.level}${it.raid ? ' · 레이드' : ''}</small>

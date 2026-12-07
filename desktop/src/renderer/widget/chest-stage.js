@@ -2,9 +2,8 @@
 // 번쩍임 · 빛기둥(영웅/전설) · 회전 광선 · 불꽃 속에서 장비가 떠오른다.
 // 도트 그림(정수 배율) + 더하기 합성 광원. 화면에 붙어 있을 때만 초당 30번 그린다.
 import { spriteCanvas } from '../shared/sprite-canvas.js';
-import {
-  ITEM_ICONS, WEAPON_ICONS, itemIconPalette, CHEST_CLOSED, CHEST_OPEN_TALL, CHEST_PALETTE, CHEST_GOLD_PALETTE, CHEST_RAID_PALETTE,
-} from '../../shared/sprites.js';
+import { CHEST_CLOSED, CHEST_OPEN_TALL, CHEST_PALETTE, CHEST_GOLD_PALETTE, CHEST_RAID_PALETTE } from '../../shared/sprites.js';
+import { itemArt, itemArtKey, ART } from '../../shared/item-art.js';
 
 export const RARITY_GLOW = { common: '#d6dbe4', rare: '#4aa8ff', epic: '#c07bff', legendary: '#ffb52e' };
 const RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
@@ -22,11 +21,6 @@ export function bestRarity(items) {
   let best = 'common';
   for (const it of items) if (it && RANK[it.rarity] > RANK[best]) best = it.rarity;
   return best;
-}
-
-function iconRows(item) {
-  if (item.slot === 'weapon' && item.weaponType && item.weaponType !== 'sword') return WEAPON_ICONS[item.weaponType];
-  return ITEM_ICONS[item.slot];
 }
 
 export class ChestStage {
@@ -120,7 +114,7 @@ export class ChestStage {
     const openTop = b.y - CHEST_OPEN_TALL.length * k + 1;
     const mouth = openTop + 5 * k; // 열린 상자 안쪽 (빛나는 두 줄)
     const ik = this.H >= 60 ? 2 : 1;
-    const size = 12 * ik;
+    const size = ART * ik;
     // 장비는 안쪽에서 솟아 젖혀진 뚜껑 앞에 뜬다 (아래쪽이 입구 바로 위)
     const restY = Math.max(size / 2 + 2, mouth - 2 - size / 2);
     return { b, k, closedTop, openTop, mouth, ik, size, restY };
@@ -335,7 +329,8 @@ export class ChestStage {
         const cy = Math.round(fromY + (ty - fromY) * ease) + bob;
         const glow = RARITY_GLOW[it.rarity] || this.color;
         this.light(cx, cy, size * 0.95, glow, 0.55 * ease);
-        const icon = this.sprite(iconRows(it), itemIconPalette(it.rarity), ik, `it:${it.slot}:${it.weaponType || ''}:${it.rarity}`);
+        const art = itemArt(it);
+        const icon = this.sprite(art.rows, art.palette, ik, `ia:${itemArtKey(it)}`);
         ctx.globalAlpha = Math.max(0.35, ease);
         ctx.drawImage(icon, Math.round(cx - size / 2) * P, Math.round(cy - size / 2) * P);
         ctx.globalAlpha = 1;

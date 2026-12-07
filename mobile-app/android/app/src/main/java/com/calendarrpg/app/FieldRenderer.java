@@ -236,7 +236,8 @@ final class FieldRenderer {
                 if (opened) {
                     float rise = Math.min(1, ch.openT / 0.5f);
                     int iy = H - 11 - 14 - Math.round(rise * 12 + (float) Math.sin(ch.openT * 4) * 1.5f);
-                    c.drawBitmap(item(ch.slot, ch.weaponType, ch.rarity), Math.round(ch.x) - 6, iy, bp);
+                    Bitmap ib = ch.artRows != null ? rows("ia|" + ch.artKey, ch.artRows, ch.artPal, false) : item(ch.slot, ch.weaponType, ch.rarity);
+                    c.drawBitmap(ib, Math.round(ch.x) - ib.getWidth() / 2, iy, bp);
                 }
                 bp.setAlpha(255);
             }
@@ -286,17 +287,29 @@ final class FieldRenderer {
         int aura = !h.hidden && !"sleep".equals(h.state) && !"faint".equals(h.state) ? PixelArt.jobAura(ctx, f.gear) : 0;
         float auraA = heroA * auraFade(h.y);
         drawAura(c, h.x, 0, aura, f.time, auraA, false);
+        // 풀세트 이펙트 (뒤 → 용사 → 앞, battle.js 와 같이 용사를 따라 움직인다)
+        String setFx = !h.hidden && !"sleep".equals(h.state) && !"faint".equals(h.state) ? f.setFxKind : null;
+        drawSetFx(c, h.x, h.y, setFx, f.setFxC1, f.setFxC2, f.time, heroA, false);
         if (!blinkHide && !h.hidden && heroA > 0.02f) {
             int face = moving ? (h.fxFace != 0 ? h.fxFace : h.face) : h.face;
             String pose = moving ? (h.fxPose != null ? h.fxPose : "idle0") : heroPose(h);
             int fx = face < 0 ? 15 : 16;
             Bitmap spr = hero(f, pose, face < 0, h.hitFlash > 0);
+            int sx = Math.round(h.x) - fx;
+            int sy = H - 24 - Math.round(h.y) - lift;
+            // 풀세트 테두리: 용사 둘레 1도트를 세트 장식 색으로 (숨 쉬듯, set-fx.js setFxOutline)
+            if (setFx != null) {
+                String ok = "so|" + pose + "|" + PixelArt.gearSig(f.gear) + "|" + PixelArt.weaponType(f.gear) + "|" + (face < 0) + "|" + (h.hitFlash > 0) + "|" + f.setFxC1;
+                bp.setAlpha(Math.round(255 * Math.min(1, heroA * (float) SetFx.outline(f.time))));
+                c.drawBitmap(outline(ok, spr, f.setFxC1), sx - 1, sy - 1, bp);
+            }
             bp.setAlpha(Math.round(255 * heroA));
-            c.drawBitmap(spr, Math.round(h.x) - fx, H - 24 - Math.round(h.y) - lift, bp);
+            c.drawBitmap(spr, sx, sy, bp);
             bp.setAlpha(255);
             if (f.bandage) drawBandage(c, h, fx, lift);
         }
         drawAura(c, h.x, 0, aura, f.time, auraA, true);
+        drawSetFx(c, h.x, h.y, setFx, f.setFxC1, f.setFxC2, f.time, heroA, true);
         if ("sleep".equals(h.state) && f.panel != null) drawBlanket(c, f.panel);
         if (!"faint".equals(h.state) && !"sleep".equals(h.state) && !h.hidden && heroA > 0.5f) {
             float ratio = h.hp / Math.max(1, f.maxHp);
@@ -452,6 +465,33 @@ final class FieldRenderer {
                 float ph = ((t * 0.7f + k / 4f) % 1 + 1) % 1;
                 painter.px(x + (float) Math.sin(k * 2.3f + t * 1.3f) * 7, y + 2 + ph * 14, 1, 1, color, (1 - ph) * a);
             }
+        }
+    }
+
+    /** 풀세트 이펙트 한 장면 (그릴 때마다 다시 채워 쓴다) */
+    private final SetFx.Parts setFxParts = new SetFx.Parts();
+
+    /**
+     * 풀세트 이펙트 (set-fx.js setFxParts · battle.js drawSetFx 와 같은 식): 부드러운 빛 · 뒤쪽 도트는 용사보다 먼저(front = false),
+     * 앞쪽 도트는 용사 다음(front = true). (x, y) = 발밑 가운데, c1 = 세트 장식 색, c2 = 세트 보석 색
+     */
+    void drawSetFx(Canvas c, float x, float y, String kind, int c1, int c2, float t, float a, boolean front) {
+        if (kind == null || a <= 0.02f) return;
+        painter.cv = c;
+        SetFx.Parts p = setFxParts;
+        SetFx.parts(kind, t, p);
+        if (!front) {
+            for (int i = 0; i < p.nGlows; i++) {
+                int j = i * SetFx.GLOW;
+                painter.glow(x + (float) p.glows[j], y + (float) p.glows[j + 1], (float) p.glows[j + 2],
+                        p.glows[j + 3] != 0 ? c2 : c1, (float) p.glows[j + 4] * a);
+            }
+        }
+        for (int i = 0; i < p.nDots; i++) {
+            int j = i * SetFx.DOT;
+            if ((p.dots[j + 6] != 0) != front) continue;
+            painter.px(x + (float) p.dots[j], y + (float) p.dots[j + 1], (float) p.dots[j + 2], (float) p.dots[j + 3],
+                    p.dots[j + 4] != 0 ? c2 : c1, (float) p.dots[j + 5] * a);
         }
     }
 
@@ -1618,6 +1658,27 @@ final class FieldRenderer {
         Paint wp = new Paint();
         wp.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
         new Canvas(out).drawBitmap(srcBmp, 0, 0, wp);
+        return keep(key, out);
+    }
+
+    /**
+     * 그림 둘레 테두리 (한 색, sprite-canvas.js outlineCanvas 와 같은 방식): 한 색으로 칠한 그림을 상하좌우로 1도트씩 밀어 깐 뒤
+     * 그림 자리는 비운다. 결과는 사방 1도트 큰 그림 → (그림 x - 1, 그림 y - 1)에 그린다 (풀세트 이펙트 테두리)
+     */
+    private static Bitmap outline(String key, Bitmap srcBmp, int color) {
+        Bitmap b = cached(key);
+        if (b != null) return b;
+        Bitmap out = Bitmap.createBitmap(srcBmp.getWidth() + 2, srcBmp.getHeight() + 2, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(out);
+        Paint tp = new Paint();
+        tp.setColorFilter(new PorterDuffColorFilter(color | 0xff000000, PorterDuff.Mode.SRC_IN));
+        cv.drawBitmap(srcBmp, 0, 1, tp);
+        cv.drawBitmap(srcBmp, 2, 1, tp);
+        cv.drawBitmap(srcBmp, 1, 0, tp);
+        cv.drawBitmap(srcBmp, 1, 2, tp);
+        Paint cut = new Paint();
+        cut.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+        cv.drawBitmap(srcBmp, 1, 1, cut);
         return keep(key, out);
     }
 

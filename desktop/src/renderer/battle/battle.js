@@ -6,11 +6,11 @@ import { BATTLE, GEMS } from '../../core/constants.js';
 import { dayKey } from '../../core/dates.js';
 import {
   composeHero, SLIME_COLORS, CROWN, CROWN_PALETTE, CHEST_CLOSED, CHEST_OPEN,
-  CHEST_PALETTE, CHEST_GOLD_PALETTE, COIN_FRAMES, COIN_PALETTE, FONT_3X5, INK, ITEM_ICONS,
-  itemIconPalette, GEAR_COLORS, MONSTER_COLORS, GEM_ROWS, gemPalette, WEAPON_ICONS, HORN, HORN_PALETTE,
+  CHEST_PALETTE, CHEST_GOLD_PALETTE, COIN_FRAMES, COIN_PALETTE, FONT_3X5, INK,
+  GEAR_COLORS, MONSTER_COLORS, GEM_ROWS, gemPalette, HORN, HORN_PALETTE,
 } from '../../shared/sprites.js';
 import {
-  spriteCanvas, silhouette, gearSig, bossSprite, heroSprite as allyHeroSprite, gearFrom,
+  spriteCanvas, silhouette, outlineCanvas, gearSig, bossSprite, heroSprite as allyHeroSprite, gearFrom, itemCanvas,
 } from '../shared/sprite-canvas.js';
 import * as P from './places.js';
 import * as A from './activity.js';
@@ -23,6 +23,7 @@ import { fieldProgress, monsterById, MONSTER_PROJ, FIELD_KILL_TARGET } from '../
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
 import { SKILL_ART } from '../../shared/skill-art.js';
 import { jobLook, jobTitle, jobTitleColor, auraParts, rgba } from '../../shared/job-looks.js';
+import { setFxOf, setFxParts, setFxOutline } from '../../shared/set-fx.js';
 
 const canvasEl = document.getElementById('stage');
 // 도트 1칸 = CSS 몇 px (기본 3, 모바일처럼 좁은 곳은 <canvas data-scale="2">)
@@ -227,6 +228,18 @@ function drawAura(x, y, color, t, a, front) {
 /** 오라는 땅에 깔린다: 스킬로 떠오르면 높이만큼 옅어진다 */
 const auraFade = (y) => clamp(1 - y / 30, 0.3, 1);
 
+/**
+ * 풀세트 이펙트 (set-fx.js setFxParts): 부드러운 빛 · 뒤쪽 도트는 용사보다 먼저, 앞쪽 도트는 용사 다음.
+ * (x, y) = 발밑 가운데, fx = { kind, c1, c2 } (c1 = 세트 장식 색, c2 = 세트 보석 색)
+ */
+function drawSetFx(x, y, fx, t, a, front) {
+  if (!fx || a <= 0.02) return;
+  const P = setFxParts(fx.kind, t);
+  const col = (c) => (c ? fx.c2 : fx.c1);
+  if (!front) for (const g of P.glows) G.glow(x + g.x, y + g.y, g.r, col(g.c), g.a * a);
+  for (const d of P.dots) if (d.front === front) G.px(x + d.x, y + d.y, d.w, d.h, col(d.c), d.a * a);
+}
+
 /** 한 색으로 칠한 그림 (캐시) */
 const tintCache = new WeakMap();
 function tinted(spr, color) {
@@ -307,10 +320,8 @@ function mobTop(arch, frame) {
 }
 const chestSprite = (open, gold) => spriteCanvas(open ? CHEST_OPEN : CHEST_CLOSED, gold ? CHEST_GOLD_PALETTE : CHEST_PALETTE, { key: `chest:${open}:${gold}` });
 const coinSprite = (f) => spriteCanvas(COIN_FRAMES[f], COIN_PALETTE, { key: `coin:${f}` });
-const itemSprite = (item) => {
-  const wt = item.slot === 'weapon' && item.weaponType && item.weaponType !== 'sword' ? item.weaponType : '';
-  return spriteCanvas(wt ? WEAPON_ICONS[wt] : ITEM_ICONS[item.slot], itemIconPalette(item.rarity), { key: `bi:${item.slot}:${wt}:${item.rarity}` });
-};
+/** 상자에서 떠오르는 장비 (16×16, 패널 아이콘과 같은 그림) */
+const itemSprite = (item) => itemCanvas(item, 1);
 const gemSprite = (key) => spriteCanvas(GEM_ROWS, gemPalette(GEMS[key]), { key: `gem:${key}` });
 
 /** 3×5 비트맵 글꼴 (외곽선 포함) 캐시 */
@@ -2166,7 +2177,7 @@ function render() {
     if (c.state === 'opened') {
       const rise = Math.min(1, c.openT / 0.5);
       const iy = H - 11 - 14 - Math.round(rise * 12 + Math.sin(c.openT * 4) * 1.5);
-      ctx.drawImage(itemSprite(c.item), Math.round(c.x) - 6, iy);
+      ctx.drawImage(itemSprite(c.item), Math.round(c.x) - 8, iy);
     }
     ctx.globalAlpha = 1;
   }
@@ -2191,17 +2202,27 @@ function render() {
   const aura = game.look && game.look.aura && !h.hidden && h.state !== 'sleep' && h.state !== 'faint' ? game.look.aura : null;
   const auraA = heroA * auraFade(h.y);
   if (aura) drawAura(h.x, 0, aura, game.time, auraA, false);
+  const setFx = game.setFx && !h.hidden && h.state !== 'sleep' && h.state !== 'faint' ? game.setFx : null;
+  if (setFx) drawSetFx(h.x, h.y, setFx, game.time, heroA, false);
   if (!blinkHide && !h.hidden && heroA > 0.02) {
     const face = moving ? h.fxFace || h.face : h.face;
     const pose = moving ? h.fxPose || 'idle0' : heroPose(h);
     const spr = heroSprite(pose, face < 0, h.hitFlash > 0);
     const fx = face < 0 ? 15 : 16;
+    const sx = Math.round(h.x) - fx;
+    const sy = H - 24 - Math.round(h.y) - lift;
+    // 풀세트 테두리: 용사 둘레 1도트를 세트 장식 색으로 (숨 쉬듯, set-fx.js setFxOutline)
+    if (setFx) {
+      ctx.globalAlpha = Math.min(1, heroA * setFxOutline(game.time));
+      ctx.drawImage(outlineCanvas(spr, setFx.c1), sx - 1, sy - 1);
+    }
     ctx.globalAlpha = heroA;
-    ctx.drawImage(spr, Math.round(h.x) - fx, H - 24 - Math.round(h.y) - lift);
+    ctx.drawImage(spr, sx, sy);
     ctx.globalAlpha = 1;
     if (game.bandage) drawBandage(h, fx, lift);
   }
   if (aura) drawAura(h.x, 0, aura, game.time, auraA, true);
+  if (setFx) drawSetFx(h.x, h.y, setFx, game.time, heroA, true);
   if (h.state === 'sleep') drawBlanket(h);
   if (h.state !== 'faint' && h.state !== 'sleep' && !h.hidden && heroA > 0.5) {
     // 용사 체력바는 항상 머리 위에 표시
@@ -2412,6 +2433,8 @@ function applyState(s) {
   const jobId = game.stats.job ? game.stats.job.id : null;
   game.gear = { ...game.stats.gear, job: jobId };
   game.look = jobLook(jobId);
+  // 풀세트 이펙트: 한 세트 장비 네 부위를 다 끼면 (set-fx.js)
+  game.setFx = setFxOf(game.stats.gear);
   const key = gearSig(game.gear);
   if (key !== game.gearKey) game.gearKey = key;
   if (game.hero) game.hero.hp = Math.min(game.hero.hp, game.stats.maxHp);
