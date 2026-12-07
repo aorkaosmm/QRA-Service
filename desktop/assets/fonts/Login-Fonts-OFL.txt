@@ -1,0 +1,8 @@
+CalendaRPG — 로그인 화면 글꼴 (Login screen fonts)
+All fonts below are licensed under the SIL Open Font License, Version 1.1 (http://scripts.sil.org/OFL).
+모든 글꼴은 SIL 오픈 폰트 라이선스 1.1 에 따라 무료로 함께 배포합니다. 글꼴 파일 자체는 판매하지 않습니다.
+
+File → Font · Copyright
+- PressStart2P-Regular.woff2 — Press Start 2P · Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name "Press Start 2P".
+- DoHyeon-Regular.woff2      — Do Hyeon       · Copyright 2018 The Do Hyeon Project Authors
+- DoHyeon-Latin.woff2        — Do Hyeon (Latin subset, U+0000-00FF) · Copyright 2018 The Do Hyeon Project Authors

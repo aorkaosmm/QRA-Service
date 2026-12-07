@@ -2,7 +2,7 @@
 import { CATEGORIES, CATEGORY_ORDER, BATTLE, WEEKDAYS_KO, DEFAULT_GROUP_ID } from '../../../core/constants.js';
 import { catIcon, uiIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast, openModal } from '../ui.js';
-import { getAuth, googleProfile, authMessage, emailFieldsHtml, readEmailFields } from '../login.js';
+import { getAuth, socialProfile, authMessage, emailFieldsHtml, readEmailFields } from '../login.js';
 import { LANGS, getLang, setLang, t as tr } from '../../shared/i18n.js';
 import { openDailyForm, groupDot } from '../forms.js';
 import { openEditor } from '../../editor/editor.js';
@@ -145,6 +145,22 @@ function accountHtml(ctx) {
     <div class="set-foot">글꼴: Galmuri (SIL Open Font License 1.1)</div>`;
 }
 
+/** 카카오 · Google 연동: 실행 환경에서 계정을 받아 지금 계정에 붙인다 */
+async function linkSocial(ctx, prov) {
+  const g = await socialProfile(ctx.api, prov);
+  if (!g.ok) {
+    toast(esc(g.message), { kind: 'error', life: 4200 });
+    return;
+  }
+  try {
+    ctx.session = getAuth().linkSocial(prov, g.profile);
+    toast(esc(tr('acct.linkedDone', { what: tr(prov === 'kakao' ? 'acct.kakaoRow' : 'acct.googleRow') })), { kind: 'level' });
+    ctx.rerender(true);
+  } catch (err) {
+    toast(esc(authMessage(err)), { kind: 'error' });
+  }
+}
+
 /** 로그인 연동: 지금 계정 · 이메일 / Google 연동 · 로그아웃 · 언어 */
 function loginLinkHtml(ctx) {
   const se = getAuth().session() || ctx.session || { guest: true };
@@ -156,12 +172,13 @@ function loginLinkHtml(ctx) {
   const lang = getLang();
   return `${title('lock', tr('acct.title'))}
     <div class="acct-card ${prov}">
-      <span class="acct-badge">${prov === 'google' ? 'G' : prov === 'email' ? '@' : '?'}</span>
+      <span class="acct-badge">${prov === 'google' ? 'G' : prov === 'kakao' ? 'K' : prov === 'email' ? '@' : '?'}</span>
       <div><div class="desc">${tr('acct.current')}</div><b data-live="acct-who">${who}</b></div>
       <button class="btn small ghost push" data-act="logout">${tr('acct.logout')}</button>
     </div>
     ${se.guest ? note(tr('acct.guestWarn')) : ''}
     ${linkRow(tr('acct.emailRow'), se.email, 'link-email')}
+    ${linkRow(tr('acct.kakaoRow'), se.kakao ? (se.kakao.email || se.kakao.name || 'Kakao') : null, 'link-kakao')}
     ${linkRow(tr('acct.googleRow'), se.google ? (se.google.email || se.google.name || 'Google') : null, 'link-google')}
     ${row(tr('acct.language'), tr('acct.languageDesc'), `<div class="seg">${LANGS.map((l) => `<button data-act="lang" data-v="${l.key}" class="${l.key === lang ? 'on' : ''}">${l.label}</button>`).join('')}</div>`)}
     ${note(tr('acct.deviceNote'))}`;
@@ -285,20 +302,8 @@ const actions = {
       setTimeout(() => { if (!(document.activeElement && document.activeElement.tagName === 'INPUT')) el.querySelector('#login-email').focus(); }, 30);
     });
   },
-  'link-google': async (_el, ctx) => {
-    const g = await googleProfile(ctx.api);
-    if (!g.ok) {
-      toast(esc(g.message), { kind: 'error', life: 4200 });
-      return;
-    }
-    try {
-      ctx.session = getAuth().linkGoogle(g.profile);
-      toast(esc(tr('acct.linkedDone', { what: 'Google' })), { kind: 'level' });
-      ctx.rerender(true);
-    } catch (err) {
-      toast(esc(authMessage(err)), { kind: 'error' });
-    }
-  },
+  'link-kakao': (_el, ctx) => linkSocial(ctx, 'kakao'),
+  'link-google': (_el, ctx) => linkSocial(ctx, 'google'),
   logout: async (_el, ctx) => {
     const se = getAuth().session();
     if (se && se.guest) {

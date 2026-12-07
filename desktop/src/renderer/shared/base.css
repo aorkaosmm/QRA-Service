@@ -11,6 +11,23 @@
   font-weight: 700;
   font-display: block;
 }
+/* 로그인 화면 글꼴 (SIL OFL 1.1, assets/fonts/Login-Fonts-OFL.txt) */
+@font-face {
+  font-family: 'Press Start 2P';
+  src: url('../../../assets/fonts/PressStart2P-Regular.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Do Hyeon';
+  src: url('../../../assets/fonts/DoHyeon-Regular.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Do Hyeon';
+  src: url('../../../assets/fonts/DoHyeon-Latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF;
+  font-display: swap;
+}
 @font-face {
   font-family: 'Galmuri9';
   src: url('../../../assets/fonts/Galmuri9.woff2') format('woff2');

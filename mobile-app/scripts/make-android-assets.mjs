@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { Canvas } from '../../desktop/scripts/png.mjs';
 import { rasterize, hexToRgba } from '../../desktop/src/shared/pixel.js';
 import { SLIME_FRAMES, SLIME_COLORS, composeHero } from '../../desktop/src/shared/sprites.js';
-import { ART, iconArt, paddedIconArt, scaleNearest } from '../../desktop/src/shared/app-art.js';
+import { loadIconSource, pixelArt, iconAt, clip, ICON_BG } from '../../desktop/scripts/brand.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const res = path.join(here, '..', 'android', 'app', 'src', 'main', 'res');
-const BG = ART.wall;
+const BG = ICON_BG;
 
 function fill(cv, test, color) {
   const rgba = hexToRgba(color);
@@ -36,17 +36,15 @@ function write(rel, cv) {
   fs.writeFileSync(f, cv.png());
 }
 
-const img = iconArt(); // 32×32
-const padded = paddedIconArt(48); // 적응형 전경: 108dp 중 가운데 72dp 가 보이므로 여백 포함
+const src = loadIconSource(); // 사용자 도트 그림 1024×1024 (64×64 도트)
+const art = pixelArt(src);
 const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+const icon = (size) => iconAt(size, { src, art });
 
 /** 모양 안만 그림으로 채운 아이콘 */
 function shaped(size, mask) {
   const cv = new Canvas(size, size);
-  const big = scaleNearest(img, size);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    if (mask(x + 0.5, y + 0.5)) cv.data.set(big.data.subarray((y * size + x) * 4, (y * size + x) * 4 + 4), (y * size + x) * 4);
-  }
+  cv.blit(clip(icon(size), mask), 0, 0, 1);
   return cv;
 }
 
@@ -57,8 +55,10 @@ for (const [d, k] of Object.entries(densities)) {
   write(`mipmap-${d}/ic_launcher_round.png`, shaped(size, circle(size)));
   const fgSize = Math.round(108 * k);
   const fg = new Canvas(fgSize, fgSize);
-  // 보이는 72dp(=2/3)에 여백 아이콘 48 중 가운데 32(장면)가 꼭 맞도록: 전체 108dp 를 여백 아이콘으로 채운다
-  fg.blit(scaleNearest(padded, fgSize), 0, 0, 1);
+  // 적응형 아이콘은 108dp 중 가운데 72dp 만 보인다 → 그림 전체를 가운데 72dp 에 (둘레는 배경색 판이 채움)
+  const inner = Math.round(72 * k);
+  const off = Math.floor((fgSize - inner) / 2);
+  fg.blit(icon(inner), off, off, 1);
   write(`mipmap-${d}/ic_launcher_foreground.png`, fg);
 }
 fs.writeFileSync(path.join(res, 'values', 'ic_launcher_background.xml'),
@@ -117,7 +117,7 @@ function preview(w, h, draw) {
   return cv;
 }
 write('drawable-nodpi/widget_preview_quests.png', preview(500, 300, (cv) => {
-  cv.blit(img, 24, 20, 2);
+  cv.blit(icon(64), 24, 20, 1);
   fill(cv, (x, y) => y > 86 && y < 96 && x > 24 && x < 476, '#33ffffff');
   fill(cv, (x, y) => y > 86 && y < 96 && x > 24 && x < 220, '#6fdc8c');
   for (let r = 0; r < 4; r++) {

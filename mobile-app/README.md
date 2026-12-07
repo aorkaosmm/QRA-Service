@@ -26,7 +26,7 @@ Windows 위젯과 **같은 게임 엔진·화면**(`../desktop/src`)을 안드�
 
 ## 받기
 
-[CalendaRPG-0.13.0.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.13.0/CalendaRPG-0.13.0.apk) — 폰에서 내려받아 설치. 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
+[CalendaRPG-0.13.1.apk](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-android-v0.13.1/CalendaRPG-0.13.1.apk) — 폰에서 내려받아 설치. 막히면 "출처를 알 수 없는 앱 설치"를 허용해 주세요.
 
 ## 빌드
 

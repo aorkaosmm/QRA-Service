@@ -1,8 +1,9 @@
-// 로그인 화면: 앱 아이콘 장면(용사가 달력을 색연필로 칠하는 뒷모습)을 크게 키운 방 그림 위에
-// 이메일 가입 · 로그인, Google, 게스트 버튼. 로그인 전에는 앱 화면을 덮고, 로그인하면 사라진다.
-import { coverArt } from '../../shared/app-art.js';
+// 로그인 화면 (사용자 디자인 CalendaRPG_login 을 그대로 옮김): 위는 움직이는 도트 장면
+// (나무 방 · 햇살 드는 창 · 투구 · 12월 달력 · 색연필 칼), 아래는 어두운 판에 로고 · 한 줄 소개 ·
+// 카카오 / Google / 이메일 단추와 '회원가입' · '게스트로 둘러보기'. 로그인 전에는 앱을 덮고, 로그인하면 사라진다.
 import { createAuth, AuthError } from '../shared/auth.js';
-import { APP_NAME, LANGS, getLang, setLang, t } from '../shared/i18n.js';
+import { LANGS, getLang, setLang, t } from '../shared/i18n.js';
+import { LOGIN_SCENE_SVG } from './login-scene.js';
 import { esc } from './ui.js';
 
 let authInstance = null;
@@ -23,35 +24,24 @@ export function authMessage(err) {
 }
 
 /**
- * Google 계정 받아오기: 실행 환경(api.googleSignIn)이 있으면 그것으로.
+ * 소셜 계정 받아오기 (prov: 'kakao' | 'google'): 실행 환경에 api.kakaoSignIn / api.googleSignIn 이 있으면 그것으로.
  * 결과 { ok: true, profile: { sub, email, name } } | { ok: false, message }
  */
-export async function googleProfile(api) {
-  if (!api || typeof api.googleSignIn !== 'function') return { ok: false, message: t('err.googleSetup') };
+export async function socialProfile(api, prov) {
+  const fn = api && api[`${prov}SignIn`];
+  if (typeof fn !== 'function') return { ok: false, message: t(`err.${prov}Setup`) };
   let r;
   try {
-    r = await api.googleSignIn();
+    r = await fn();
   } catch (e) {
     return { ok: false, message: String((e && e.message) || e) };
   }
   if (r && r.ok && r.profile && r.profile.sub) return { ok: true, profile: r.profile };
   const code = r && r.error;
-  if (code === 'not-configured') return { ok: false, message: t('err.googleSetup') };
-  if (code === 'cancelled') return { ok: false, message: t('err.googleCancel') };
-  return { ok: false, message: (r && r.message) || t('err.googleCancel') };
+  if (code === 'not-configured') return { ok: false, message: t(`err.${prov}Setup`) };
+  return { ok: false, message: (code !== 'cancelled' && r && r.message) || t(`err.${prov}Cancel`) };
 }
-
-/** 그림을 캔버스에 그린다 (도트 1칸 = 캔버스 1픽셀, 화면에서는 CSS 로 크게) */
-export function paintCover(canvas, w = 60, h = 104) {
-  const art = coverArt(w, h);
-  canvas.width = art.w;
-  canvas.height = art.h;
-  const g = canvas.getContext('2d');
-  const img = g.createImageData(art.w, art.h);
-  img.data.set(art.data);
-  g.putImageData(img, 0, 0);
-  return art;
-}
+export const googleProfile = (api) => socialProfile(api, 'google');
 
 /** 이메일 입력 칸 묶음 (로그인 화면 · 설정 연동 창 공용) */
 export function emailFieldsHtml(mode) {
@@ -90,21 +80,20 @@ function showLogin(api, auth, done) {
   const root = document.createElement('div');
   root.id = 'login';
   root.className = 'login';
-  root.innerHTML = `<canvas class="login-art" aria-hidden="true"></canvas><div class="login-shade"></div>
-    <div class="login-top"><div class="login-lang" role="group" aria-label="Language"></div></div>
-    <div class="login-card">
-      <h1 class="login-logo">${APP_NAME}</h1>
-      <div class="login-tag"></div>
-      <div class="login-body"></div>
+  root.innerHTML = `<div class="lg-stage">${LOGIN_SCENE_SVG}
+      <div class="lg-lang" role="group" aria-label="Language"></div></div>
+    <div class="lg-panel">
+      <div class="lg-head"><h1 class="lg-logo">Calenda<span>RPG</span></h1><p class="lg-tag"></p></div>
+      <div class="lg-body"></div>
       <div class="login-msg" role="alert"></div>
+      <div class="lg-foot"></div>
     </div>`;
   document.body.appendChild(root);
-  paintCover(root.querySelector('.login-art'));
   document.body.classList.add('login-open');
 
   let mode = 'menu'; // menu | signin | signup
   let busy = false;
-  const body = root.querySelector('.login-body');
+  const body = root.querySelector('.lg-body');
   const msg = root.querySelector('.login-msg');
   const say = (text, kind = 'error') => {
     msg.textContent = text || '';
@@ -137,38 +126,37 @@ function showLogin(api, auth, done) {
   function render() {
     const lang = getLang();
     root.classList.toggle('mode-form', mode !== 'menu');
-    root.querySelector('.login-lang').innerHTML = LANGS.map((l) => `<button type="button" data-lang="${l.key}" class="${l.key === lang ? 'on' : ''}">${l.label}</button>`).join('');
-    root.querySelector('.login-tag').textContent = t('login.tagline');
+    root.querySelector('.lg-lang').innerHTML = LANGS.map((l) => `<button type="button" data-lang="${l.key}" class="${l.key === lang ? 'on' : ''}">${l.key === 'ko' ? '한' : 'EN'}</button>`).join('');
+    root.querySelector('.lg-tag').textContent = t('login.tagline');
+    const foot = root.querySelector('.lg-foot');
     if (mode === 'menu') {
       body.innerHTML = `
-        <button type="button" class="login-btn email" data-go="signin"><span class="lb-ico">@</span>${esc(t('login.email'))}</button>
-        <button type="button" class="login-btn google" data-go="google"><span class="lb-ico g">G</span>${esc(t('login.google'))}</button>
-        <div class="login-or"><span>${esc(t('login.or'))}</span></div>
-        <button type="button" class="login-btn guest" data-go="guest">${esc(t('login.guest'))}</button>
-        <p class="login-note">${esc(t('login.guestNote'))}</p>`;
-    } else {
-      body.innerHTML = `<form class="login-form" novalidate>
-          <div class="login-form-head"><button type="button" class="login-back" data-go="menu">‹ ${esc(t('login.back'))}</button>
-            <b>${esc(t(mode === 'signin' ? 'login.signin' : 'login.signup'))}</b></div>
-          ${emailFieldsHtml(mode)}
-          <button type="submit" class="login-btn primary">${esc(t(mode === 'signin' ? 'login.signin' : 'login.signup'))}</button>
-          <button type="button" class="login-switch" data-go="${mode === 'signin' ? 'signup' : 'signin'}">${esc(t(mode === 'signin' ? 'login.toSignup' : 'login.toSignin'))}</button>
-          <p class="login-note">${esc(t('login.local'))}</p>
-        </form>`;
-      const form = body.querySelector('form');
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        run(async () => {
-          const { email, pw } = readEmailFields(form, mode);
-          return mode === 'signin' ? auth.signInEmail(email, pw) : auth.signUpEmail(email, pw);
-        });
-      });
-      // 이미 다른 칸에 입력 중이면 건드리지 않는다
-      setTimeout(() => {
-        const f = body.querySelector('#login-email');
-        if (f && !(document.activeElement && document.activeElement.tagName === 'INPUT')) f.focus();
-      }, 30);
+        <button type="button" class="pbtn kakao" data-go="kakao">${esc(t('login.kakao'))}</button>
+        <button type="button" class="pbtn google" data-go="google">${esc(t('login.google'))}</button>
+        <button type="button" class="pbtn email" data-go="signin">${esc(t('login.emailLogin'))}</button>`;
+      foot.innerHTML = `<span>${esc(t('login.newHere'))} <a href="#" data-go="signup">${esc(t('login.signupLink'))}</a></span>
+        <a href="#" data-go="guest">${esc(t('login.browseGuest'))}</a>`;
+      return;
     }
+    body.innerHTML = `<form class="login-form" novalidate>
+        ${emailFieldsHtml(mode)}
+        <button type="submit" class="pbtn kakao submit">${esc(t(mode === 'signin' ? 'login.signin' : 'login.signup'))}</button>
+      </form>`;
+    foot.innerHTML = `<a href="#" data-go="menu">‹ ${esc(t('login.back'))}</a>
+      <span>${esc(t(mode === 'signin' ? 'login.newHere' : 'login.haveAccount'))} <a href="#" data-go="${mode === 'signin' ? 'signup' : 'signin'}">${esc(t(mode === 'signin' ? 'login.signupLink' : 'login.signinLink'))}</a></span>`;
+    const form = body.querySelector('form');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run(async () => {
+        const { email, pw } = readEmailFields(form, mode);
+        return mode === 'signin' ? auth.signInEmail(email, pw) : auth.signUpEmail(email, pw);
+      });
+    });
+    // 이미 다른 칸에 입력 중이면 건드리지 않는다
+    setTimeout(() => {
+      const f = body.querySelector('#login-email');
+      if (f && !(document.activeElement && document.activeElement.tagName === 'INPUT')) f.focus();
+    }, 30);
   }
 
   root.addEventListener('click', (e) => {
@@ -180,15 +168,17 @@ function showLogin(api, auth, done) {
       return;
     }
     const go = e.target.closest('[data-go]');
-    if (!go || busy) return;
+    if (!go) return;
+    e.preventDefault();
+    if (busy) return;
     const where = go.dataset.go;
     if (where === 'guest') {
       run(async () => auth.guest());
-    } else if (where === 'google') {
+    } else if (where === 'google' || where === 'kakao') {
       run(async () => {
-        const g = await googleProfile(api);
+        const g = await socialProfile(api, where);
         if (!g.ok) throw new Error(g.message);
-        return auth.signInGoogle(g.profile);
+        return auth.signInSocial(where, g.profile);
       });
     } else {
       mode = where;

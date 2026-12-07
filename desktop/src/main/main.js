@@ -14,7 +14,7 @@ import { dayKey, timeToMinutes } from '../core/dates.js';
 import { timedItemsForDay } from '../core/selectors.js';
 import { FIELD_BOSS } from '../core/constants.js';
 import { isWebUrl } from '../core/links.js';
-import { googleSignIn, loadGoogleConfig } from './google-auth.js';
+import { googleSignIn, loadGoogleConfig, kakaoSignIn, loadKakaoConfig } from './social-auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
@@ -543,20 +543,23 @@ function registerIpc() {
   ipcMain.on('rpg:open-data-folder', () => shell.openPath(app.getPath('userData')));
 
   // 일정 링크 → 기본 브라우저 (위젯 · 편집기에서만, http · https 주소만)
-  // Google 로그인: 기본 브라우저에서 로그인 → 127.0.0.1 로 돌아옴 (클라이언트 ID 가 설정돼 있어야 함)
-  let googleBusy = null;
-  ipcMain.handle('rpg:google-sign-in', async (e) => {
+  // 소셜 로그인 (Google · 카카오): 기본 브라우저에서 로그인 → 127.0.0.1 로 돌아옴 (키가 설정돼 있어야 함)
+  const socialBusy = {};
+  const dirs = () => ({ userData: app.getPath('userData'), resources: process.resourcesPath });
+  const socialHandler = (prov, load, signIn) => async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win || win !== widgetWin) return { ok: false, error: 'failed' };
-    const config = loadGoogleConfig({ userData: app.getPath('userData'), resources: process.resourcesPath });
+    const config = load(dirs());
     if (!config) return { ok: false, error: 'not-configured' };
-    if (!googleBusy) {
-      googleBusy = googleSignIn({ config, openExternal: (u) => shell.openExternal(u) }).finally(() => { googleBusy = null; });
+    if (!socialBusy[prov]) {
+      socialBusy[prov] = signIn({ config, openExternal: (u) => shell.openExternal(u) }).finally(() => { socialBusy[prov] = null; });
     }
-    const r = await googleBusy;
+    const r = await socialBusy[prov];
     if (widgetWin && !widgetWin.isDestroyed()) showWidget();
     return r;
-  });
+  };
+  ipcMain.handle('rpg:google-sign-in', socialHandler('google', loadGoogleConfig, googleSignIn));
+  ipcMain.handle('rpg:kakao-sign-in', socialHandler('kakao', loadKakaoConfig, kakaoSignIn));
   ipcMain.handle('rpg:open-url', async (e, url) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win || (win !== widgetWin && win !== editorWin)) return false;
@@ -580,13 +583,15 @@ async function runSmokeTest() {
   try {
     // 첫 실행: 로그인 화면 → 게스트로 시작 (Google 은 클라이언트 ID 가 없으니 안내만)
     const lj = (code) => widgetWin.webContents.executeJavaScript(code);
-    result.login = await lj("({ shown: Boolean(document.querySelector('#login .login-btn.guest')), logo: (document.querySelector('.login-logo') || {}).textContent, art: (document.querySelector('.login-art') || {}).width })");
+    result.login = await lj("({ shown: Boolean(document.querySelector('#login [data-go=guest]')), logo: (document.querySelector('.lg-logo') || {}).textContent, scene: Boolean(document.querySelector('#login .login-scene-svg')), buttons: [...document.querySelectorAll('#login .pbtn')].map((b) => b.dataset.go).join(',') })");
     fs.writeFileSync(path.join(outDir, 'smoke-login.png'), (await widgetWin.webContents.capturePage()).toPNG());
     result.google = await lj('window.calendarRpg.googleSignIn()');
+    result.kakao = await lj('window.calendarRpg.kakaoSignIn()');
     await lj("document.querySelector('#login [data-go=guest]').click()");
     for (let i = 0; i < 40 && !(await lj('window.__calendarRpgReady === true')); i++) await new Promise((r) => setTimeout(r, 250));
     result.loggedIn = await lj("JSON.parse(localStorage.getItem('calendar_rpg_auth') || '{}').current || null");
-    if (!result.login.shown || result.login.logo !== 'CalendaRPG' || !result.loggedIn || (result.google && result.google.error) !== 'not-configured') {
+    if (!result.login.shown || result.login.logo !== 'CalendaRPG' || !result.login.scene || result.login.buttons !== 'kakao,google,signin' || !result.loggedIn
+      || (result.google && result.google.error) !== 'not-configured' || (result.kakao && result.kakao.error) !== 'not-configured') {
       result.ok = false;
       result.errors.push('login screen check failed');
     }

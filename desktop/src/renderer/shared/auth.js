@@ -1,4 +1,4 @@
-// 로그인 계정 (이메일 가입 · Google · 게스트) — 이 기기 안에 저장한다.
+// 로그인 계정 (이메일 가입 · 카카오 · Google · 게스트) — 이 기기 안에 저장한다.
 // 서버가 생기면 같은 함수 이름으로 바꿔 끼우면 된다 (화면은 이 모듈만 쓴다).
 // 비밀번호는 저장하지 않고 PBKDF2-SHA256(무작위 소금, 12만 번) 결과만 저장한다.
 
@@ -13,6 +13,10 @@ export class AuthError extends Error {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const SOCIAL = ['kakao', 'google'];
+const hasLogin = (u) => Boolean(u.email || SOCIAL.some((p) => u[p]));
+const socialView = (x) => (x ? { email: x.email || '', name: x.name || '' } : null);
+
 export const normEmail = (e) => String(e || '').trim().toLowerCase();
 export const validEmail = (e) => EMAIL_RE.test(normEmail(e)) && normEmail(e).length <= 120;
 export const validPassword = (p) => typeof p === 'string' && p.length >= 6 && p.length <= 128;
@@ -59,11 +63,12 @@ export function createAuth({ storage, crypto = globalThis.crypto, now = () => Da
     if (!u) return null;
     return {
       uid: u.uid,
-      guest: !u.email && !u.google,
-      name: u.name || (u.email && u.email.address.split('@')[0]) || (u.google && u.google.name) || '',
+      guest: !hasLogin(u),
+      name: u.name || (u.email && u.email.address.split('@')[0]) || (u.kakao && u.kakao.name) || (u.google && u.google.name) || '',
       email: u.email ? u.email.address : null,
-      google: u.google ? { email: u.google.email || '', name: u.google.name || '' } : null,
-      provider: u.lastProvider || (u.email ? 'email' : u.google ? 'google' : 'guest'),
+      kakao: socialView(u.kakao),
+      google: socialView(u.google),
+      provider: u.lastProvider || (u.email ? 'email' : SOCIAL.find((p) => u[p]) || 'guest'),
       createdAt: u.createdAt,
     };
   }
@@ -75,7 +80,8 @@ export function createAuth({ storage, crypto = globalThis.crypto, now = () => Da
     return view(u);
   }
   const byEmail = (d, email) => d.users.find((u) => u.email && u.email.address === normEmail(email));
-  const byGoogle = (d, sub) => d.users.find((u) => u.google && u.google.sub === sub);
+  const bySocial = (d, prov, sub) => d.users.find((u) => u[prov] && u[prov].sub === sub);
+  const checkProv = (prov) => { if (!SOCIAL.includes(prov)) throw new AuthError('noSession'); };
   function currentUser(d) {
     const u = d.users.find((x) => x.uid === d.current);
     if (!u) throw new AuthError('noSession');
@@ -87,7 +93,7 @@ export function createAuth({ storage, crypto = globalThis.crypto, now = () => Da
       const d = load();
       return view(d.users.find((u) => u.uid === d.current));
     },
-    hasAccounts: () => load().users.some((u) => u.email || u.google),
+    hasAccounts: () => load().users.some(hasLogin),
     async signUpEmail(email, password) {
       const d = load();
       if (validEmail(email) && byEmail(d, email)) throw new AuthError('exists');
@@ -104,17 +110,19 @@ export function createAuth({ storage, crypto = globalThis.crypto, now = () => Da
       if ((await hashPw(String(password || ''), u.email.salt)) !== u.email.hash) throw new AuthError('wrong');
       return enter(d, u, 'email');
     },
-    /** Google 프로필 { sub, email, name } 로 로그인 (없으면 새 계정) */
-    signInGoogle(profile) {
+    /** 소셜(카카오 · Google) 프로필 { sub, email, name } 로 로그인 (없으면 새 계정) */
+    signInSocial(prov, profile) {
+      checkProv(prov);
       if (!profile || !profile.sub) throw new AuthError('noSession');
       const d = load();
-      let u = byGoogle(d, profile.sub);
+      let u = bySocial(d, prov, String(profile.sub));
       if (!u) {
-        u = { uid: newUid(), createdAt: now(), google: { sub: profile.sub, email: profile.email || '', name: profile.name || '' } };
+        u = { uid: newUid(), createdAt: now(), [prov]: { sub: String(profile.sub), email: profile.email || '', name: profile.name || '' } };
         d.users.push(u);
       }
-      return enter(d, u, 'google');
+      return enter(d, u, prov);
     },
+    signInGoogle(profile) { return this.signInSocial('google', profile); },
     guest() {
       const d = load();
       const u = { uid: newUid(), createdAt: now() };
@@ -130,20 +138,23 @@ export function createAuth({ storage, crypto = globalThis.crypto, now = () => Da
       u.email = await makeSecret(email, password);
       return enter(d, u, 'email');
     },
-    linkGoogle(profile) {
+    /** 지금 계정(게스트 포함)에 카카오 · Google 로그인 붙이기 */
+    linkSocial(prov, profile) {
+      checkProv(prov);
       if (!profile || !profile.sub) throw new AuthError('noSession');
       const d = load();
       const u = currentUser(d);
-      const other = byGoogle(d, profile.sub);
+      const other = bySocial(d, prov, String(profile.sub));
       if (other && other.uid !== u.uid) throw new AuthError('taken');
-      u.google = { sub: profile.sub, email: profile.email || '', name: profile.name || '' };
-      return enter(d, u, 'google');
+      u[prov] = { sub: String(profile.sub), email: profile.email || '', name: profile.name || '' };
+      return enter(d, u, prov);
     },
+    linkGoogle(profile) { return this.linkSocial('google', profile); },
     signOut() {
       const d = load();
       // 연동 안 된 게스트는 다시 들어올 방법이 없으니 목록에서도 지운다 (모험 기록은 기기에 남는다)
       const u = d.users.find((x) => x.uid === d.current);
-      if (u && !u.email && !u.google) d.users = d.users.filter((x) => x !== u);
+      if (u && !hasLogin(u)) d.users = d.users.filter((x) => x !== u);
       d.current = null;
       save(d);
     },

@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuth, AUTH_KEY, AuthError } from '../src/renderer/shared/auth.js';
-import { iconArt, coverArt, paddedIconArt } from '../src/shared/app-art.js';
+import fs from 'node:fs';
+import { decodePNG } from '../scripts/png.mjs';
+import { loadIconSource, pixelArt, iconAt } from '../scripts/brand.mjs';
+import { LOGIN_SCENE_SVG } from '../src/renderer/widget/login-scene.js';
 
 function memStorage() {
   const m = new Map();
@@ -72,16 +75,36 @@ test('Google 로그인: 처음이면 새 계정, 다시 오면 같은 계정', (
   assert.equal(a.signInGoogle({ sub: 'abc' }).uid, s1.uid);
 });
 
-test('아이콘 · 로그인 배경 그림: 크기와 투명하지 않은 픽셀', () => {
-  const opaque = (img) => { let n = 0; for (let i = 3; i < img.data.length; i += 4) if (img.data[i]) n++; return n; };
-  const icon = iconArt();
-  assert.equal(icon.w, 32);
-  assert.equal(opaque(icon), 32 * 32); // 배경까지 꽉 찬 아이콘
-  const pad = paddedIconArt(48);
-  assert.equal(opaque(pad), 48 * 48);
-  const cover = coverArt(60, 104);
-  assert.equal(cover.w, 60);
-  assert.equal(cover.h, 104);
-  assert.equal(opaque(cover), 60 * 104);
-  assert.deepEqual(cover.scene, { x: 14, y: 22, size: 32 });
+test('카카오 로그인 · 연동 (Google 과 같은 규칙)', async () => {
+  const a = createAuth({ storage: memStorage() });
+  const k = a.signInSocial('kakao', { sub: 1234, name: '용사' });
+  assert.equal(k.provider, 'kakao');
+  assert.equal(k.kakao.name, '용사');
+  assert.equal(k.guest, false);
+  a.signOut();
+  assert.equal(a.signInSocial('kakao', { sub: '1234' }).uid, k.uid);
+  a.signOut();
+  const g = a.guest();
+  assert.throws(() => a.linkSocial('kakao', { sub: '1234' }), (e) => e.code === 'taken');
+  assert.equal(a.linkSocial('kakao', { sub: '999', email: 'k@kakao.com' }).uid, g.uid);
+  assert.throws(() => a.signInSocial('naver', { sub: 'x' }), (e) => e.code === 'noSession');
+});
+
+test('앱 아이콘 원본(64×64 도트) · 로그인 장면', () => {
+  const src = loadIconSource();
+  assert.equal(src.w, 1024);
+  assert.equal(src.h, 1024);
+  const art = pixelArt(src);
+  assert.equal(art.w, 64);
+  // 64 배수 크기는 도트 그대로 확대 (16칸마다 같은 색)
+  const big = iconAt(256, { src, art });
+  assert.deepEqual([...big.data.subarray(0, 4)], [...big.data.subarray(12, 16)]);
+  // 만든 아이콘 파일이 원본에서 나왔는지 (256 아이콘의 가운데 점 = 원본 가운데 칸)
+  const built = decodePNG(fs.readFileSync(new URL('../build/icon.png', import.meta.url)));
+  assert.equal(built.w, 256);
+  const mid = (img) => { const i = ((img.h >> 1) * img.w + (img.w >> 1)) * 4; return [...img.data.subarray(i, i + 3)]; };
+  assert.deepEqual(mid(built), mid(art));
+  assert.ok(LOGIN_SCENE_SVG.startsWith('<svg class="login-scene-svg"'));
+  assert.ok(LOGIN_SCENE_SVG.includes('lg-curl0') && LOGIN_SCENE_SVG.includes('lg-beam'));
+  assert.ok(!/<script/i.test(LOGIN_SCENE_SVG));
 });
