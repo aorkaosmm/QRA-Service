@@ -1588,6 +1588,9 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 }
 .login-field input:focus { box-shadow: inset 0 0 0 2px #fee500; }
 .pbtn.submit { margin-top: 4px; }
+.pbtn .pico { width: 22px; height: 22px; flex: none; }
+.pbtn.google .pico { width: 20px; height: 20px; }
+.login-msg.info { color: #c9c4dc; }
 .login-msg { font-size: 15px; line-height: 1.4; text-align: center; }
 .login-msg:empty { display: none; }
 .login-msg.error { color: #ff8a7a; }

@@ -563,13 +563,12 @@ function registerIpc() {
   ipcMain.handle('rpg:google-sign-in', socialHandler('google', loadGoogleConfig, googleSignIn));
   ipcMain.handle('rpg:kakao-sign-in', socialHandler('kakao', loadKakaoConfig, kakaoSignIn));
   // 서버 계정 카카오 · Google (로그인 · 연동): 기본 브라우저 → 127.0.0.1:17171/auth-callback 으로 돌아온 code
-  let cloudBusy = null;
   ipcMain.handle('rpg:oauth-open', async (e, url) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win || win !== widgetWin) return { ok: false, error: 'failed' };
-    if (!cloudBusy) cloudBusy = cloudOAuth({ url, openExternal: (u) => shell.openExternal(u) }).finally(() => { cloudBusy = null; });
-    const r = await cloudBusy;
-    if (widgetWin && !widgetWin.isDestroyed()) showWidget();
+    // 다시 누르면 이전 시도는 그만두고 새로 연다 (버튼이 잠기지 않게)
+    const r = await cloudOAuth({ url, openExternal: (u) => shell.openExternal(u) });
+    if (r && r.error !== 'superseded' && widgetWin && !widgetWin.isDestroyed()) showWidget();
     return r;
   });
   ipcMain.handle('rpg:open-url', async (e, url) => {

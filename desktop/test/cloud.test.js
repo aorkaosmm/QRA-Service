@@ -131,3 +131,17 @@ test('Windows 서버 로그인: 허용된 로그인 주소만 열고, 돌아온 
   const bad = await cloudOAuth({ url: 'https://evil.example.com/', openExternal: async () => {} });
   assert.equal(bad.ok, false);
 });
+
+test('Windows 서버 로그인: 기다리는 중에 다시 누르면 이전 시도는 끝나고 새로 연다 (버튼이 잠기지 않음)', async () => {
+  const { cloudOAuth } = await import('../src/main/social-auth.js');
+  const port = 17600 + Math.floor(Math.random() * 300);
+  const first = cloudOAuth({ url: 'https://abc.supabase.co/auth/v1/authorize?p=kakao', port, openExternal: async () => {} });
+  await new Promise((r) => setTimeout(r, 50));
+  const second = cloudOAuth({
+    url: 'https://abc.supabase.co/auth/v1/authorize?p=google',
+    port,
+    openExternal: async () => { await fetch(`http://127.0.0.1:${port}/auth-callback?code=g1`); },
+  });
+  assert.deepEqual(await first, { ok: false, error: 'superseded' });
+  assert.deepEqual(await second, { ok: true, code: 'g1' });
+});

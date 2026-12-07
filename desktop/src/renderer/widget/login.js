@@ -62,12 +62,20 @@ export async function cloudOAuth(api, auth, provider, { link = false } = {}) {
   const url = await auth.oauthUrl(provider, oauthRedirect(api), { link });
   if (api && typeof api.oauthOpen === 'function') {
     const r = await api.oauthOpen(url);
+    if (r && r.error === 'superseded') throw new AuthError('superseded'); // 다른 버튼을 눌러 그만둠: 안내 없이 넘어감
     if (!r || !r.ok || !r.code) throw new AuthError(r && r.error === 'browser' ? 'browser' : `${provider}Cancel`);
     return auth.finishOAuth(r.code);
   }
   window.location.assign(url);
   return new Promise(() => {}); // 페이지가 넘어간다
 }
+
+/** 로그인 버튼 앞 아이콘 (카카오 말풍선 · Google G · 편지) */
+export const LOGIN_ICONS = {
+  kakao: '<svg class="pico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191600" d="M12 3.2C6.6 3.2 2.3 6.6 2.3 10.8c0 2.7 1.8 5.1 4.5 6.4l-1.1 4.1c-.1.4.3.6.6.4l4.8-3.2c.3 0 .6.1.9.1 5.4 0 9.7-3.4 9.7-7.8S17.4 3.2 12 3.2z"/></svg>',
+  google: '<svg class="pico" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.4 5.7c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>',
+  email: '<svg class="pico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2" fill="#fff"/><path d="M3.5 6.5l8.5 6.6 8.5-6.6" fill="none" stroke="#ea4335" stroke-width="2.2" stroke-linejoin="round"/></svg>',
+};
 
 /** 웹: 카카오 · Google 에서 ?code=... 로 돌아왔으면 로그인을 마친다 */
 async function handleRedirect(auth) {
@@ -151,7 +159,11 @@ function showLogin(api, auth, done, notice = null) {
     msg.className = `login-msg ${text ? kind : ''}`;
   };
 
+  let finished = false;
+  let oauthTry = 0; // 카카오 · Google 시도 번호: 다른 버튼을 누르면 이전 결과는 버린다
   function finish(session) {
+    if (finished) return;
+    finished = true;
     root.classList.add('leaving');
     document.body.classList.remove('login-open');
     setTimeout(() => root.remove(), 260);
@@ -182,9 +194,9 @@ function showLogin(api, auth, done, notice = null) {
     const foot = root.querySelector('.lg-foot');
     if (mode === 'menu') {
       body.innerHTML = `
-        <button type="button" class="pbtn kakao" data-go="kakao">${esc(t('login.kakao'))}</button>
-        <button type="button" class="pbtn google" data-go="google">${esc(t('login.google'))}</button>
-        <button type="button" class="pbtn email" data-go="signin">${esc(t('login.emailLogin'))}</button>`;
+        <button type="button" class="pbtn email" data-go="signin">${LOGIN_ICONS.email}<span>${esc(t('login.emailLogin'))}</span></button>
+        <button type="button" class="pbtn google" data-go="google">${LOGIN_ICONS.google}<span>${esc(t('login.google'))}</span></button>
+        <button type="button" class="pbtn kakao" data-go="kakao">${LOGIN_ICONS.kakao}<span>${esc(t('login.kakao'))}</span></button>`;
       foot.innerHTML = `<span>${esc(t('login.newHere'))} <a href="#" data-go="signup">${esc(t('login.signupLink'))}</a></span>
         <a href="#" data-go="guest">${esc(t('login.browseGuest'))}</a>`;
       return;
@@ -221,13 +233,23 @@ function showLogin(api, auth, done, notice = null) {
     const go = e.target.closest('[data-go]');
     if (!go) return;
     e.preventDefault();
-    if (busy) return;
+    if (busy || finished) return;
+    if (go.dataset.go !== 'kakao' && go.dataset.go !== 'google') oauthTry++; // 다른 방법을 고르면 기다리던 브라우저 로그인은 무시
     const where = go.dataset.go;
     if (where === 'guest') {
       run(async () => auth.guest());
+    } else if ((where === 'google' || where === 'kakao') && auth.cloud) {
+      // 브라우저 로그인은 기다리는 동안에도 버튼을 잠그지 않는다 (다시 누르면 새로 시작)
+      const my = ++oauthTry;
+      say(t('login.waitBrowser'), 'info');
+      cloudOAuth(api, auth, where).then((s) => {
+        if (my === oauthTry && s) finish(s);
+      }).catch((e) => {
+        if (my !== oauthTry || (e && e.code === 'superseded')) return;
+        say(authMessage(e));
+      });
     } else if (where === 'google' || where === 'kakao') {
       run(async () => {
-        if (auth.cloud) return cloudOAuth(api, auth, where);
         const g = await socialProfile(api, where);
         if (!g.ok) throw new Error(g.message);
         return auth.signInSocial(where, g.profile);

@@ -34,6 +34,7 @@ const DICT = {
   // 로그인 화면
   'login.tagline': { ko: '오늘 할 일을 해치우면, 나의 용사가 자란다', en: 'Clear today\'s quests, and your hero grows' },
   'login.kakao': { ko: '카카오로 시작하기', en: 'Start with Kakao' },
+  'login.waitBrowser': { ko: '브라우저에서 로그인을 마치면 자동으로 들어가요. 다른 방법을 눌러도 돼요.', en: 'Finish signing in the browser — or pick another way.' },
   'login.emailLogin': { ko: '이메일로 로그인', en: 'Log in with email' },
   'login.newHere': { ko: '처음이신가요?', en: 'New here?' },
   'login.signupLink': { ko: '회원가입', en: 'Sign up' },
@@ -41,7 +42,7 @@ const DICT = {
   'login.haveAccount': { ko: '이미 회원이신가요?', en: 'Have an account?' },
   'login.signinLink': { ko: '로그인', en: 'Log in' },
   'login.email': { ko: '이메일로 계속하기', en: 'Continue with email' },
-  'login.google': { ko: 'Google로 계속하기', en: 'Continue with Google' },
+  'login.google': { ko: 'Google로 시작하기', en: 'Start with Google' },
   'login.guest': { ko: '게스트로 시작하기', en: 'Play as guest' },
   'login.guestNote': { ko: '게스트도 나중에 설정 › 계정 › 로그인 연동에서 이메일 · 카카오 · Google 계정으로 옮길 수 있어요.', en: 'Guests can link email, Kakao or Google later in Settings › User › Linked login.' },
   'login.signin': { ko: '로그인', en: 'Sign in' },

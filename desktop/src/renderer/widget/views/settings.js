@@ -154,6 +154,7 @@ async function linkSocial(ctx, prov) {
       toast(esc(tr('acct.linkedDone', { what: tr(prov === 'kakao' ? 'acct.kakaoRow' : 'acct.googleRow') })), { kind: 'level' });
       ctx.rerender(true);
     } catch (err) {
+      if (err && err.code === 'superseded') return; // 다시 눌러 새로 시작함
       toast(esc(authMessage(err)), { kind: 'error', life: 4200 });
     }
     return;

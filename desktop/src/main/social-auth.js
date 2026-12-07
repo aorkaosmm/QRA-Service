@@ -202,19 +202,30 @@ export function cloudAuthUrlAllowed(u) {
   const h = url.hostname;
   return h.endsWith('.supabase.co') || h === 'kauth.kakao.com' || h === 'accounts.google.com';
 }
-/** 로그인 페이지를 열고 돌아온 code 를 기다린다 → { ok, code } | { ok: false, error } */
-export function cloudOAuth({ url, openExternal, port = CLOUD_CALLBACK_PORT, timeoutMs = TIMEOUT_MS }) {
-  if (!cloudAuthUrlAllowed(url)) return Promise.resolve({ ok: false, error: 'failed', message: 'url' });
+/** 지금 기다리는 서버 로그인 (새로 누르면 이전 것은 바로 그만둔다) */
+let activeCloud = null;
+/** 로그인 페이지를 열고 돌아온 code 를 기다린다 → { ok, code } | { ok: false, error }
+ *  이미 기다리는 중이면 그 시도는 { ok: false, error: 'superseded' } 로 끝내고 새로 연다 */
+export async function cloudOAuth({ url, openExternal, port = CLOUD_CALLBACK_PORT, timeoutMs = TIMEOUT_MS }) {
+  if (!cloudAuthUrlAllowed(url)) return { ok: false, error: 'failed', message: 'url' };
+  if (activeCloud) await activeCloud.cancel();
   return new Promise((resolve) => {
     let finished = false;
     const server = http.createServer();
-    const end = (result) => {
-      if (finished) return;
+    const closed = new Promise((res) => server.on('close', res));
+    const me = {};
+    const end = (result, closeNow = false) => {
+      if (finished) return closed;
       finished = true;
       clearTimeout(timer);
-      setTimeout(() => server.close(), 200);
+      if (activeCloud === me) activeCloud = null;
+      if (server.listening) setTimeout(() => server.close(), closeNow ? 0 : 200);
+      else server.close(() => {});
       resolve(result);
+      return closed;
     };
+    me.cancel = () => end({ ok: false, error: 'superseded' }, true);
+    activeCloud = me;
     const timer = setTimeout(() => end({ ok: false, error: 'cancelled' }), timeoutMs);
     server.on('request', (req, res) => {
       const q = new URL(req.url, 'http://127.0.0.1');
@@ -231,6 +242,7 @@ export function cloudOAuth({ url, openExternal, port = CLOUD_CALLBACK_PORT, time
     });
     server.on('error', (e) => end({ ok: false, error: 'failed', message: String(e.message || e) }));
     server.listen(port, '127.0.0.1', () => {
+      if (finished) return;
       Promise.resolve(openExternal(url)).catch(() => end({ ok: false, error: 'browser' }));
     });
   });

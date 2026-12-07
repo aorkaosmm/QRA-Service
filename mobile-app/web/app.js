@@ -207,12 +207,13 @@ function scheduleNotifications(state) {
       done(q.get('code') ? { ok: true, code: q.get('code') } : { ok: false, error: 'cancelled' });
     });
     api.oauthOpen = async (url) => {
-      if (oauthWait) oauthWait({ ok: false, error: 'cancelled' });
-      const result = new Promise((resolve) => { oauthWait = resolve; });
+      if (oauthWait) { const f = oauthWait; oauthWait = null; f({ ok: false, error: 'superseded' }); }
+      let mine = null;
+      const result = new Promise((resolve) => { mine = resolve; oauthWait = resolve; });
       const r = await WidgetBridge.openUrl({ url });
-      if (r && r.opened === false) { oauthWait = null; return { ok: false, error: 'browser' }; }
+      if (r && r.opened === false) { if (oauthWait === mine) oauthWait = null; return { ok: false, error: 'browser' }; }
       // 로그인하지 않고 앱으로 돌아오면(10분) 취소
-      setTimeout(() => { if (oauthWait) { const f = oauthWait; oauthWait = null; f({ ok: false, error: 'cancelled' }); } }, 600000);
+      setTimeout(() => { if (oauthWait === mine) { oauthWait = null; mine({ ok: false, error: 'cancelled' }); } }, 600000);
       return result;
     };
     api.platformTitle = '안드로이드 홈 화면';
