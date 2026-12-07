@@ -1305,7 +1305,7 @@ final class FieldRenderer {
             drawStage(c, r, stageExtent(r, 1), t, pl.skyTop, pl.skyBottom, pl.ground, pl.accent, pl.boss);
             if (pl.boss) {
                 if (!pl.dead || pl.deadT < 0.8f) {
-                    // 공격 · 스킬 동작 (움츠림 → 들이받기, 뛰어올라 내려찍기, 돌진)
+                    // 공격 · 스킬마다 몸이 움직인다 (boss-moves.js bossMotion 과 같은 식), 쉬는 동안엔 앞뒤로 깡충
                     Field.Pose pose = f.bossPose(pl, (Field.wall() - pl.startAt) / 1000f, bossPose);
                     Bitmap spr = boss(pl.bossColor, pl.crown, pl.horns, pose.frame, (int) Math.floor(t * 10), pl.hurt > 0.06f);
                     float bh = Math.min(36, r.h - 10);
@@ -1316,7 +1316,14 @@ final class FieldRenderer {
                     if (pose.dy > 2) shadow(c, pl.bossX + pose.dx, pose.dy, 22);
                     bp.setAlpha(pl.dead ? Math.round(255 * Math.max(0, 1 - pl.deadT / 0.8f)) : 255);
                     dst.set(bx, by, bx + size, by + size);
+                    // 그림은 오른쪽을 본다: 용사 쪽(왼쪽)을 보게 좌우를 뒤집는다
+                    boolean flip = Field.bossFace(f.hero.x, pl.bossX + pose.dx) < 0;
+                    if (flip) {
+                        c.save();
+                        c.scale(-1, 1, bx + size / 2f, 0);
+                    }
                     c.drawBitmap(spr, null, dst, bp);
+                    if (flip) c.restore();
                     bp.setAlpha(255);
                 }
                 drawBar(c, r.x0 + r.w / 2, Math.round(H - r.h + 3), Math.round(r.w * 0.55f), pl.hp > 0 ? pl.left / pl.hp : 0, 0xffff4d6d, 2);

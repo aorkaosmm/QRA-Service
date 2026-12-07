@@ -358,6 +358,8 @@ final class Field {
         boolean skill, hitDone, landed;
         int idx, sec;
         Skill def;
+        /** 돌진 거리 (시작할 때 정한다: 용사 바로 앞까지) */
+        float reach;
     }
 
     /** 보스 그림 위치 · 모양 */
@@ -377,6 +379,8 @@ final class Field {
         String[] gems = {"ruby"};
         long arriveAt, startAt, endsAt;
         float T, fromSec, hp, left, bossX, deadT, hurt, extra;
+        /** 쓰러진 자리 (보스 몸이 움직이니 그 순간의 dx) */
+        float deadDx;
         float[] perSec = new float[0];
         float[][] top2 = new float[0][];
         /** 그 초의 큰 피해 둘 중 내 것 (0 · 1, 없으면 -1): 내 피해 숫자는 흰색 */
@@ -1228,7 +1232,7 @@ final class Field {
         float hy = h.y + 11;
         float tx;
         float ty;
-        if (boss && place != null) { tx = place.bossX - 8; ty = 10; }
+        if (boss && place != null) { Pose b = bossNow(place); tx = place.bossX + b.dx - 8; ty = 10 + b.dy; }
         else if (target != null) { tx = target.x; ty = target.y + 5 * target.size; }
         else { tx = hx + h.face * attack.range; ty = hy; }
         SkillFx.Shot s = SkillFx.makeShot(attack, hx, hy, h.face, tx, ty, projColor(attack.proj), shotGlow);
@@ -1252,7 +1256,7 @@ final class Field {
 
     /** 적 x 목록 (가까운 순). 보스전이면 보스 앞 */
     float[] targetsNear(float x, float range) {
-        if (bossScene()) return place.dead ? new float[0] : new float[]{place.bossX - 6};
+        if (bossScene()) return place.dead ? new float[0] : new float[]{bossNowX(place) - 6};
         List<Slime> in = new ArrayList<>();
         for (Slime s : slimes) if (!s.dead && s.entered && Math.abs(s.x - x) <= range) in.add(s);
         java.util.Collections.sort(in, (a, b) -> Float.compare(Math.abs(a.x - x), Math.abs(b.x - x)));
@@ -1539,13 +1543,16 @@ final class Field {
     SkillFx.Foe bossFoe() {
         Place p = place;
         if (p == null || !p.boss || p.dead) return null;
-        return new SkillFx.Foe(-1, p.bossX - 6, 8, 3, p.hp > 0 ? p.left / p.hp : 0, p.hp);
+        Pose b = bossNow(p);
+        return new SkillFx.Foe(-1, p.bossX + b.dx - 6, 8 + b.dy, 3, p.hp > 0 ? p.left / p.hp : 0, p.hp);
     }
 
     private void bossTouch(SkillFx.Fx fx, float x) {
         Place p = place;
         p.hurt = 0.12f;
-        burst(clamp(x, p.bossX - 14, p.bossX + 2), 14, fx.c, 4, 45, 60, 0.35f, 1);
+        Pose b = bossNow(p);
+        float bx = p.bossX + b.dx;
+        burst(clamp(x, bx - 14, bx + 2), 14 + b.dy, fx.c, 4, 45, 60, 0.35f, 1);
         showBossNum(fx);
     }
 
@@ -1723,7 +1730,7 @@ final class Field {
             if (sh.boss) {
                 Place p = place;
                 if (p == null || !p.boss) { sh.dead = true; continue; }
-                if (!p.dead && sh.x >= p.bossX - 10) {
+                if (!p.dead && sh.x >= bossNowX(p) - 10) {
                     sh.dead = true;
                     p.hurt = 0.1f;
                     addHitFx(sh.kind, sh.x, sh.y, sh.glow != 0 ? sh.glow : sh.color, 0.25f);
@@ -3126,14 +3133,15 @@ final class Field {
             Mover who = ally == null ? h : ally;
             // 돌진 · 도약 중인 사람은 다음 돌진 · 도약을 건너뛴다 (피해 숫자는 그대로)
             boolean busy = who.mvLock > 0 && !who.mvHold && SkillFx.movesHero(a.mech);
-            SkillFx.Fx f = SkillFx.castFx(a, who.x, 1, p.bossX - 6, new float[]{p.bossX - 6}, 11, true);
+            float bxNow = bossNowX(p);
+            SkillFx.Fx f = SkillFx.castFx(a, who.x, 1, bxNow - 6, new float[]{bxNow - 6}, 11, true);
             f.owner = who;
             if (!busy) skillFx.add(f);
             // 스킬 피해 숫자: 보스 몸 위에 (내 것은 크게 가운데, 파티원은 작게 왼쪽 아래부터 한 줄씩) — 같은 초에 여럿이 써도 겹치지 않고 보스 이름표를 가리지 않게
             // 스킬이 처음 맞힐 때 뜬다
             boolean me = ally == null;
             f.bossText = String.format(Locale.ROOT, "%,d", Math.round(c.dmg));
-            f.bossNumX = me ? p.bossX - 2 + rand(-3, 3) : p.bossX - 16 + rand(-2, 2);
+            f.bossNumX = me ? bxNow - 2 + rand(-3, 3) : bxNow - 16 + rand(-2, 2);
             f.bossNumY = me ? 20 : c.who * 6 - 2;
             f.bossNumColor = a.color;
             f.bossNumScale = me ? 2 : 1;
@@ -3166,8 +3174,9 @@ final class Field {
         float from = p.fromSec;
         p.left = Math.max(0, p.hp - cum(p, tt) - p.extra);
         p.hurt = Math.max(0, p.hurt - dt);
-        float bx = p.bossX;
+        float bx = bossNowX(p);
         if (!p.dead && p.left <= 0) {
+            p.deadDx = bx - p.bossX;
             p.dead = true;
             p.deadT = 0;
             p.move = null;
@@ -3244,7 +3253,8 @@ final class Field {
                 // 원거리 파티원도 쏜다 (보이기만, 피해는 전투 시간표)
                 SkillFx.Attack aa = attackFor(a.wt);
                 if (!aa.melee()) {
-                    SkillFx.Shot shot = SkillFx.makeShot(aa, a.x + 7, 11, 1, p.bossX - 8, 10, projColor(aa.proj), 0);
+                    Pose b = bossNow(p);
+                    SkillFx.Shot shot = SkillFx.makeShot(aa, a.x + 7, 11, 1, p.bossX + b.dx - 8, 10 + b.dy, projColor(aa.proj), 0);
                     shot.boss = true;
                     shots.add(shot);
                 }
@@ -3268,11 +3278,14 @@ final class Field {
         Move m = p.move;
         if (m == null) return;
         float mt = t - m.sec;
-        if (m.def != null && ("slam".equals(m.def.fx) || "dash".equals(m.def.fx)) && !m.landed && mt >= 1.0f) {
+        // 몸이 땅에 쿵 닿는 순간 (내려찍기 · 돌진 · 충격파 · 기둥 · 비 · 번개): 화면이 흔들리고 먼지가 인다
+        float landAt = m.def == null ? -1 : landAt(m.def.fx);
+        if (landAt >= 0 && !m.landed && mt >= landAt) {
             m.landed = true;
             float x = p.bossX + bossPose(p, t, new Pose()).dx;
-            shake = Math.max(shake, 5);
-            for (int k = 0; k < 3; k++) { dustCloud(x - 6, 1); dustCloud(x + 6, -1); }
+            int power = landShake(m.def.fx);
+            shake = Math.max(shake, power);
+            for (int k = 0; k < (power >= 5 ? 3 : 2); k++) { dustCloud(x - 6, 1); dustCloud(x + 6, -1); }
         }
         if (!m.hitDone && mt >= (m.skill ? SKILL_HIT : ATK_HIT)) {
             m.hitDone = true;
@@ -3292,6 +3305,7 @@ final class Field {
         mv.idx = Math.max(0, m - 1);
         mv.sec = sec;
         mv.def = def;
+        mv.reach = Math.max(0, p.bossX - (hero.x + 18));
         p.move = mv;
         if (def != null) addLabel("「" + def.name + "」", p.bossX - 6, 46, def.rainbow ? Color.WHITE : def.color, 1.8f, 1);
     }
@@ -3322,42 +3336,178 @@ final class Field {
         return def.rainbow ? RAINBOW[Math.floorMod(i + (int) Math.floor(time * 12), RAINBOW.length)] : def.color;
     }
 
-    /** 보스 그림의 위치 · 모양: 공격은 움츠렸다 앞으로 들이받고, 스킬은 기를 모은다 (내려찍기 · 돌진은 몸이 움직인다) */
+    /**
+     * 보스 그림의 위치 · 모양 (boss-moves.js bossMotion 과 같은 식: 공격 · 스킬마다 몸이 다르게 움직이고, 쉬는 동안엔 앞뒤로 깡충).
+     * 쓰러지면 그 자리에서 사라진다.
+     */
     Pose bossPose(Place p, float t, Pose out) {
-        out.dx = 0;
-        out.dy = 0;
-        out.frame = p.hurt > 0 ? "hurt" : ((int) Math.floor(time * 2)) % 2 == 1 ? "squash" : "idle";
-        Move m = p.move;
-        if (m == null) return out;
-        float mt = t - m.sec;
-        if (!m.skill) {
-            if (mt < 0.25f) { out.dx = 2; out.frame = "squash"; }
-            else if (mt < 0.45f) { out.dx = Math.round(-14 * ((mt - 0.25f) / 0.2f)); out.frame = "stretch"; }
-            else { out.dx = Math.round(-14 * Math.max(0, 1 - (mt - 0.45f) / 0.35f)); out.frame = "idle"; }
-            return out;
+        if (p.dead) return pose(out, Math.round(p.deadDx), 0, "hurt");
+        return bossMotion(t, p.move, p.hurt > 0, out);
+    }
+
+    private final Pose nowPose = new Pose();
+
+    /** 지금 보스 몸 (dx · 떠 있는 높이 dy): 화살 · 스킬 · 피해 숫자가 움직이는 보스를 따라간다 */
+    Pose bossNow(Place p) {
+        return bossPose(p, (wall() - p.startAt) / 1000f, nowPose);
+    }
+
+    float bossNowX(Place p) {
+        return p.bossX + bossNow(p).dx;
+    }
+
+    /** 보스 그림은 오른쪽을 본다. 용사가 왼쪽에 있으면 뒤집어서 용사 쪽을 본다: -1 왼쪽 · 1 오른쪽 */
+    static int bossFace(float heroX, float bossX) {
+        return heroX > bossX ? 1 : -1;
+    }
+
+    /** 몸이 땅에 쿵 닿는 순간 (동작 시작부터 초, boss-moves.js BOSS_LAND). 없으면 -1 */
+    static float landAt(String fx) {
+        switch (fx == null ? "" : fx) {
+            case "slam": case "dash": return 1.0f;
+            case "shock": return 0.9f;
+            case "pillar": return 0.85f;
+            case "rain": return 1.35f;
+            case "bolt": return 1.5f;
+            default: return -1;
         }
-        String fx = m.def.fx;
-        if ("slam".equals(fx)) {
-            if (mt < 0.5f) out.frame = "squash";
-            else if (mt < 1.0f) {
-                float u = (mt - 0.5f) / 0.5f;
-                out.dx = -Math.round(u * 10);
-                out.dy = Math.round((float) Math.sin(u * Math.PI) * 24);
-                out.frame = "stretch";
-            } else if (mt < 1.2f) { out.dx = -10; out.frame = "squash"; }
-            else { out.dx = -Math.round(10 * Math.max(0, 1 - (mt - 1.2f) / 0.6f)); out.frame = "idle"; }
-            return out;
+    }
+
+    /** 착지할 때 화면 흔들림 세기 (BOSS_LAND) */
+    static int landShake(String fx) {
+        switch (fx == null ? "" : fx) {
+            case "slam": case "dash": case "shock": return 5;
+            case "pillar": case "rain": return 3;
+            case "bolt": return 2;
+            default: return 0;
         }
-        if ("dash".equals(fx)) {
-            float reach = Math.max(0, p.bossX - (hero.x + 18));
-            if (mt < 0.7f) out.frame = "squash";
-            else if (mt < 0.95f) { out.dx = -Math.round(reach * ((mt - 0.7f) / 0.25f)); out.frame = "stretch"; }
-            else if (mt < 1.15f) { out.dx = -Math.round(reach); out.frame = "squash"; }
-            else { out.dx = -Math.round(reach * Math.max(0, 1 - (mt - 1.15f) / 0.55f)); out.frame = "idle"; }
-            return out;
-        }
-        if (mt < SKILL_CAST) out.frame = ((int) Math.floor(mt * 10)) % 2 == 1 ? "squash" : "idle";
+    }
+
+    private static double mod(double a, double n) {
+        return ((a % n) + n) % n;
+    }
+
+    private static int round(double v) {
+        return (int) Math.round(v);
+    }
+
+    private static int arc(double u, double h) {
+        return round(Math.sin(u * Math.PI) * h);
+    }
+
+    private static double ease(double u) {
+        return u * u * (3 - 2 * u);
+    }
+
+    /** hz 번씩 a · b 번갈아 */
+    private static String flick(double t, double hz, String a, String b) {
+        return Math.floorMod((long) Math.floor(t * hz), 2L) == 1 ? a : b;
+    }
+
+    private static Pose pose(Pose out, int dx, int dy, String frame) {
+        out.dx = dx;
+        out.dy = dy;
+        out.frame = frame;
         return out;
+    }
+
+    /**
+     * 보스 몸의 위치 · 모양: 전투 t 초에 dx(오른쪽 +) · dy(위로 +) · frame. boss-moves.js bossMotion 과 한 줄씩 같은 식.
+     * move 가 없으면 쉬는 동안 앞뒤로 깡충. 오른쪽 끝(+6)은 넘지 않고, 공격 · 돌진 · 파도 · 늪만 앞으로 나온다.
+     */
+    static Pose bossMotion(double t, Move move, boolean hurt, Pose out) {
+        String base = hurt ? "hurt" : flick(t, 2, "squash", "idle");
+        if (move == null) return idleHop(t, base, out);
+        double mt = t - move.sec;
+        if (!move.skill) {
+            // 움츠렸다 앞으로 들이받고 돌아온다
+            if (mt < 0.25) return pose(out, 2, 0, "squash");
+            if (mt < 0.45) return pose(out, round(-14 * ((mt - 0.25) / 0.2)), 0, "stretch");
+            return pose(out, round(-14 * Math.max(0, 1 - (mt - 0.45) / 0.35)), 0, "idle");
+        }
+        String fx = move.def == null ? "" : move.def.fx;
+        switch (fx) {
+            case "slam": // 뛰어올라 용사 쪽으로 내려찍기
+                if (mt < 0.5) return pose(out, 0, 0, "squash");
+                if (mt < 1.0) { double u = (mt - 0.5) / 0.5; return pose(out, -round(u * 10), arc(u, 24), "stretch"); }
+                if (mt < 1.2) return pose(out, -10, 0, "squash");
+                return pose(out, -round(10 * Math.max(0, 1 - (mt - 1.2) / 0.6)), 0, "idle");
+            case "dash": { // 용사 바로 앞까지 돌진
+                double r = move.reach;
+                if (mt < 0.7) return pose(out, 0, 0, "squash");
+                if (mt < 0.95) return pose(out, -round(r * ((mt - 0.7) / 0.25)), 0, "stretch");
+                if (mt < 1.15) return pose(out, -round(r), 0, "squash");
+                return pose(out, -round(r * Math.max(0, 1 - (mt - 1.15) / 0.55)), 0, "idle");
+            }
+            case "orb": // 뒤로 깡충 물러나 몸을 젖혔다가 앞으로 던지고, 천천히 제자리로
+                if (mt < 0.35) { double s = mt / 0.35; return pose(out, round(6 * s), arc(s, 8), "stretch"); }
+                if (mt < 0.7) return pose(out, 6, 0, "squash");
+                if (mt < 0.85) return pose(out, round(6 - 8 * ((mt - 0.7) / 0.15)), 0, "stretch");
+                if (mt < 1.3) return pose(out, -2, 0, base);
+                return pose(out, round(-2 * (1 - Math.min(1, (mt - 1.3) / 0.4))), 0, base);
+            case "rain": // 웅크렸다 하늘로 떠올라 쏟아지게 하고, 내려앉는다
+                if (mt < 0.2) return pose(out, 0, 0, "squash");
+                if (mt < 0.5) return pose(out, 0, round(20 * ease((mt - 0.2) / 0.3)), "stretch");
+                if (mt < 1.15) return pose(out, 0, 20 + round(2 * Math.sin(((mt - 0.5) / 0.65) * 2 * Math.PI)), "idle");
+                if (mt < 1.35) { double s = (mt - 1.15) / 0.2; return pose(out, 0, round(20 * (1 - s * s)), "stretch"); }
+                if (mt < 1.5) return pose(out, 0, 0, "squash");
+                return pose(out, 0, 0, base);
+            case "pillar": // 제자리에서 두 번 콩콩, 크게 뛰어 쿵 — 그 순간 기둥이 솟는다
+                if (mt < 0.2) return pose(out, 0, arc(mt / 0.2, 4), "stretch");
+                if (mt < 0.27) return pose(out, 0, 0, "squash");
+                if (mt < 0.47) return pose(out, 0, arc((mt - 0.27) / 0.2, 4), "stretch");
+                if (mt < 0.54) return pose(out, 0, 0, "squash");
+                if (mt < 0.85) return pose(out, 0, arc((mt - 0.54) / 0.31, 12), "stretch");
+                if (mt < 1.05) return pose(out, 0, 0, "squash");
+                return pose(out, 0, 0, base);
+            case "bolt": // 공중으로 떠올라 부르르 떨며 기를 모으고, 번개가 칠 때 몸을 쭉 — 내려앉는다
+                if (mt < 0.2) return pose(out, 0, 0, "squash");
+                if (mt < 0.7) return pose(out, 0, round(10 * ease((mt - 0.2) / 0.5)), "stretch");
+                if (mt < 0.95) return pose(out, Math.floorMod((long) Math.floor(mt * 20), 2L) == 1 ? 1 : -1, 10, "idle");
+                if (mt < 1.3) return pose(out, 0, 12, "stretch");
+                if (mt < 1.5) { double s = (mt - 1.3) / 0.2; return pose(out, 0, round(12 * (1 - s * s)), "idle"); }
+                if (mt < 1.65) return pose(out, 0, 0, "squash");
+                return pose(out, 0, 0, base);
+            case "beam": // 뒤로 미끄러져 기를 모으고, 쏘는 동안 반동으로 밀리며 떨다가 돌아온다
+                if (mt < 0.3) return pose(out, round(4 * ease(mt / 0.3)), 0, "idle");
+                if (mt < 0.8) return pose(out, 4, 0, flick(mt, 10, "squash", "idle"));
+                if (mt < 0.9) return pose(out, 4 + round(2 * ((mt - 0.8) / 0.1)), 0, "squash");
+                if (mt < 1.4) return pose(out, Math.floorMod((long) Math.floor(mt * 20), 2L) == 1 ? 5 : 6, 0, "stretch");
+                return pose(out, round(6 * (1 - ease(Math.min(1, (mt - 1.4) / 0.4)))), 0, base);
+            case "wave": // 뒤로 웅크렸다가 파도를 밀며 앞으로 쭉, 잠시 뒤 돌아온다
+                if (mt < 0.6) return pose(out, round(4 * ease(mt / 0.6)), 0, "squash");
+                if (mt < 0.85) return pose(out, round(4 - 16 * ((mt - 0.6) / 0.25)), 0, "stretch");
+                if (mt < 1.4) return pose(out, -12, 0, base);
+                return pose(out, round(-12 * (1 - ease(Math.min(1, (mt - 1.4) / 0.4)))), 0, base);
+            case "cloud": // 부풀었다 줄었다 하며 포자를 뿜고, 좌우로 뒤뚱뒤뚱
+                if (mt < 0.6) return pose(out, 0, 0, flick(mt, 7, "stretch", "squash"));
+                if (mt < 1.6) return pose(out, round(3 * Math.sin((mt - 0.6) * 3 * Math.PI)), 0, flick(mt, 6, "squash", "idle"));
+                return pose(out, 0, 0, base);
+            case "shock": // 웅크렸다 높이 뛰어올라 쿵 — 착지와 함께 충격파
+                if (mt < 0.35) return pose(out, 0, 0, "squash");
+                if (mt < 0.9) return pose(out, 0, arc((mt - 0.35) / 0.55, 18), "stretch");
+                if (mt < 1.1) return pose(out, 0, 0, "squash");
+                return pose(out, 0, 0, base);
+            case "pool": // 꿀렁꿀렁 앞으로 기어 나와 늪을 쏟고, 천천히 물러난다
+                if (mt < 0.7) return pose(out, -round(10 * ease(mt / 0.7)), 0, flick(mt, 8, "squash", "idle"));
+                if (mt < 0.85) return pose(out, -10, 0, "squash");
+                if (mt < 1.4) return pose(out, -10, 0, base);
+                return pose(out, -round(10 * (1 - ease(Math.min(1, (mt - 1.4) / 0.4)))), 0, base);
+            default: // 기를 모은다
+                return pose(out, 0, 0, mt < SKILL_CAST ? flick(mt, 10, "squash", "idle") : base);
+        }
+    }
+
+    /** 쉬는 동안: 동작과 동작 사이(2.0~3.8초)에 용사 쪽으로 한 번 깡충, 잠시 뒤 제자리로 깡충. 동작이 시작할 때는 늘 제자리 */
+    private static Pose idleHop(double t, String base, Pose out) {
+        double u = mod(t - MOVE_FIRST, MOVE_EVERY);
+        if (u < 2.0) return pose(out, 0, 0, base);
+        if (u < 2.4) { double s = (u - 2.0) / 0.4; return pose(out, -round(6 * s), arc(s, 5), "stretch"); }
+        if (u < 2.55) return pose(out, -6, 0, "squash");
+        if (u < 3.2) return pose(out, -6, 0, base);
+        if (u < 3.6) { double s = (u - 3.2) / 0.4; return pose(out, round(6 * s) - 6, arc(s, 5), "stretch"); }
+        if (u < 3.75) return pose(out, 0, 0, "squash");
+        return pose(out, 0, 0, base);
     }
 
     static int gemColor(String key) {
@@ -3427,7 +3577,12 @@ final class Field {
             text = res != null && res.optInt("count") > 0 ? "보석 " + res.optInt("count") + "개 획득!" : "사냥 끝!";
         }
         Place p = place;
-        if (win && p != null && p.boss && !p.dead) { p.left = 0; p.dead = true; p.deadT = 0; burst(p.bossX, 18, 0xffffd447, 26, 110, 140, 0.9f, 2); }
+        if (win && p != null && p.boss && !p.dead) {
+            float bx = bossNowX(p);
+            p.deadDx = bx - p.bossX;
+            p.left = 0; p.dead = true; p.deadT = 0;
+            burst(bx, 18, 0xffffd447, 26, 110, 140, 0.9f, 2);
+        }
         slimes.clear();
         setState(win || "day".equals(prev.kind) ? "cheer" : "idle");
         if ("cheer".equals(hero.state)) hero.vy = 130;
@@ -3644,7 +3799,7 @@ final class Field {
                     place.extra = (float) ev.optDouble("extra", place.extra);
                     if (place.extra > before && place.boss && "dungeon".equals(scene)) {
                         place.hurt = 0.12f;
-                        addText(String.valueOf(Math.round(place.extra - before)), place.bossX + rand(-6, 6), 30, 0xffffd447, 1, 22, 0.8f, 0);
+                        addText(String.valueOf(Math.round(place.extra - before)), bossNowX(place) + rand(-6, 6), 30, 0xffffd447, 1, 22, 0.8f, 0);
                     }
                 }
                 break;
@@ -3715,7 +3870,7 @@ final class Field {
 
     /** 필드를 눌렀을 때 (도트 좌표, y 는 땅에서의 높이). 보스전이면 "boss" 를 돌려준다 */
     synchronized String tap(float x, float y) {
-        if ("dungeon".equals(scene) && place != null && place.boss && !place.dead && Math.abs(x - place.bossX) < 22) return "boss";
+        if ("dungeon".equals(scene) && place != null && place.boss && !place.dead && Math.abs(x - bossNowX(place)) < 22) return "boss";
         for (Slime s : slimes) {
             if (s.dead) continue;
             if (Math.abs(x - s.x) < 8 * s.size && y >= s.y - 1 && y < s.y + 11 * s.size) {

@@ -368,6 +368,101 @@ public class NativeTest {
         for (Field.Ally a : g.allies) assertEquals(a.tx, a.x, 0.5);
     }
 
+    /* ── 보스 몸의 움직임 · 바라보는 방향 (boss-moves.js bossMotion 과 같은 식) ── */
+
+    @Test
+    public void bossMovesLikeTheAppAndFacesTheHero() throws Exception {
+        JSONObject bp = new JSONObject(resource("raid-from-app.json")).getJSONObject("bossPoses");
+        JSONArray moves = bp.getJSONArray("moves");
+        Field.Move[] mv = new Field.Move[moves.length()];
+        for (int i = 0; i < moves.length(); i++) {
+            if (moves.isNull(i)) continue;
+            JSONObject m = moves.getJSONObject(i);
+            Field.Move x = new Field.Move();
+            x.skill = "skill".equals(m.getString("kind"));
+            x.sec = m.getInt("sec");
+            x.reach = (float) m.optDouble("reach", 0);
+            if (x.skill) {
+                x.def = new Field.Skill();
+                x.def.fx = m.getString("fx");
+            }
+            mv[i] = x;
+        }
+        // 쉬는 동안 · 공격 · 스킬 11가지의 몸 위치 · 모양이 앱(작업표시줄 필드)과 한 칸도 안 틀린다
+        JSONArray samples = bp.getJSONArray("samples");
+        assertTrue(samples.length() > 700);
+        Field.Pose pose = new Field.Pose();
+        int moved = 0;
+        for (int i = 0; i < samples.length(); i++) {
+            JSONArray s = samples.getJSONArray(i);
+            Field.Move m = mv[s.getInt(0)];
+            double t = s.getDouble(1);
+            Field.bossMotion(t, m, s.getInt(2) == 1, pose);
+            String at = (m == null ? "쉼" : m.skill ? m.def.fx : "공격") + " t=" + t;
+            assertEquals(at + " dx", s.getInt(3), pose.dx);
+            assertEquals(at + " dy", s.getInt(4), pose.dy);
+            assertEquals(at + " 모양", s.getString(5), pose.frame);
+            if (pose.dx != 0 || pose.dy != 0) moved++;
+        }
+        assertTrue("보스가 움직인다 " + moved, moved > samples.length() / 3);
+        // 몸이 땅에 쿵 닿는 순간 (먼지 · 화면 흔들림)
+        JSONObject land = bp.getJSONObject("land");
+        for (String fx : new String[]{"orb", "pool", "cloud", "pillar", "rain", "bolt", "beam", "wave", "shock", "slam", "dash"}) {
+            JSONObject l = land.optJSONObject(fx);
+            assertEquals(fx, l == null ? -1 : l.getDouble("at"), Field.landAt(fx), 1e-6);
+            assertEquals(fx, l == null ? 0 : l.getInt("shake"), Field.landShake(fx));
+        }
+
+        // 레이드 무대: 그림은 오른쪽을 보지만 용사 쪽(왼쪽)을 보게 뒤집어 그린다 — 눈이 왼쪽에
+        Field f = field();
+        run(f, 500);
+        long startAt = Field.wall() - 200;
+        f.setActivity(raid(startAt, 10_000_000, 10));
+        assertEquals("dungeon", f.scene);
+        render(f, FieldRenderer.STRIP, 1080, 294);
+        f.shots.clear();
+        f.hitFx.clear();
+        f.skillFx.clear();
+        f.parts.clear();
+        f.texts.clear();
+        f.place.hurt = 0;
+        // 0.2초: 쉬는 중, 제자리 · 기본 모양 (0.5초까지)
+        Field.wallOffset += startAt + 200 - Field.wall();
+        Field.Pose now = f.bossPose(f.place, (Field.wall() - startAt) / 1000f, new Field.Pose());
+        assertEquals(0, now.dx);
+        assertEquals(0, now.dy);
+        assertEquals("idle", now.frame);
+        assertTrue("용사는 보스 왼쪽", f.hero.x < f.place.bossX);
+        assertEquals(-1, Field.bossFace(f.hero.x, f.place.bossX));
+        Bitmap b = render(f, FieldRenderer.STRIP, 1080, 294);
+        save(b, "field-boss-faces-hero.png");
+        float k = Math.min(36, f.panel.h - 10) / 18f;
+        int size = Math.round(18 * k);
+        int bx = Math.round(f.place.bossX - 9 * k);
+        int by = Field.H - 4 - size + Math.round(2 * k);
+        // 슬라임 눈 (18칸 그림의 12 · 13줄): 오른쪽을 보는 그림이면 10 · 12칸, 뒤집으면 5 · 7칸
+        for (int row = 12; row <= 13; row++) {
+            for (int col : new int[]{5, 7}) assertTrue("눈은 왼쪽 " + col + "," + row, dark(bossPixel(b, bx, by, k, col, row)));
+            for (int col : new int[]{10, 12}) assertFalse("오른쪽은 몸 " + col + "," + row, dark(bossPixel(b, bx, by, k, col, row)));
+        }
+        // 쉬는 동안 용사 쪽으로 깡충 다가오면 화살 · 스킬 · 누르기도 그 자리로 (1.8초: 6칸 앞)
+        Field.wallOffset += startAt + 1800 - Field.wall();
+        Field.Pose fwd = f.bossNow(f.place);
+        assertEquals(-6, fwd.dx);
+        assertEquals(f.place.bossX - 12, f.targetsNear(f.hero.x, 999)[0], 0.01);
+        assertEquals(f.place.bossX - 12, f.bossFoe().x, 0.01);
+        assertEquals("boss", f.tap(f.place.bossX - 6 - 20, 10));
+    }
+
+    /** 보스 그림 (col, row) 칸 가운데의 화면 색 (띠 1080×294: 배율 5, 세계는 아래 280px) */
+    private static int bossPixel(Bitmap b, int bx, int by, float k, int col, int row) {
+        return b.getPixel(Math.round((bx + (col + 0.5f) * k) * 5), Math.round(14 + (by + (row + 0.5f) * k) * 5));
+    }
+
+    private static boolean dark(int c) {
+        return Color.red(c) + Color.green(c) + Color.blue(c) < 180;
+    }
+
     /**
      * 던전 · 레이드 무대는 필드화면 끝까지 채운다: 세계(216×56)를 정수 배율로 키우면 남는 양옆 · 위(채팅 줄 뒤) 빈칸까지.
      * 가는 길은 용사 자리의 작은 칸에서 끝까지 커지고, 배경화면은 화면 전체, 화면 위 용사는 세계 안만 (다른 앱을 더 가리지 않게).
@@ -1835,6 +1930,87 @@ public class NativeTest {
         assertEquals(0, p.nDots + p.nGlows);
     }
 
+    /** 앱이 그린 줄(gear.rows) · 팔레트(gear.palette)를 칸 하나 틀리지 않고 그리는지 */
+    private void assertDrawsAppRows(JSONObject gear, String who) throws Exception {
+        JSONObject rows = gear.getJSONObject("rows");
+        java.util.Map<Character, Integer> pal = PixelArt.palette(gear.getJSONObject("palette"));
+        String[] poses = {"idle0", "idle1", "walk0", "walk1", "atk0", "atk1", "atk2", "hurt", "faint", "blink"};
+        assertEquals(who + ": 자세 10개", poses.length, rows.length());
+        for (String pose : poses) {
+            JSONArray r = rows.getJSONArray(pose);
+            assertEquals(who + " " + pose + ": 24줄", 24, r.length());
+            for (boolean flip : new boolean[]{false, true}) {
+                Bitmap b = PixelArt.hero(ctx, pose, gear, 2, flip);
+                assertEquals(64, b.getWidth());
+                assertEquals(48, b.getHeight());
+                for (int y = 0; y < 24; y++) {
+                    String line = r.getString(y);
+                    assertEquals(32, line.length());
+                    for (int x = 0; x < 32; x++) {
+                        char ch = line.charAt(x);
+                        Integer c = ch == '.' ? null : pal.get(ch);
+                        int want = c == null ? Color.TRANSPARENT : c;
+                        int px = flip ? 31 - x : x;
+                        int got = b.getPixel(px * 2 + 1, y * 2 + 1);
+                        String at = who + " " + pose + (flip ? " 뒤집음" : "") + " (" + x + "," + y + ") " + ch;
+                        if (Color.alpha(want) == 255 || want == Color.TRANSPARENT) {
+                            assertEquals(at, want, got);
+                        } else {
+                            // 반투명 칸(휘두름 빛)은 곱해 둔 알파 때문에 한두 단계 차이가 날 수 있다
+                            assertEquals(at + " 알파", Color.alpha(want), Color.alpha(got), 2);
+                            assertEquals(at + " 빨강", Color.red(want), Color.red(got), 3);
+                            assertEquals(at + " 초록", Color.green(want), Color.green(got), 3);
+                            assertEquals(at + " 파랑", Color.blue(want), Color.blue(got), 3);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void heroAndAlliesWearWhatTheAppDrew() throws Exception {
+        // 세트 4부위를 낀 용사: 투구 · 갑옷 · 망토 · 무기 · 자세마다 앱(composeHero)과 같은 그림
+        JSONObject fx = setFxFixture();
+        JSONObject gear = fx.getJSONObject("full").getJSONObject("setup").getJSONObject("gear");
+        assertDrawsAppRows(gear, "세트 용사");
+        assertDrawsAppRows(fx.getJSONObject("raid").getJSONObject("setup").getJSONObject("gear"), "레이드 세트 용사");
+        assertDrawsAppRows(fx.getJSONObject("partial").getJSONObject("setup").getJSONObject("gear"), "3부위 용사");
+        // 장비마다 그림이 다르다 (같은 자세라도)
+        assertFalse(samePixels(PixelArt.hero(ctx, "idle0", gear, 1, false),
+                PixelArt.hero(ctx, "idle0", fx.getJSONObject("raid").getJSONObject("setup").getJSONObject("gear"), 1, false)));
+        // 레이드 파티원(가상 플레이어)도 앱이 그린 장비 모습 그대로 + 모습 열쇠
+        JSONObject raid = new JSONObject(resource("raid-from-app.json"));
+        JSONArray allies = raid.getJSONObject("activity").getJSONArray("allies");
+        assertEquals(3, allies.length());
+        java.util.Set<String> looks = new java.util.HashSet<>();
+        for (int i = 0; i < allies.length(); i++) {
+            JSONObject ag = allies.getJSONObject(i); // 파티원 항목 = 장비 요약 그대로 (allyForField)
+            assertFalse("파티원 " + i + ": 장비 모습 열쇠", ag.optString("look", "").isEmpty());
+            looks.add(ag.getString("look"));
+            assertDrawsAppRows(ag, "파티원 " + i);
+        }
+        assertEquals("파티원마다 다른 모습", 3, looks.size());
+        // 필드가 받은 파티원도 같은 그림
+        Field f = Field.get(ctx);
+        f.setup(raid.getJSONObject("setup"));
+        f.advance(up);
+        JSONObject a = raid.getJSONObject("activity");
+        long start = Field.wall() + 4000;
+        a.put("startAt", start).put("arriveAt", start);
+        f.setActivity(a);
+        assertTrue(runUntil(f, 6000, () -> "dungeon".equals(f.scene)));
+        for (int i = 0; i < 3; i++) {
+            assertTrue("필드 파티원 " + i, samePixels(PixelArt.hero(ctx, "idle0", f.allies.get(i).gear, 1, false),
+                    PixelArt.hero(ctx, "idle0", allies.getJSONObject(i), 1, false)));
+        }
+        // 용사 그림 줄이 없는 예전 요약은 예전처럼 sprites.json 으로 그린다
+        JSONObject old = new JSONObject("{\"weapon\":\"epic\",\"helmet\":\"rare\",\"armor\":\"epic\",\"cape\":\"legendary\",\"weaponType\":\"sword\"}");
+        Bitmap ob = PixelArt.hero(ctx, "idle0", old, 1, false);
+        assertEquals(32, ob.getWidth());
+        assertTrue("예전 요약도 그려진다", hasColor(ob, PixelArt.color("#ff1a1423")));
+    }
+
     @Test
     public void fullSetShowsItsEffectAndHeroWearsItemArtColors() throws Exception {
         JSONObject fx = setFxFixture();
@@ -1863,10 +2039,12 @@ public class NativeTest {
         Bitmap worn = PixelArt.hero(ctx, "idle0", gear, 1, false);
         assertTrue("투구 · 갑옷 색", hasColor(worn, PixelArt.color(colors.getString("h"))));
         assertTrue("무기 색", hasColor(worn, PixelArt.color(colors.getString("1"))));
-        // 같은 등급이라도 장비가 다르면 그림이 다르다 (그림 캐시 열쇠도 다르다)
+        // 같은 등급이라도 장비가 다르면 그림이 다르다 (그림 캐시 열쇠도 다르다) — 등급만 아는 예전 요약과 비교
         JSONObject bare = new JSONObject(gear.toString());
         bare.remove("colors");
         bare.remove("look");
+        bare.remove("rows");
+        bare.remove("palette");
         assertNotEquals(PixelArt.gearSig(bare), PixelArt.gearSig(gear));
         assertFalse(samePixels(worn, PixelArt.hero(ctx, "idle0", bare, 1, false)));
 

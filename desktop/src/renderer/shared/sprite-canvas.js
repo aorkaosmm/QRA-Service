@@ -1,6 +1,7 @@
 // 스프라이트 → 캔버스/이미지 변환 (캐시). 렌더러 전용.
 import { rasterize, flipX } from '../../shared/pixel.js';
 import {
+  gearFrom,
   UI_ICONS, CATEGORY_ICONS, composeHero,
   CHEST_CLOSED, CHEST_OPEN, CHEST_PALETTE, CHEST_GOLD_PALETTE, POTION, POTION_PALETTE,
   GEM_ROWS, gemPalette, HORN, HORN_PALETTE, CHEST_RAID_PALETTE, MONSTER_COLORS, SLIME_FRAMES, SLIME_COLORS, CROWN, CROWN_PALETTE,
@@ -245,17 +246,8 @@ export function raidChestIcon(scale = 3, open = false) {
   return chestIcon('raid', scale, open);
 }
 
-/** 장비 등급 문자열({ weapon: 'epic' }) 또는 장비 객체 → composeHero 형식 */
-export function gearFrom(g = {}) {
-  const out = {};
-  for (const slot of ['weapon', 'helmet', 'armor', 'cape']) {
-    const v = g[slot];
-    out[slot] = !v ? null : typeof v === 'string' ? { rarity: v } : { rarity: v.rarity, type: v.type || v.weaponType };
-  }
-  if (out.weapon && !out.weapon.type) out.weapon.type = g.weaponType || 'sword';
-  out.job = g.job || null;
-  return out;
-}
+/** 장비 등급 문자열 · 장비 객체 → composeHero 형식 (sprites.js gearFrom, 예전 이름 그대로 내보낸다) */
+export { gearFrom };
 
 /** 용사 캔버스 (정수 배율, 캐시) */
 export function heroSprite(pose, gear, scale = 1, flip = false) {
@@ -303,10 +295,25 @@ export function monsterSprite(color, frame = 'idle', tick = 0) {
 
 /**
  * 보스 1배 캔버스: 슬라임 + (왕관) + (뿔). 위쪽 여백 6칸에 장식을 얹는다.
+ * 그림은 오른쪽을 본다. flip 이면 좌우를 뒤집어 왼쪽(용사 쪽)을 본다.
  * @returns {HTMLCanvasElement} 18×18
  */
-export function bossSprite(color, { crown = false, horns = false, frame = 'idle', tick = 0 } = {}) {
+export function bossSprite(color, { crown = false, horns = false, frame = 'idle', tick = 0, flip = false } = {}) {
   const key = `boss:${color}:${crown ? 1 : 0}${horns ? 1 : 0}:${frame}:${color === 'rainbow' ? Math.floor(tick / 6) % 6 : 0}`;
+  if (flip) {
+    const fk = `${key}:flip`;
+    if (canvasCache.has(fk)) return canvasCache.get(fk);
+    const src = bossSprite(color, { crown, horns, frame, tick });
+    const out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    const g = out.getContext('2d');
+    g.translate(src.width, 0);
+    g.scale(-1, 1);
+    g.drawImage(src, 0, 0);
+    canvasCache.set(fk, out);
+    return out;
+  }
   if (canvasCache.has(key)) return canvasCache.get(key);
   const out = document.createElement('canvas');
   out.width = 18;

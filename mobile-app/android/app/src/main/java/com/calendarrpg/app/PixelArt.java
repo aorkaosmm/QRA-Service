@@ -172,6 +172,15 @@ final class PixelArt {
         String key = "h|" + pose + "|" + gearSig(gear) + "|" + wt + "|" + scale + "|" + flip;
         Bitmap b = cache.get(key);
         if (b != null) return b;
+        // 앱이 그린 장착 모습 (composeHero 그대로: 얼굴을 덮는 투구 · 갑옷 · 망토 · 무기 · 직업 망토까지 그린 자세별 줄 + 팔레트)
+        JSONObject drawn = gear == null ? null : gear.optJSONObject("rows");
+        JSONArray drawnRows = drawn == null ? null : drawn.optJSONArray(pose);
+        if (drawnRows != null && gear.optJSONObject("palette") != null) {
+            b = render(drawnRows, palette(gear.optJSONObject("palette")), scale, flip);
+            trim();
+            cache.put(key, b);
+            return b;
+        }
         JSONObject hero = data(c).optJSONObject("hero");
         // 2차 이상 직업은 큰 망토를 두른 자세
         JSONObject byWeapon = hero != null && capePalette(c, gear) != null ? hero.optJSONObject("posesCapeByWeapon") : null;

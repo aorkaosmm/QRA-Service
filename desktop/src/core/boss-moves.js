@@ -91,3 +91,129 @@ export function bossSkillTimes(id, from, to) {
   }
   return out;
 }
+
+/* ───────────── 보스 몸의 움직임 (작업표시줄 필드 · 안드로이드 필드가 같은 식) ───────────── */
+
+/** 보스 그림은 오른쪽을 본다. 용사가 왼쪽에 있으면 뒤집어서 용사 쪽을 본다: -1 왼쪽 · 1 오른쪽 */
+export const bossFace = (heroX, bossX) => (heroX > bossX ? 1 : -1);
+
+/** 몸이 땅에 쿵 닿는 순간(동작 시작부터 초) · 화면 흔들림 세기 (먼지도 인다) */
+export const BOSS_LAND = {
+  slam: { at: 1.0, shake: 5 },
+  dash: { at: 1.0, shake: 5 },
+  shock: { at: 0.9, shake: 5 },
+  pillar: { at: 0.85, shake: 3 },
+  rain: { at: 1.35, shake: 3 },
+  bolt: { at: 1.5, shake: 2 },
+};
+
+const mod = (a, n) => ((a % n) + n) % n;
+const arc = (u, h) => Math.round(Math.sin(u * Math.PI) * h);
+const ease = (u) => u * u * (3 - 2 * u);
+/** hz 번씩 a · b 번갈아 */
+const flick = (t, hz, a = 'squash', b = 'idle') => (mod(Math.floor(t * hz), 2) ? a : b);
+/** (-0 은 0 으로) */
+const P = (dx, dy, frame) => ({ dx: dx + 0, dy: dy + 0, frame });
+
+/**
+ * 보스 몸의 위치 · 모양: 전투 t 초에 { dx, dy, frame } (dx: 오른쪽 +, dy: 위로 +).
+ * move: 지금 하는 동작 { kind: 'attack' | 'skill', sec, fx, reach } — 없으면(null) 쉬는 동안 앞뒤로 깡충.
+ * 오른쪽 끝(+6)은 넘지 않고, 공격 · 돌진 · 파도만 용사 바로 앞까지 나온다. 동작은 제자리(dx 0)에서 시작해 제자리로 끝난다.
+ * 안드로이드 Field.bossMotion 이 같은 계산을 한다 (raid-from-app.json 의 bossPoses 로 맞춰 본다).
+ */
+export function bossMotion(t, move, hurt = false) {
+  const base = hurt ? 'hurt' : flick(t, 2);
+  if (!move) return idleHop(t, base);
+  const mt = t - move.sec;
+  if (move.kind === 'attack') {
+    // 움츠렸다 앞으로 들이받고 돌아온다
+    if (mt < 0.25) return P(2, 0, 'squash');
+    if (mt < 0.45) return P(Math.round(-14 * ((mt - 0.25) / 0.2)), 0, 'stretch');
+    return P(Math.round(-14 * Math.max(0, 1 - (mt - 0.45) / 0.35)), 0, 'idle');
+  }
+  switch (move.fx) {
+    case 'slam': // 뛰어올라 용사 쪽으로 내려찍기
+      if (mt < 0.5) return P(0, 0, 'squash');
+      if (mt < 1.0) { const u = (mt - 0.5) / 0.5; return P(-Math.round(u * 10), arc(u, 24), 'stretch'); }
+      if (mt < 1.2) return P(-10, 0, 'squash');
+      return P(-Math.round(10 * Math.max(0, 1 - (mt - 1.2) / 0.6)), 0, 'idle');
+    case 'dash': { // 용사 바로 앞까지 돌진
+      const r = move.reach || 0;
+      if (mt < 0.7) return P(0, 0, 'squash');
+      if (mt < 0.95) return P(-Math.round(r * ((mt - 0.7) / 0.25)), 0, 'stretch');
+      if (mt < 1.15) return P(-Math.round(r), 0, 'squash');
+      return P(-Math.round(r * Math.max(0, 1 - (mt - 1.15) / 0.55)), 0, 'idle');
+    }
+    case 'orb': // 뒤로 깡충 물러나 몸을 젖혔다가 앞으로 던지고, 천천히 제자리로
+      if (mt < 0.35) { const s = mt / 0.35; return P(Math.round(6 * s), arc(s, 8), 'stretch'); }
+      if (mt < 0.7) return P(6, 0, 'squash');
+      if (mt < 0.85) return P(Math.round(6 - 8 * ((mt - 0.7) / 0.15)), 0, 'stretch');
+      if (mt < 1.3) return P(-2, 0, base);
+      return P(Math.round(-2 * (1 - Math.min(1, (mt - 1.3) / 0.4))), 0, base);
+    case 'rain': // 웅크렸다 하늘로 떠올라 쏟아지게 하고, 내려앉는다
+      if (mt < 0.2) return P(0, 0, 'squash');
+      if (mt < 0.5) return P(0, Math.round(20 * ease((mt - 0.2) / 0.3)), 'stretch');
+      if (mt < 1.15) return P(0, 20 + Math.round(2 * Math.sin(((mt - 0.5) / 0.65) * 2 * Math.PI)), 'idle');
+      if (mt < 1.35) { const s = (mt - 1.15) / 0.2; return P(0, Math.round(20 * (1 - s * s)), 'stretch'); }
+      if (mt < 1.5) return P(0, 0, 'squash');
+      return P(0, 0, base);
+    case 'pillar': // 제자리에서 두 번 콩콩, 크게 뛰어 쿵 — 그 순간 기둥이 솟는다
+      if (mt < 0.2) return P(0, arc(mt / 0.2, 4), 'stretch');
+      if (mt < 0.27) return P(0, 0, 'squash');
+      if (mt < 0.47) return P(0, arc((mt - 0.27) / 0.2, 4), 'stretch');
+      if (mt < 0.54) return P(0, 0, 'squash');
+      if (mt < 0.85) return P(0, arc((mt - 0.54) / 0.31, 12), 'stretch');
+      if (mt < 1.05) return P(0, 0, 'squash');
+      return P(0, 0, base);
+    case 'bolt': // 공중으로 떠올라 부르르 떨며 기를 모으고, 번개가 칠 때 몸을 쭉 — 내려앉는다
+      if (mt < 0.2) return P(0, 0, 'squash');
+      if (mt < 0.7) return P(0, Math.round(10 * ease((mt - 0.2) / 0.5)), 'stretch');
+      if (mt < 0.95) return P(mod(Math.floor(mt * 20), 2) ? 1 : -1, 10, 'idle');
+      if (mt < 1.3) return P(0, 12, 'stretch');
+      if (mt < 1.5) { const s = (mt - 1.3) / 0.2; return P(0, Math.round(12 * (1 - s * s)), 'idle'); }
+      if (mt < 1.65) return P(0, 0, 'squash');
+      return P(0, 0, base);
+    case 'beam': // 뒤로 미끄러져 기를 모으고, 쏘는 동안 반동으로 밀리며 떨다가 돌아온다
+      if (mt < 0.3) return P(Math.round(4 * ease(mt / 0.3)), 0, 'idle');
+      if (mt < 0.8) return P(4, 0, flick(mt, 10));
+      if (mt < 0.9) return P(4 + Math.round(2 * ((mt - 0.8) / 0.1)), 0, 'squash');
+      if (mt < 1.4) return P(mod(Math.floor(mt * 20), 2) ? 5 : 6, 0, 'stretch');
+      return P(Math.round(6 * (1 - ease(Math.min(1, (mt - 1.4) / 0.4)))), 0, base);
+    case 'wave': // 뒤로 웅크렸다가 파도를 밀며 앞으로 쭉, 잠시 뒤 돌아온다
+      if (mt < 0.6) return P(Math.round(4 * ease(mt / 0.6)), 0, 'squash');
+      if (mt < 0.85) return P(Math.round(4 - 16 * ((mt - 0.6) / 0.25)), 0, 'stretch');
+      if (mt < 1.4) return P(-12, 0, base);
+      return P(Math.round(-12 * (1 - ease(Math.min(1, (mt - 1.4) / 0.4)))), 0, base);
+    case 'cloud': // 부풀었다 줄었다 하며 포자를 뿜고, 좌우로 뒤뚱뒤뚱
+      if (mt < 0.6) return P(0, 0, flick(mt, 7, 'stretch', 'squash'));
+      if (mt < 1.6) return P(Math.round(3 * Math.sin((mt - 0.6) * 3 * Math.PI)), 0, flick(mt, 6));
+      return P(0, 0, base);
+    case 'shock': // 웅크렸다 높이 뛰어올라 쿵 — 착지와 함께 충격파
+      if (mt < 0.35) return P(0, 0, 'squash');
+      if (mt < 0.9) return P(0, arc((mt - 0.35) / 0.55, 18), 'stretch');
+      if (mt < 1.1) return P(0, 0, 'squash');
+      return P(0, 0, base);
+    case 'pool': // 꿀렁꿀렁 앞으로 기어 나와 늪을 쏟고, 천천히 물러난다
+      if (mt < 0.7) return P(-Math.round(10 * ease(mt / 0.7)), 0, flick(mt, 8));
+      if (mt < 0.85) return P(-10, 0, 'squash');
+      if (mt < 1.4) return P(-10, 0, base);
+      return P(-Math.round(10 * (1 - ease(Math.min(1, (mt - 1.4) / 0.4)))), 0, base);
+    default: // 기를 모은다
+      return P(0, 0, mt < BOSS_MOVE.skill.cast ? flick(mt, 10) : base);
+  }
+}
+
+/**
+ * 쉬는 동안: 동작과 동작 사이(4초마다 동작이 시작하니 그 사이 2.0~3.8초)에 용사 쪽으로 한 번 깡충, 잠시 뒤 제자리로 깡충.
+ * 동작이 시작하는 순간에는 늘 제자리라서 동작과 이어진다.
+ */
+function idleHop(t, base) {
+  const u = mod(t - BOSS_MOVE.first, BOSS_MOVE.every);
+  if (u < 2.0) return P(0, 0, base);
+  if (u < 2.4) { const s = (u - 2.0) / 0.4; return P(-Math.round(6 * s), arc(s, 5), 'stretch'); }
+  if (u < 2.55) return P(-6, 0, 'squash');
+  if (u < 3.2) return P(-6, 0, base);
+  if (u < 3.6) { const s = (u - 3.2) / 0.4; return P(Math.round(6 * s) - 6, arc(s, 5), 'stretch'); }
+  if (u < 3.75) return P(0, 0, 'squash');
+  return P(0, 0, base);
+}

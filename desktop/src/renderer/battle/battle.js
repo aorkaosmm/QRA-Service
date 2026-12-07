@@ -15,7 +15,7 @@ import {
 import * as P from './places.js';
 import * as A from './activity.js';
 import { setSoundEnabled, sfx } from '../shared/sfx.js';
-import { BOSS_MOVE, bossMoveAt } from '../../core/boss-moves.js';
+import { BOSS_MOVE, BOSS_LAND, bossMoveAt, bossMotion, bossFace } from '../../core/boss-moves.js';
 import { AUTO_FIRST, PROJ_COLORS, ATTACKS, autoSkillOf, attackOf, elemGlow } from '../../core/skills.js';
 import * as FX from './skillfx.js';
 import * as SF from './stagefx.js';
@@ -539,8 +539,9 @@ function fireShot(target, boss = false) {
   const h = game.hero;
   const atk = game.stats.attack;
   const hd = handOf(h);
-  const tx = boss ? game.place.bossX - 8 : target ? target.x : hd.x + h.face * atk.range;
-  const ty = boss ? 10 : target ? target.y + 5 * target.size : hd.y;
+  const bn = boss ? bossNow(game.place) : null;
+  const tx = boss ? bn.x - 8 : target ? target.x : hd.x + h.face * atk.range;
+  const ty = boss ? 10 + bn.dy : target ? target.y + 5 * target.size : hd.y;
   const shot = FX.makeShot(atk, { x: hd.x, y: hd.y, dir: h.face, tx, ty, color: PROJ_COLORS[atk.proj] || '#ffffff', glow: shotGlow() });
   shot.roll = boss ? null : rollHeroDamage(atk.mult);
   shot.boss = boss;
@@ -884,7 +885,7 @@ function startAttack(h, target) {
 
 /** 적 목록 (가까운 순 x). 보스전이면 보스 앞 */
 function targetsNear(x, range) {
-  if (game.scene === 'dungeon' && game.place && game.place.boss) return game.place.dead ? [] : [game.place.bossX - 6];
+  if (game.scene === 'dungeon' && game.place && game.place.boss) return game.place.dead ? [] : [bossNow(game.place).x - 6];
   return game.slimes
     .filter((s) => !s.dead && s.entered && Math.abs(s.x - x) <= range)
     .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))
@@ -1091,12 +1092,15 @@ const fieldWorld = {
 /** 보스전의 보스 (피해 · 효과는 보여 주기만: 숫자는 전투 시간표) */
 const bossFoe = () => {
   const p = game.place;
-  return p && p.boss && !p.dead ? { id: -1, x: p.bossX - 6, y: 8, s: 3, hp: p.left / p.hp, maxHp: p.hp } : null;
+  if (!p || !p.boss || p.dead) return null;
+  const b = bossNow(p);
+  return { id: -1, x: b.x - 6, y: 8 + b.dy, s: 3, hp: p.left / p.hp, maxHp: p.hp };
 };
 function bossTouch(fx, x) {
   const p = game.place;
   p.hurt = 0.12;
-  burst(clamp(x, p.bossX - 14, p.bossX + 2), 14, fx.c, 4, { speed: 45, up: 60, life: 0.35 });
+  const b = bossNow(p);
+  burst(clamp(x, b.x - 14, b.x + 2), 14 + b.dy, fx.c, 4, { speed: 45, up: 60, life: 0.35 });
   showBossNum(fx);
   return 1;
 }
@@ -1229,7 +1233,7 @@ function updateFxAll(dt) {
     if (sh.boss) {
       const p = game.place;
       if (!p || !p.boss) { sh.dead = true; continue; }
-      if (!p.dead && sh.x >= p.bossX - 10) {
+      if (!p.dead && sh.x >= bossNow(p).x - 10) {
         sh.dead = true;
         p.hurt = 0.1;
         game.hitFx.push({ kind: sh.kind, x: sh.x, y: sh.y, color: sh.glow || sh.color, t: 0, life: 0.25 });
@@ -2998,13 +3002,14 @@ function bossCasts(p, t) {
     if (!who || !a) continue;
     // 돌진 · 도약 중인 사람은 다음 돌진 · 도약을 건너뛴다 (피해 숫자는 그대로)
     const busy = who.mvLock > 0 && !who.mvHold && FX.movesHero(a.mech);
-    const f = FX.castFx(a, { x: who.x, dir: 1, tx: p.bossX - 6, near: [p.bossX - 6], hand: 11, boss: true });
+    const bxNow = bossNow(p).x;
+    const f = FX.castFx(a, { x: who.x, dir: 1, tx: bxNow - 6, near: [bxNow - 6], hand: 11, boss: true });
     f.owner = who;
     if (!busy) game.fx.push(f);
     // 스킬 피해 숫자: 보스 몸 위에 (내 것은 크게 가운데, 파티원은 작게 왼쪽 아래부터 한 줄씩) — 같은 초에 여럿이 써도 겹치지 않고 보스 이름표를 가리지 않게
     // 스킬이 처음 맞힐 때 뜬다
     const me = c.who === 0;
-    const nx = me ? p.bossX - 2 + rand(-3, 3) : p.bossX - 16 + rand(-2, 2);
+    const nx = me ? bxNow - 2 + rand(-3, 3) : bxNow - 16 + rand(-2, 2);
     f.bossNum = { text: Math.round(c.dmg).toLocaleString('en-US'), x: nx, y: me ? 20 : c.who * 6 - 2, color: a.color, scale: me ? 2 : 1, delay: c.who * 0.12, shown: false };
     if (busy) showBossNum(f);
     if (me) {
@@ -3055,8 +3060,9 @@ function bossStep(dt) {
   total += tabExtra(p);
   p.left = Math.max(0, p.hp - total);
   p.hurt = Math.max(0, p.hurt - dt);
-  const bx = p.bossX;
+  const bx = bossNow(p).x;
   if (!p.dead && p.left <= 0) {
+    p.deadDx = bx - p.bossX;
     p.dead = true;
     p.deadT = 0;
     p.move = null;
@@ -3127,7 +3133,8 @@ function bossStep(dt) {
       // 원거리 파티원도 쏜다 (보이기만, 피해는 전투 시간표)
       const aa = attackOf(a.wt);
       if (aa.kind !== 'melee') {
-        const shot = FX.makeShot(aa, { x: a.x + 7, y: 11, dir: 1, tx: p.bossX - 8, ty: 10, color: PROJ_COLORS[aa.proj] || '#ffffff' });
+        const b = bossNow(p);
+        const shot = FX.makeShot(aa, { x: a.x + 7, y: 11, dir: 1, tx: b.x - 8, ty: 10 + b.dy, color: PROJ_COLORS[aa.proj] || '#ffffff' });
         shot.boss = true;
         game.shots.push(shot);
       }
@@ -3152,11 +3159,13 @@ function bossMoves(p, t) {
   if (!m) return;
   const mt = t - m.sec;
   const spec = m.kind === 'skill' ? BOSS_MOVE.skill : BOSS_MOVE.attack;
-  if (m.def && (m.def.fx === 'slam' || m.def.fx === 'dash') && !m.landed && mt >= 1.0) {
+  // 몸이 땅에 쿵 닿는 순간 (내려찍기 · 돌진 · 충격파 · 기둥 · 비 · 번개): 화면이 흔들리고 먼지가 인다
+  const land = m.fx ? BOSS_LAND[m.fx] : null;
+  if (land && !m.landed && mt >= land.at) {
     m.landed = true;
     const x = p.bossX + bossPose(p, t).dx;
-    game.shake = Math.max(game.shake, 5);
-    for (const dir of [-1, 1]) dustCloud(x + dir * 6, -dir, 3);
+    game.shake = Math.max(game.shake, land.shake);
+    for (const dir of [-1, 1]) dustCloud(x + dir * 6, -dir, land.shake >= 5 ? 3 : 2);
   }
   if (!m.hitDone && mt >= spec.hit) {
     m.hitDone = true;
@@ -3168,7 +3177,8 @@ function bossMoves(p, t) {
 function startMove(p, m, sec) {
   const def = m.kind === 'skill' && p.boss.skills ? p.boss.skills[m.idx] : null;
   if (m.kind === 'skill' && !def) return;
-  p.move = { kind: m.kind, idx: m.idx, sec, def, hitDone: false, landed: false };
+  // 돌진 거리는 시작할 때 정한다 (용사 바로 앞까지)
+  p.move = { kind: m.kind, idx: m.idx, sec, def, fx: def ? def.fx : null, reach: Math.max(0, p.bossX - (game.hero.x + 18)), hitDone: false, landed: false };
   if (def) addLabel(`「${def.name}」`, p.bossX - 6, 46, def.color === 'rainbow' ? '#ffffff' : def.color, { life: 1.8 });
 }
 
@@ -3201,36 +3211,19 @@ function fxColor(def, i = 0) {
   return def.color === 'rainbow' ? RAINBOW[(i + Math.floor(game.time * 12)) % RAINBOW.length] : def.color;
 }
 
-/** 보스 그림의 위치 · 모양: 공격은 움츠렸다 앞으로 들이받고, 스킬은 기를 모은다 (내려찍기 · 돌진은 몸이 움직인다) */
+/**
+ * 보스 그림의 위치 · 모양 (boss-moves.js bossMotion: 공격 · 스킬마다 몸이 다르게 움직이고, 쉬는 동안엔 앞뒤로 깡충).
+ * 쓰러지면 그 자리에서 사라진다.
+ */
 function bossPose(p, t) {
-  const m = p.move;
-  let frame = p.hurt > 0 ? 'hurt' : Math.floor(game.time * 2) % 2 ? 'squash' : 'idle';
-  if (!m) return { dx: 0, dy: 0, frame };
-  const mt = t - m.sec;
-  if (m.kind === 'attack') {
-    if (mt < 0.25) return { dx: 2, dy: 0, frame: 'squash' };
-    if (mt < 0.45) return { dx: Math.round(-14 * ((mt - 0.25) / 0.2)), dy: 0, frame: 'stretch' };
-    return { dx: Math.round(-14 * Math.max(0, 1 - (mt - 0.45) / 0.35)), dy: 0, frame: 'idle' };
-  }
-  const fx = m.def.fx;
-  if (fx === 'slam') {
-    if (mt < 0.5) return { dx: 0, dy: 0, frame: 'squash' };
-    if (mt < 1.0) {
-      const u = (mt - 0.5) / 0.5;
-      return { dx: -Math.round(u * 10), dy: Math.round(Math.sin(u * Math.PI) * 24), frame: 'stretch' };
-    }
-    if (mt < 1.2) return { dx: -10, dy: 0, frame: 'squash' };
-    return { dx: -Math.round(10 * Math.max(0, 1 - (mt - 1.2) / 0.6)), dy: 0, frame: 'idle' };
-  }
-  if (fx === 'dash') {
-    const reach = Math.max(0, p.bossX - (game.hero.x + 18));
-    if (mt < 0.7) return { dx: 0, dy: 0, frame: 'squash' };
-    if (mt < 0.95) return { dx: -Math.round(reach * ((mt - 0.7) / 0.25)), dy: 0, frame: 'stretch' };
-    if (mt < 1.15) return { dx: -Math.round(reach), dy: 0, frame: 'squash' };
-    return { dx: -Math.round(reach * Math.max(0, 1 - (mt - 1.15) / 0.55)), dy: 0, frame: 'idle' };
-  }
-  if (mt < BOSS_MOVE.skill.cast) frame = Math.floor(mt * 10) % 2 ? 'squash' : 'idle';
-  return { dx: 0, dy: 0, frame };
+  if (p.dead) return { dx: p.deadDx || 0, dy: 0, frame: 'hurt' };
+  return bossMotion(t, p.move, p.hurt > 0);
+}
+
+/** 지금 보스 몸 (가운데 x · 떠 있는 높이): 화살 · 스킬 · 피해 숫자가 움직이는 보스를 따라간다 */
+function bossNow(p) {
+  const pose = bossPose(p, (Date.now() - p.startAt) / 1000);
+  return { x: p.bossX + pose.dx, dy: pose.dy };
 }
 
 /** 요일 던전: 정해진 때(정산과 같은 계산)마다 용사 머리 위로 보석이 튀어 오른다 */
@@ -3261,7 +3254,12 @@ function startReturn(prev) {
   if (prev.kind === 'fieldBoss') { win = Boolean(res && res.killed); text = res ? `딜 ${res.rank}위!` : '필드 보스 끝!'; }
   if (prev.kind === 'day') text = res && res.count ? `보석 ${res.count}개 획득!` : '사냥 끝!';
   const p = game.place;
-  if (win && p && p.boss && !p.dead) { p.left = 0; p.dead = true; p.deadT = 0; burst(p.bossX, 18, '#ffd447', 26, { speed: 110, up: 140, life: 0.9, size: 2 }); }
+  if (win && p && p.boss && !p.dead) {
+    const bx = bossNow(p).x;
+    p.deadDx = bx - p.bossX;
+    p.left = 0; p.dead = true; p.deadT = 0;
+    burst(bx, 18, '#ffd447', 26, { speed: 110, up: 140, life: 0.9, size: 2 });
+  }
   game.slimes = [];
   setState(h, win || prev.kind === 'day' ? 'cheer' : 'idle');
   if (h.state === 'cheer') h.vy = 130;
@@ -3392,7 +3390,9 @@ function drawPlaceActors() {
   const ft = (Date.now() - p.startAt) / 1000;
   if (!p.dead || p.deadT < 0.8) {
     const pose = bossPose(p, ft);
-    const spr = bossSprite(p.boss.color, { crown: p.boss.crown, horns: p.boss.horns, frame: pose.frame, tick: Math.floor(t * 10) });
+    // 그림은 오른쪽을 본다: 용사 쪽(왼쪽)을 보게 뒤집는다
+    const face = bossFace(game.hero.x, p.bossX + pose.dx);
+    const spr = bossSprite(p.boss.color, { crown: p.boss.crown, horns: p.boss.horns, frame: pose.frame, tick: Math.floor(t * 10), flip: face < 0 });
     const bh = Math.min(36, (r.h - 10));
     const k = bh / 18;
     const size = Math.round(18 * k);

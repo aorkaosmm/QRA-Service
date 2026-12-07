@@ -10,6 +10,7 @@ import { fieldProgress, monsterById, MONSTER_PROJ } from '../../desktop/src/core
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../desktop/src/shared/monsters.js';
 import { itemArt, itemArtKey, wornColors, wornKey } from '../../desktop/src/shared/item-art.js';
 import { setFxOf } from '../../desktop/src/shared/set-fx.js';
+import { composeHero, gearFrom, HERO_POSES } from '../../desktop/src/shared/sprites.js';
 
 const SLOTS = ['weapon', 'helmet', 'armor', 'cape'];
 
@@ -20,8 +21,24 @@ export const argb = (c) => {
 };
 
 /**
+ * 장착 모습 그림 (composeHero 그대로): 자세마다 32×24 글자 줄(rows) + 팔레트(palette, 안드로이드 색).
+ * 투구 · 갑옷 · 망토 모양(hero-wear.js)과 색이 Windows 필드 · 패널 초상과 같은 그림이 된다
+ */
+export function heroArtForField(gear) {
+  const rows = {};
+  let palette = null;
+  for (const pose of HERO_POSES) {
+    const c = composeHero(pose, gear);
+    rows[pose] = c.rows;
+    if (!palette) palette = Object.fromEntries(Object.entries(c.palette).map(([k, v]) => [k, v ? argb(v) : null]));
+  }
+  return { rows, palette };
+}
+
+/**
  * 필드 용사가 입은 모습: 부위별 등급 · 무기 종류 · 직업(2차 망토 · 3차 오라)
  * + 장착 장비 그림 색(colors: 용사 그림 글자 → 색, item-art.js wornColors) · 모습 열쇠(look, 그림 캐시용)
+ * + 장착 모습 그림(rows · palette: 얼굴을 덮는 투구 · 갑옷 · 망토까지 그린 자세별 그림)
  * + 풀세트 이펙트(setFx: 무늬 · 장식 색 · 보석 색, set-fx.js setFxOf. 풀세트가 아니면 null).
  * 필드 설정(fieldSetup)과 위젯 요약(app.js)이 같이 쓴다 → 어느 화면이든 같은 모습.
  */
@@ -32,9 +49,19 @@ export function gearForField(st) {
   gear.job = st.job ? st.job.id : null;
   gear.colors = Object.fromEntries(Object.entries(wornColors(st.gear)).map(([k, v]) => [k, argb(v)]));
   gear.look = wornKey(st.gear);
+  Object.assign(gear, heroArtForField({ ...st.gear, job: gear.job }));
   const fx = setFxOf(st.gear);
   gear.setFx = fx ? { kind: fx.kind, c1: argb(fx.c1), c2: argb(fx.c2) } : null;
   return gear;
+}
+
+/** 파티원(가상 플레이어) 모습: 등급 요약 + 사람마다 정해진 장비 모양(world.js looks) → 필드가 그릴 그림 */
+export function allyForField(m) {
+  const summary = { ...(m.gear || {}), job: m.job || null };
+  const g = gearFrom(summary);
+  const out = { ...summary, look: wornKey(g), ...heroArtForField(g) };
+  delete out.looks;
+  return out;
 }
 
 /** 자동 시전 스킬 → 필드가 움직일 모양 (이름 · 메커니즘 · 색 · 재사용 대기 · 배율 · 닿는 거리) */
@@ -133,7 +160,7 @@ export function placeForField(p) {
     top2.push([hits[0] ? Math.round(hits[0].d) : 0, hits[1] ? Math.round(hits[1].d) : 0]);
     topMine.push(hits.slice(0, 2).findIndex((x) => x.i === 0));
   }
-  const allies = (p.allies || []).map((m) => ({ ...(m.gear || {}), job: m.job || null }));
+  const allies = (p.allies || []).map(allyForField);
   const casts = (p.casts || []).filter((c) => c.job && c.who <= Math.min(3, allies.length)).map((c) => [c.sec, c.who, Math.round(c.dmg), c.job]);
   const castSkills = {};
   for (const c of casts) {

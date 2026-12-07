@@ -1603,39 +1603,69 @@ function buildArt(item) {
 
 /* ── 장착한 모습: 용사 그림 색을 장비 그림 색으로 ─────────────────────────────── */
 
-/** 투구 · 갑옷 모양마다 겉면 재질 (용사 머리 · 튜닉을 어떤 색 묶음으로 칠할지) */
-const HELMET_SKIN = ['wood', 'cloth', 'metal', 'metal', 'metal', 'metal', 'trim', 'metal', 'metal', 'trim'];
+/** 투구 · 갑옷 모양마다 겉면 재질 (장착 모습 hero-wear.js 의 기본 칸을 어떤 색 묶음으로 칠할지) */
+const HELMET_SKIN = ['wood', 'cloth', 'metal', 'metal', 'metal', 'metal', 'metal', 'metal', 'metal', 'metal'];
 const ARMOR_SKIN = ['cloth', 'wood', 'metal', 'metal', 'cloth', 'cloth', 'metal', 'metal', 'cloth', 'metal'];
+/** 갑옷 받침 재질 (띠 · 치마 · 장화 · 술): 천 갑옷은 가죽, 쇠 갑옷은 가죽 또는 천 */
+const ARMOR_SECOND = ['wood', 'cloth', 'wood', 'wood', 'metal', 'wood', 'cloth', 'wood', 'wood', 'wood'];
 /** 재질 → [기본, 그늘, 밝은 면] 글자 */
 const SKIN_LETTERS = { metal: ['m', 'M', 'x'], wood: ['n', 'N', 'b'], cloth: ['c', 'C', 'k'], trim: ['y', 'Y', 'z'] };
 /** 무기 종류 → 용사가 든 무기 칸 1~5 (밝은 면 · 기본 · 가드 · 손잡이 · 그늘)에 쓸 글자 */
 const WEAPON_LETTERS = { sword: ['x', 'm', 'y', 'n', 'Y'], bow: ['b', 'n', 'y', 'N', 'N'], gun: ['x', 'm', 'y', 'n', 'M'], staff: ['h', 'g', 'y', 'n', 'G'] };
-/** 진짜 장비인지 (요약 { rarity } 만 있는 파티원 장비는 등급 색 그대로) */
-const realItem = (it) => Boolean(it && typeof it === 'object' && (it.base || it.uid || it.set || it.raid || it.jw));
+/**
+ * 진짜 장비인지: 바탕 · 고유 정보가 있거나, 가방에 든 장비(id · 이름 — 바탕이 없는 예전 저장 장비도 이름으로 그림이 정해진다).
+ * 등급만 있는 요약 { rarity } (모습 정보가 없는 파티원)은 아니다 → 맨몸 그림에 등급 색만
+ */
+export const realItem = (it) => Boolean(it && typeof it === 'object' && (it.base || it.uid || it.set || it.raid || it.jw || it.id || it.name));
 /** 그림에 실제로 쓴 색 (rainbow 등 숫자 칸은 빼고 6자리로) */
 const solidColor = (v) => (typeof v === 'string' && v.length >= 7 ? v.slice(0, 7) : null);
 
 /**
- * 장착 장비 → 용사 그림 색 바꾸기 { 글자: 색 }: 투구 = 머리(h H j) · 갑옷 = 튜닉(a A q) · 망토 = c C · 무기 = 1~5.
- * Windows(composeHero)와 안드로이드(fieldSetup 의 gear.colors → PixelArt.heroPalette)가 같은 표를 쓴다.
+ * 장착 장비 → 용사 그림 색 바꾸기 { 글자: 색 } (글자 뜻은 hero-wear.js):
+ * 투구 = h H j(겉면) · I J K(장식) · i(보석) · t(눈빛) · n N(뿔), 갑옷 = a A q · y z Z · d D p(받침) · g,
+ * 망토 = c C · E F(장식) · x(빛) · n N(털), 무기 = 1~5.
+ * Windows(composeHero)와 안드로이드(fieldSetup 의 gear.palette)가 같은 표를 쓴다.
  */
 export function wornColors(gear = {}) {
   const out = {};
   const put = (keys, pal, letters) => keys.forEach((k, i) => { const c = solidColor(pal[letters[i]]); if (c) out[k] = c; });
   if (realItem(gear.helmet)) {
     const s = itemShape(gear.helmet);
-    put(['h', 'H', 'j'], itemArt(gear.helmet).palette, SKIN_LETTERS[HELMET_SKIN[s.arch] || 'metal']);
+    const pal = itemArt(gear.helmet).palette;
+    put(['h', 'H', 'j'], pal, SKIN_LETTERS[HELMET_SKIN[s.arch] || 'metal']);
+    put(['I', 'J', 'K', 'i', 't', 'n', 'N'], pal, ['y', 'z', 'Y', 'g', 'F', 'u', 'U']);
   }
   if (realItem(gear.armor)) {
     const s = itemShape(gear.armor);
-    put(['a', 'A', 'q'], itemArt(gear.armor).palette, SKIN_LETTERS[ARMOR_SKIN[s.arch] || 'metal']);
+    const pal = itemArt(gear.armor).palette;
+    put(['a', 'A', 'q'], pal, SKIN_LETTERS[ARMOR_SKIN[s.arch] || 'metal']);
+    put(['y', 'z', 'Z', 'g'], pal, ['y', 'z', 'Y', 'g']);
+    put(['d', 'D', 'p'], pal, SKIN_LETTERS[ARMOR_SECOND[s.arch] || 'wood']);
   }
-  if (realItem(gear.cape)) put(['c', 'C'], itemArt(gear.cape).palette, SKIN_LETTERS.cloth);
+  if (realItem(gear.cape)) {
+    const pal = itemArt(gear.cape).palette;
+    put(['c', 'C', 'E', 'F', 'x'], pal, ['c', 'C', 'y', 'z', 'F']);
+    if (!out.n) put(['n', 'N'], pal, ['u', 'U']);
+  }
   if (realItem(gear.weapon)) {
     const s = itemShape(gear.weapon);
     put(['1', '2', '3', '4', '5'], itemArt(gear.weapon).palette, WEAPON_LETTERS[s.cat] || WEAPON_LETTERS.sword);
   }
   return out;
+}
+
+/**
+ * 장착 모습 모양 { helmet, armor, cape: { arch(0~9), orn(장식), grand(큰 장식) } | null } (hero-wear.js 가 그린다).
+ * 재질 1단계 이상 · 특별 장비(유니크 · 세트 · 레이드 · 직업 무기)는 장식, 3단계 · 세트 · 레이드는 큰 장식
+ */
+export function wearLook(gear = {}) {
+  const one = (it) => {
+    if (!realItem(it)) return null;
+    const s = itemShape(it);
+    const special = Boolean(it.uid || it.set || it.raid || it.jw);
+    return { arch: Math.max(0, Math.min(9, s.arch | 0)), orn: s.grade >= 1 || special, grand: s.grade === 2 || Boolean(it.set || it.raid) };
+  };
+  return { helmet: one(gear.helmet), armor: one(gear.armor), cape: one(gear.cape) };
 }
 
 /** 장착 모습 열쇠 (그림 캐시 · 필드 비교용) */

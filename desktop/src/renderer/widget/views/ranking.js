@@ -13,11 +13,12 @@ function meEntry(s) {
   const gear = {};
   for (const slot of SLOT_ORDER) gear[slot] = st.gear[slot] ? st.gear[slot].rarity : null;
   gear.weaponType = st.gear.weapon ? st.gear.weapon.weaponType || 'sword' : null;
-  return { name: s.profile.name, cp: combatPower(s), level: st.level, gear, guild: s.social.guild, job: st.job ? st.job.id : null };
+  // wear = 진짜 장비 (내 초상은 장착 모습 그대로)
+  return { name: s.profile.name, cp: combatPower(s), level: st.level, gear, wear: st.gear, guild: s.social.guild, job: st.job ? st.job.id : null };
 }
 
-/** 초상 (2차 망토 · 3차 오라) */
-const face = (p, scale) => heroImg({ ...p.gear, job: p.job }, scale);
+/** 초상 (2차 망토 · 3차 오라 · 장착 모습) */
+const face = (p, scale) => heroImg({ ...(p.wear || p.gear), job: p.job }, scale);
 
 function guildTag(id) {
   const g = guildById(id);

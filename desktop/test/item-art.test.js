@@ -9,7 +9,7 @@ import {
 import { createRng } from '../src/core/rng.js';
 import { setItem, raidItem, generateItem, uniqueItem, jobWeaponItem } from '../src/core/items.js';
 import {
-  ART, itemArt, itemArtKey, itemShape, wornColors, wornKey, setLook, raidColors,
+  ART, itemArt, itemArtKey, itemShape, wornColors, wornKey, wearLook, setLook, raidColors,
 } from '../src/shared/item-art.js';
 import {
   setFxOf, setFxParts, setFxOutline, SET_FX_KINDS, THEME_FX, RAID_FX,
@@ -91,13 +91,30 @@ test('장착 모습: 투구 · 갑옷 · 망토 · 무기 그림 색이 용사 �
   const set = SETS.find((s) => s.theme === 'holy');
   const gear = Object.fromEntries(['weapon', 'helmet', 'armor', 'cape'].map((slot) => [slot, setItem(rng, set.pieces.find((p) => p.slot === slot), 60)]));
   const c = wornColors(gear);
-  assert.deepEqual(Object.keys(c).sort(), ['1', '2', '3', '4', '5', 'A', 'C', 'H', 'a', 'c', 'h', 'j', 'q'].sort());
+  // 무기 1~5 · 투구(h H j · 장식 I J K · 보석 i · 눈빛 t · 뼈 n N) · 갑옷(a A q · 장식 y z Z · 보석 g · 받침 d D p) · 망토(c C · 장식 E F · 빛 x)
+  assert.deepEqual(Object.keys(c).sort(), [
+    '1', '2', '3', '4', '5',
+    'h', 'H', 'j', 'I', 'J', 'K', 'i', 't', 'n', 'N',
+    'a', 'A', 'q', 'y', 'z', 'Z', 'g', 'd', 'D', 'p',
+    'c', 'C', 'E', 'F', 'x',
+  ].sort());
   for (const v of Object.values(c)) assert.match(v, HEX);
-  // 그 색은 장비 아이콘 팔레트에서 온다
-  const helmPal = Object.values(itemArt(gear.helmet).palette).map((x) => String(x).slice(0, 7));
-  assert.ok(helmPal.includes(c.h));
-  const capePal = Object.values(itemArt(gear.cape).palette).map((x) => String(x).slice(0, 7));
-  assert.ok(capePal.includes(c.c));
+  // 그 색은 장비 아이콘 팔레트에서 온다 (기본 · 장식 · 보석 모두)
+  const pal = (it) => Object.values(itemArt(it).palette).map((x) => String(x).slice(0, 7));
+  for (const k of ['h', 'H', 'j', 'I', 'J', 'K', 'i']) assert.ok(pal(gear.helmet).includes(c[k]), `투구 ${k}`);
+  for (const k of ['a', 'A', 'q', 'y', 'z', 'Z', 'g']) assert.ok(pal(gear.armor).includes(c[k]), `갑옷 ${k}`);
+  for (const k of ['c', 'C', 'E', 'F']) assert.ok(pal(gear.cape).includes(c[k]), `망토 ${k}`);
+  // 장착 모양: 분류마다 모양 10종 중 하나, 장식 단계 (세트 장비는 큰 장식까지)
+  const L = wearLook(gear);
+  for (const slot of ['helmet', 'armor', 'cape']) {
+    assert.equal(L[slot].arch, itemShape(gear[slot]).arch, slot);
+    assert.deepEqual([L[slot].orn, L[slot].grand], [true, true], slot);
+  }
+  assert.deepEqual(wearLook({}), { helmet: null, armor: null, cape: null });
+  // 등급만 아는 장비(예전 요약)는 모양이 없어서 맨몸 그대로
+  assert.deepEqual(wearLook({ helmet: { rarity: 'epic' } }), { helmet: null, armor: null, cape: null });
+  const plainHelm = generateItem(createRng('plain-helm'), { level: 5, rarity: 'common', slot: 'helmet' });
+  assert.deepEqual(wearLook({ helmet: plainHelm }).helmet, { arch: itemShape(plainHelm).arch, orn: false, grand: false });
   // composeHero 팔레트에 들어간다 (직업 망토가 없으면)
   const hero = composeHero('idle0', gear);
   assert.equal(hero.palette.h, c.h);

@@ -85,7 +85,22 @@ export function playerView(p, day) {
   const jobPath = botJobPath(hashString(p.id), level);
   const job = jobPath.length ? jobPath[jobPath.length - 1] : null;
   const weaponType = jobPath.length ? JOBS[jobPath[0]].weapon : 'sword';
-  return { id: p.id, name: p.name, cp, level, gear: { ...p.gear, weaponType }, guild: p.guild, job, jobPath };
+  return { id: p.id, name: p.name, cp, level, gear: { ...p.gear, weaponType, looks: botLooks(p, weaponType, level) }, guild: p.guild, job, jobPath };
+}
+
+/**
+ * 가상 플레이어 장비 모습 { 부위: 바탕 id } — 사람마다 늘 같은 모양(투구 · 갑옷 · 망토 · 무기)이고, 레벨이 오르면 재질이 좋아진다.
+ * 파티 · 랭킹 초상과 필드의 파티원이 이 모양으로 장비를 입는다 (item-art.js · hero-wear.js)
+ */
+function botLooks(p, weaponType, level) {
+  const grade = level >= 61 ? 2 : level >= 31 ? 1 : 0;
+  const out = {};
+  for (const slot of SLOT_ORDER) {
+    if (!p.gear[slot]) continue;
+    const cat = slot === 'weapon' ? weaponType : slot;
+    out[slot] = `${cat}-${hashString(`${p.id}:${slot}`) % 10}-${grade}`;
+  }
+  return out;
 }
 
 export function playersById(ids, day) {

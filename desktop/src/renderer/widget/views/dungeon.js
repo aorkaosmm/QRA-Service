@@ -273,7 +273,7 @@ function hub(ctx) {
   const partyCp = cp + party.reduce((a, p) => a + p.cp, 0);
 
   const slots = [];
-  slots.push(`<div class="pm me">${heroImg(myGear(s), 2)}${jobLine(myJob(s))}<div class="nm">${esc(s.profile.name)}</div><div class="cp">${fmt(cp)}</div></div>`);
+  slots.push(`<div class="pm me">${heroImg({ ...heroStats(s).gear, job: myJob(s) }, 2)}${jobLine(myJob(s))}<div class="nm">${esc(s.profile.name)}</div><div class="cp">${fmt(cp)}</div></div>`);
   for (const p of party) {
     slots.push(`<div class="pm">${face(p, 2)}${jobLine(p.job)}<div class="nm">${esc(p.name)}</div><div class="cp">${fmt(p.cp)}</div>
       <button class="pm-x" data-act="party-kick" data-id="${p.id}" title="내보내기">×</button></div>`);

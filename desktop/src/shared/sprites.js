@@ -3,7 +3,8 @@
 
 import { flipX, flipY, rotateCW, resample, scaleRows, padRows, overlayRows } from './pixel.js';
 import { jobLook } from './job-looks.js';
-import { wornColors } from './item-art.js';
+import { wornColors, wearLook, realItem } from './item-art.js';
+import { WEAR_MX, WEAR_MY, CAPE_WORN, toTall, dressTall, breatheTall, bobUpTall, stampCape } from './hero-wear.js';
 
 /* ───────────── 공통 색 ───────────── */
 
@@ -13,10 +14,17 @@ export const HERO_BASE_PALETTE = {
   o: INK,
   s: '#ffd6ae', S: '#eba882', e: INK, r: '#ff9c9c',
   h: '#7a4a2c', H: '#53301b', j: '#9c633d',          // 머리카락(투구 없을 때)
+  m: '#7a4a2c', M: '#53301b', u: '#9c633d',          // 모자 밑으로 보이는 머리카락(얼굴이 보이는 모자를 썼을 때 — 늘 머리 색)
   a: '#3f9b55', A: '#2b6d3b', q: '#62c277',          // 기본 튜닉(갑옷 없을 때)
   b: '#7a5232',                                       // 허리띠
   c: null, C: null, k: null,                          // 망토·망토 외곽선(없으면 투명)
   l: '#3c4b7d', L: '#2b3558', f: '#5b3b29',
+  // 장착 모습(hero-wear.js) 칸 — 장비 그림 색(wornColors)이 덮어쓴다. 아래는 그림 색이 없을 때(등급만 아는 장비)의 기본
+  v: '#2a2233', w: '#ffffff', n: '#f1ead8', N: '#bdb196',             // 어두운 틈 · 흰 반짝임 · 뼈(뿔 · 털)
+  I: '#c9a06a', J: '#efd9a8', K: '#8a6a3c', i: '#ff4d6d', t: '#fff1b0', // 투구 장식 · 보석 · 눈빛
+  y: '#c9a06a', z: '#efd9a8', Z: '#8a6a3c', g: '#4aa8ff',              // 갑옷 장식 · 보석
+  d: '#7a5232', D: '#53301b', p: '#9c633d',                           // 갑옷 받침(가죽)
+  E: '#c9a06a', F: '#efd9a8', x: '#fff1b0',                           // 망토 장식 · 빛
 };
 
 /** 장비 등급별 금속·천 색 */
@@ -71,6 +79,29 @@ const trimBottom = (rows) => {
   return rows.slice(0, end);
 };
 HERO_FRAMES.faint = padRows(trimBottom(flipY(rotateCW(replaceRows(HERO_BASE, 7, EYES_CLOSED)))), 16, 16);
+
+/**
+ * 장비를 입힌 몸 그림 (작업 격자 24×22, hero-wear.js): 자세별 바탕(눈 · 다리) → 갑옷 · 투구 → 숨쉬기 · 들썩임.
+ * 장비가 없으면 HERO_FRAMES 와 똑같은 그림이다. faint 는 눕히기 전(눈 감은 선 자세)을 돌려준다
+ */
+const DRESS_CACHE = new Map();
+export function dressedBody(bodyKey, look = {}) {
+  const sig = (w) => (w ? `${w.arch}${w.orn ? 'o' : ''}${w.grand ? 'g' : ''}` : '-');
+  const key = `${bodyKey}|${sig(look.helmet)}|${sig(look.armor)}`;
+  const hit = DRESS_CACHE.get(key);
+  if (hit) return hit;
+  let base = HERO_BASE;
+  if (bodyKey === 'hurt') base = replaceRows(base, 7, EYES_HURT);
+  if (bodyKey === 'blink' || bodyKey === 'faint') base = replaceRows(base, 7, EYES_CLOSED);
+  if (bodyKey === 'walk0') base = replaceRows(base, 14, LEGS_APART);
+  let g = dressTall(toTall(base), look, { walking: bodyKey === 'walk0', blink: bodyKey === 'blink' || bodyKey === 'faint' });
+  if (bodyKey === 'idle1') g = breatheTall(g);
+  if (bodyKey === 'walk1') g = bobUpTall(g);
+  const rows = g.map((r) => r.join(''));
+  DRESS_CACHE.set(key, rows);
+  if (DRESS_CACHE.size > 600) DRESS_CACHE.delete(DRESS_CACHE.keys().next().value);
+  return rows;
+}
 
 /** 손 위치(무기 손잡이가 놓일 곳) — 프레임 좌표 */
 export const HERO_HAND = { x: 12, y: 12 };
@@ -727,7 +758,9 @@ export function composeHero(pose, gear = {}) {
   const ox = 8; // 용사 프레임을 놓는 위치
   const oy = 8;
   const bodyKey = { atk0: 'idle0', atk1: 'walk0', atk2: 'idle0' }[pose] || pose;
-  const body = HERO_FRAMES[bodyKey] || HERO_FRAMES.idle0;
+  const known = bodyKey in HERO_FRAMES ? bodyKey : 'idle0';
+  const look = wearLook(gear);
+  const body = dressedBody(known, look);
   const lean = pose === 'atk1' ? 1 : pose === 'atk0' ? -1 : 0;
   const canvas = Array.from({ length: H }, () => '.'.repeat(W).split(''));
   const put = (rows, dx, dy, map) => {
@@ -740,6 +773,17 @@ export function composeHero(pose, gear = {}) {
         canvas[cy][cx] = map ? map[ch] || ch : ch;
       });
     });
+  };
+  // 쓰러짐: 장비 입은 선 자세를 눕힌다 (프레임 (x, y) → (15 - y, 16 - x), 예전 rotateCW · flipY 와 같은 자리)
+  const putBody = () => {
+    if (known !== 'faint') { put(body, ox + lean - WEAR_MX, oy - WEAR_MY); return; }
+    body.forEach((row, Y) => [...row].forEach((ch, X) => {
+      if (ch === '.') return;
+      const cx = ox + lean + 15 - (Y - WEAR_MY);
+      const cy = oy + 16 - (X - WEAR_MX);
+      if (cx < 0 || cy < 0 || cx >= W || cy >= H) return;
+      canvas[cy][cx] = ch;
+    }));
   };
   // 무기 키를 용사 팔레트와 겹치지 않게 대문자/숫자 계열로 치환
   const WMAP = { o: 'o', x: '1', m: '2', g: '3', p: '4', G: '5' };
@@ -754,25 +798,29 @@ export function composeHero(pose, gear = {}) {
   if (set.handDx) hand.x += set.handDx;
   const behind = weaponPose === 'back';
   if (weapon && behind) put(weapon.rows, hand.x - weapon.grip.x, hand.y - weapon.grip.y, WMAP);
-  put(body, ox + lean, oy);
+  putBody();
   if (weapon && !behind) put(weapon.rows, hand.x - weapon.grip.x, hand.y - weapon.grip.y, WMAP);
   if (pose === 'atk1') put(set.fx, hand.x + set.fxAt.dx, hand.y + set.fxAt.dy, { w: '6' });
-  // 2차 이상 직업: 큰 망토 + 등 문양 (빈칸과 원래 망토 자리에만 — 몸 · 무기는 그대로)
-  const look = jobLook(gear.job);
-  if (look.cape && bodyKey in JOB_CAPE_DY) {
+  const jl = jobLook(gear.job);
+  if (bodyKey in JOB_CAPE_DY && (jl.cape || look.cape)) {
     const dy = JOB_CAPE_DY[bodyKey];
     // 원래 작은 망토는 지우고 큰 망토로 (들썩일 때 자국이 남지 않게)
     for (const row of canvas) for (let x = 0; x < W; x++) if (row[x] === 'k' || row[x] === 'c' || row[x] === 'C') row[x] = '.';
-    JOB_CAPE.forEach((row, y) => {
-      [...row].forEach((ch, x) => {
-        if (ch === '.') return;
-        const cx = ox + lean + JOB_CAPE_AT.x + x;
-        const cy = oy + JOB_CAPE_AT.y + dy + y;
-        if (cx < 0 || cy < 0 || cx >= W || cy >= H) return;
-        const cur = canvas[cy][cx];
-        if (cur === '.' || cur === 'k' || cur === 'c' || cur === 'C') canvas[cy][cx] = ch;
+    if (jl.cape) {
+      // 2차 이상 직업: 큰 망토 + 등 문양 (빈칸과 원래 망토 자리에만 — 몸 · 무기는 그대로)
+      JOB_CAPE.forEach((row, y) => {
+        [...row].forEach((ch, x) => {
+          if (ch === '.') return;
+          const cx = ox + lean + JOB_CAPE_AT.x + x;
+          const cy = oy + JOB_CAPE_AT.y + dy + y;
+          if (cx < 0 || cy < 0 || cx >= W || cy >= H) return;
+          if (canvas[cy][cx] === '.') canvas[cy][cx] = ch;
+        });
       });
-    });
+    } else {
+      // 장착한 망토 모양 (hero-wear.js): 몸 · 무기 뒤 빈칸에만
+      stampCape(canvas, CAPE_WORN[look.cape.arch] || CAPE_WORN[0], ox + lean, oy + dy);
+    }
   }
   const wp = weaponPalette(gear.weapon ? gear.weapon.rarity : 'common');
   const palette = {
@@ -780,10 +828,33 @@ export function composeHero(pose, gear = {}) {
     1: wp.x, 2: wp.m, 3: wp.g, 4: wp.p, 5: wp.G, 6: '#ffffffcc',
     // 장착한 장비의 그림 색 (item-art.js): 투구 · 갑옷 · 망토 · 무기가 아이콘과 같은 색으로 보인다
     ...wornColors(gear),
-    ...jobCapePalette(look.cape),
+    ...jobCapePalette(jl.cape),
   };
   return { rows: canvas.map((r) => r.join('')), palette, foot: { x: 16, y: 23 } };
 }
+
+/** 장비 등급 문자열({ weapon: 'epic' }) 또는 장비 객체 → composeHero 형식 (파티원 · 랭킹 초상 · 필드 파티원) */
+export function gearFrom(g = {}) {
+  const out = {};
+  for (const slot of ['weapon', 'helmet', 'armor', 'cape']) {
+    const v = g[slot];
+    if (realItem(v)) {
+      // 진짜 장비 (내 초상): 그림 · 장착 모습이 그대로
+      out[slot] = { ...v, type: v.type || v.weaponType };
+      continue;
+    }
+    out[slot] = !v ? null : typeof v === 'string' ? { rarity: v } : { rarity: v.rarity, type: v.type || v.weaponType };
+    // 가상 플레이어 장비 모습 (world.js botLooks): 바탕이 있으면 진짜 장비처럼 모양 · 색을 입는다
+    const base = g.looks && g.looks[slot];
+    if (out[slot] && base) Object.assign(out[slot], { slot, base, ...(slot === 'weapon' ? { weaponType: out[slot].type || g.weaponType || 'sword' } : {}) });
+  }
+  if (out.weapon && !out.weapon.type) out.weapon.type = g.weaponType || 'sword';
+  out.job = g.job || null;
+  return out;
+}
+
+/** 장착 모습 자세 (안드로이드 필드에 보내는 그림 줄) */
+export const HERO_POSES = ['idle0', 'idle1', 'walk0', 'walk1', 'atk0', 'atk1', 'atk2', 'hurt', 'faint', 'blink'];
 
 export { flipX, flipY, scaleRows, overlayRows };
 
