@@ -1789,11 +1789,11 @@ public class NativeTest {
         // 1차까지는 망토가 그대로, 2차부터 직업 망토 (기사: 파란 망토 + 흰 방패 문양)
         assertTrue(samePixels(PixelArt.hero(ctx, "idle0", plain, 1, false), PixelArt.hero(ctx, "idle0", warrior, 1, false)));
         Bitmap k = PixelArt.hero(ctx, "idle0", knight, 1, false);
-        assertTrue("기사 망토 색", hasColor(k, 0xff3d6fd8));
+        assertTrue("기사 망토 색", hasColor(k, 0xffef346c));
         assertTrue("기사 문양 색", hasColor(k, 0xffe6eaf0));
-        assertFalse(hasColor(PixelArt.hero(ctx, "idle0", plain, 1, false), 0xff3d6fd8));
+        assertFalse(hasColor(PixelArt.hero(ctx, "idle0", plain, 1, false), 0xffef346c));
         Bitmap sn = PixelArt.hero(ctx, "walk1", sniper, 1, true);
-        assertTrue("저격수 망토 색", hasColor(sn, 0xff4a4f5a));
+        assertTrue("저격수 망토 색", hasColor(sn, 0xff237940));
         assertTrue("저격수 과녁 문양", hasColor(sn, 0xffff4d6d));
         // 3차는 거쳐 온 2차 망토 그대로 + 오라
         assertTrue(samePixels(k, PixelArt.hero(ctx, "idle0", guardian, 1, false)));
@@ -1804,7 +1804,7 @@ public class NativeTest {
         assertEquals(0xff8fb3ff, PixelArt.jobAura(ctx, guardian));
         assertEquals(0xffff4d6d, PixelArt.jobAura(ctx, new JSONObject().put("job", "deadeye")));
         // 쓰러진 자세도 망토 색은 직업 색 (작은 망토)
-        assertTrue(hasColor(PixelArt.hero(ctx, "faint", knight, 1, false), 0xff3d6fd8));
+        assertTrue(hasColor(PixelArt.hero(ctx, "faint", knight, 1, false), 0xffef346c));
 
         // 필드: 같은 순간을 2차(기사) · 3차(가디언)로 그려 보면 발밑 오라만 다르다 (푸른 빛)
         Field f = Field.get(ctx);
@@ -1857,11 +1857,11 @@ public class NativeTest {
         assertEquals("hawkeye", PixelArt.jobId(f.allies.get(0).gear));
         Bitmap b = render(f, FieldRenderer.STRIP, 1080, 294);
         save(b, "field-raid-jobs.png");
-        // 매의 눈(3차, 저격수 갈래): 저격수 망토 + 금빛 오라, 화염술사(2차): 검붉은 망토
+        // 매의 눈(3차, 저격수 갈래): 저격수 망토 + 금빛 오라, 화염술사(2차): 보라 망토
         assertEquals(0xffffcc33, PixelArt.jobAura(ctx, f.allies.get(0).gear));
         assertEquals(0, PixelArt.jobAura(ctx, f.allies.get(1).gear));
-        assertTrue(hasColor(PixelArt.hero(ctx, "idle0", f.allies.get(0).gear, 1, false), 0xff4a4f5a));
-        assertTrue(hasColor(PixelArt.hero(ctx, "idle0", f.allies.get(1).gear, 1, false), 0xff5e1a1a));
+        assertTrue(hasColor(PixelArt.hero(ctx, "idle0", f.allies.get(0).gear, 1, false), 0xff237940));
+        assertTrue(hasColor(PixelArt.hero(ctx, "idle0", f.allies.get(1).gear, 1, false), 0xff5835ef));
     }
 
     /* ── 풀세트 이펙트 · 장착 장비 모습 (set-fx.js · item-art.js 와 같은 식) ── */

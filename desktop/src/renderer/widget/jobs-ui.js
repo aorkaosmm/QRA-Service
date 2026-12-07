@@ -7,7 +7,8 @@ import {
 import { combatPower, heroStats } from '../../core/progression.js';
 import { autoSkillOf, passiveOf, autoDesc, passiveDesc, attackOf } from '../../core/skills.js';
 import { openItemDetail } from './forms.js';
-import { uiIcon, gemIcon, weaponIcon, itemIcon, heroImg } from '../shared/sprite-canvas.js';
+import { uiIcon, gemIcon, weaponIcon, itemIcon } from '../shared/sprite-canvas.js';
+import { jobPortrait, startSkillStage } from './job-preview.js';
 import { esc, openModal, confirmDialog, toast } from './ui.js';
 import { sfx } from '../shared/sfx.js';
 
@@ -76,15 +77,10 @@ function styleLine(job) {
   return `${FOCUS_LABELS[job.focus]} · ${job.desc}${auto ? ` · 「${auto.name}」` : ''}`;
 }
 
-/** 전설 무기를 든 그 직업 용사 초상 (전설 장비 · 공격 자세 · 3차는 발밑 오라) */
-function jobPortrait(job, scale = 3) {
-  const legend = { rarity: 'legendary', type: job.weapon };
-  return heroImg({ weapon: legend, helmet: 'legendary', armor: 'legendary', cape: 'legendary', weaponType: job.weapon, job: job.id }, scale, 'atk1');
-}
 
 /** 고르기 버튼 (2×2) */
 function pickCard(job) {
-  return `<button type="button" class="job-pick" style="--jc:${job.color}" data-pick="${job.id}">
+  return `<button type="button" class="job-pick" style="--jc:${job.color}" data-pick="${job.id}" data-preview="${job.id}">
       <span class="jp-art">${jobPortrait(job, 3)}</span>
       <b>${esc(job.name)}</b>
       <small>${esc(styleLine(job))}</small>
@@ -94,11 +90,11 @@ function pickCard(job) {
 /** 아래 차수 소개 한 줄 (작은 초상 · 이름 · 설명 · 자동 스킬) */
 function introRow(job, kids = []) {
   const auto = autoSkillOf(job.id);
-  return `<div class="job-intro" style="--jc:${job.color}">
+  return `<div class="job-intro" style="--jc:${job.color}" data-preview="${job.id}">
       <span class="ji-art">${jobPortrait(job, 2)}</span>
       <div class="ji-text"><b>${esc(job.name)}</b> <span class="job-focus">${FOCUS_LABELS[job.focus]}</span>
         <small>${esc(job.desc)}${auto ? ` · 자동 「${esc(auto.name)}」` : ''}</small>
-        ${kids.length ? `<div class="ji-kids"><span class="muted">3차</span>${kids.map((k) => `<span class="jt" title="${esc(k.desc)}">${esc(k.name)}</span>`).join('')}</div>` : ''}
+        ${kids.length ? `<div class="ji-kids">${kids.map((k) => `<span class="ji-kid" style="--jc:${k.color}" title="${esc(k.desc)}" data-preview="${k.id}"><span class="ji-kid-art">${jobPortrait(k, 1)}</span><span>${esc(k.name)}</span></span>`).join('')}</div>` : ''}
       </div>
     </div>`;
 }
@@ -120,7 +116,8 @@ function detailHtml(state, job) {
   }
   return `<div class="job-detail" style="--jc:${job.color}">
       <div class="jd-hero">
-        <span class="jd-art">${jobPortrait(job, 5)}</span>
+        <span class="jd-art"><canvas class="job-stage" data-stage="${job.id}"></canvas>
+          <span class="jd-skill">${esc((autoSkillOf(job.id) || {}).name || '')}</span></span>
         <div class="jd-text">
           <small>${TIER_LABEL[job.tier]} 전직 · ${WEAPON_LABELS[job.weapon]}</small>
           <b>${esc(job.name)}</b>
@@ -154,9 +151,53 @@ function treeHtml(path) {
 }
 
 /** 직업 창: 지금 직업 → 다음 차수 4개 버튼 → 누르면 그 직업과 이후 갈래 소개 + 직업 선택하기 */
+/** 스킬 무대 미리보기: [data-preview] 위에 마우스를 올리면 그림 자리에 그 직업 스킬 무대, 떼면 원래 그림 */
+const stops = new Set();
+let closeActive = null; // 지금 떠 있는 미리보기 하나만 (3차 칸에 올리면 그 위 2차 줄 미리보기는 닫힌다)
+function stopAll() { stops.forEach((f) => f()); stops.clear(); closeActive = null; }
+function bindPreviews(root) {
+  root.querySelectorAll('canvas[data-stage]').forEach((c) => {
+    const job = JOBS[c.dataset.stage];
+    if (job) stops.add(startSkillStage(c, job));
+  });
+  root.querySelectorAll('[data-preview]').forEach((host) => {
+    const job = JOBS[host.dataset.preview];
+    const art = host.querySelector('.jp-art, .ji-art, .ji-kid-art');
+    if (!job || !art) return;
+    let stop = null;
+    let pop = null;
+    const close = () => {
+      if (!stop) return;
+      stop();
+      stops.delete(stop);
+      stop = null;
+      if (pop) pop.remove();
+      pop = null;
+      host.classList.remove('previewing');
+      if (closeActive === close) closeActive = null;
+    };
+    host.addEventListener('mouseenter', (e) => {
+      if (stop || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return;
+      if (closeActive) closeActive();
+      closeActive = close;
+      pop = document.createElement('span');
+      pop.className = 'job-pop';
+      pop.style.setProperty('--jc', job.color);
+      pop.innerHTML = `<canvas class="job-stage"></canvas><span class="jd-skill"></span>`;
+      pop.querySelector('.jd-skill').textContent = (autoSkillOf(job.id) || {}).name || '';
+      host.appendChild(pop);
+      host.classList.add('previewing');
+      stop = startSkillStage(pop.querySelector('canvas'), job);
+      stops.add(stop);
+    });
+    host.addEventListener('mouseleave', close);
+  });
+}
+
 export function openJobs(ctx, pickId = null) {
   let picked = pickId;
   const draw = (el) => {
+    stopAll();
     const s = ctx.state;
     const path = s.job.path;
     const cur = currentJob(path);
@@ -171,6 +212,7 @@ export function openJobs(ctx, pickId = null) {
       body.innerHTML = detailHtml(s, JOBS[picked]);
       reset.style.display = 'none';
       body.scrollTop = 0;
+      bindPreviews(body);
       return;
     }
     picked = null;
@@ -191,6 +233,7 @@ export function openJobs(ctx, pickId = null) {
       <p class="muted small">전직 비용: 1차 300G · 2차 2,000G + 직업 보석 30 · 3차 10,000G + 직업 보석 100 + 다른 보석 각 20. 직업 보석 = 전사 루비 · 궁수 에메랄드 · 거너 호박석 · 마법사 자수정 (요일 던전·경매장에서 모아요)</p>`;
     reset.style.display = tier ? '' : 'none';
     reset.textContent = `직업 초기화 (${fmt(JOB_RESET_GOLD * tier)}G)`;
+    bindPreviews(body);
   };
   openModal(`<h3>${uiIcon('sword', 1)} 직업</h3><div class="job-body"></div>
     <div class="modal-actions"><button class="btn ghost small" data-a="reset" hidden></button><span class="spacer"></span><button class="btn primary" data-a="ok">닫기</button></div>`,
@@ -235,7 +278,7 @@ export function openJobs(ctx, pickId = null) {
       }
       if (e.target.closest('[data-a=ok]')) close();
     });
-  });
+  }, { onClose: stopAll });
 }
 
 function celebrate(ctx, ev) {

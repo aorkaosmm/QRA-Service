@@ -148,14 +148,43 @@ export const JOB_TREE = [
 export const CLASS_INFO = {
   warrior: { weapon: 'sword', gem: 'ruby', color: '#ff6b6b' },
   archer: { weapon: 'bow', gem: 'emerald', color: '#4cd98a' },
-  gunner: { weapon: 'gun', gem: 'amber', color: '#ff9f43' },
+  gunner: { weapon: 'gun', gem: 'amber', color: '#4a9dff' },
   mage: { weapon: 'staff', gem: 'amethyst', color: '#b46cff' },
 };
 
-/** id → 직업 (tier, parent, classId, bonus, skill{name, mult}, children) */
+/* ── 직업 색: 계열 근원색(빨 · 초 · 파 · 보)에서 2차 · 3차로 갈수록 조금씩 다르게 ── */
+function hexToHsl(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = ((n >> 16) & 255) / 255; const g = ((n >> 8) & 255) / 255; const b = (n & 255) / 255;
+  const mx = Math.max(r, g, b); const mn = Math.min(r, g, b);
+  const l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn;
+  const sat = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, sat, l];
+}
+/** HSL(도, 0~1, 0~1) → #rrggbb */
+export function hslHex(h, sat, l) {
+  h = ((h % 360) + 360) % 360;
+  const k = (n) => (n + h / 30) % 12;
+  const a = sat * Math.min(l, 1 - l);
+  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  return `#${[f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+export { hexToHsl };
+/** 2차 갈래 4개: 색상(도) · 밝기 차이 (확연히), 3차는 그 2차 색에서 조금 */
+const SHIFT2 = [[-18, 0.06], [-6, -0.07], [8, 0.1], [20, -0.02]];
+const SHIFT3 = [[-6, 0.05], [-2, -0.05], [3, 0.09], [7, -0.02]];
+function shiftColor(hex, [dh, dl]) {
+  const [h, sat, l] = hexToHsl(hex);
+  return hslHex(h + dh, Math.min(1, sat), Math.max(0.42, Math.min(0.82, l + dl)));
+}
+
+/** id → 직업 (tier, parent, classId, color, bonus, skill{name, mult}, children) */
 export const JOBS = {};
 (function build(nodes, tier, parent, classId) {
-  for (const n of nodes) {
+  nodes.forEach((n, idx) => {
     const cls = classId || n.id;
     const scale = TIER_SCALE[tier - 1];
     const f = FOCUS[n.focus];
@@ -169,13 +198,13 @@ export const JOBS = {};
       classId: cls,
       weapon: CLASS_INFO[cls].weapon,
       gem: CLASS_INFO[cls].gem,
-      color: CLASS_INFO[cls].color,
+      color: tier === 1 ? CLASS_INFO[cls].color : shiftColor(JOBS[parent].color, (tier === 2 ? SHIFT2 : SHIFT3)[idx % 4]),
       bonus: { atk: f.atk * scale, def: f.def * scale, hp: f.hp * scale, luck: f.luck * scale },
       skill: { name: n.skill, mult: SKILL_MULTS[tier] },
       children: n.children.map((c) => c.id),
     };
     build(n.children, tier + 1, n.id, cls);
-  }
+  });
 }(JOB_TREE, 1, null, null));
 
 export const CLASS_IDS = JOB_TREE.map((n) => n.id);

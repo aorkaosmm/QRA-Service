@@ -2,7 +2,7 @@
 // 3차 직업은 2차 망토를 그대로 두르고 발밑에 직업마다 다른 빛깔의 오라(광원)가 깔린다.
 // Windows 필드 · 패널(sprites.js 의 composeHero, battle.js 의 drawAura)과
 // 안드로이드 네이티브 필드(sprites.json 의 jobs → PixelArt · FieldRenderer)가 같은 표를 쓴다.
-import { JOBS, TIER_NAMES } from '../core/jobs.js';
+import { JOBS, TIER_NAMES, hexToHsl, hslHex } from '../core/jobs.js';
 
 /**
  * 2차 직업 망토: cape = 겉감, shade = 그늘, mark = 문양 색, emblem = 등 문양 (3×3, '#' = 칠한 칸), sign = 문양 이름
@@ -25,6 +25,13 @@ export const JOB_CAPES = {
   electromancer:   { cape: '#5a3fb0', shade: '#36246e', mark: '#ffe14d', emblem: ['##.', '.#.', '.##'], sign: '번개' },
   necromancer:     { cape: '#22332a', shade: '#141f19', mark: '#9be15d', emblem: ['##.', '#..', '##.'], sign: '초승달' },
 };
+
+// 망토 겉감 · 그늘은 그 2차 직업 색(계열 근원색에서 조금 돈 색)을 천 색으로 어둡게 — 문양 · 문양 색은 직업마다 그대로
+for (const [id, c] of Object.entries(JOB_CAPES)) {
+  const [h, sat, l] = hexToHsl(JOBS[id].color);
+  c.cape = hslHex(h, Math.min(1, sat * 0.85), Math.max(0.3, l - 0.2));
+  c.shade = hslHex(h, Math.min(1, sat * 0.8), Math.max(0.16, l - 0.36));
+}
 
 /** 3차 직업 발밑 오라 빛깔 (64가지, 같은 2차 갈래 안에서는 확연히 다르게) */
 export const JOB_AURAS = {

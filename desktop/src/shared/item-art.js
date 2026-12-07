@@ -1469,9 +1469,9 @@ function raidCrest(g, boss) {
 /* ── 직업 무기: 직업 색 ─────────────────────────────── */
 
 const CLASS_LOOKS = {
-  warrior: { metal: '#c8d4e6', trim: '#e0b050', cloth: '#3d6fd8', wood: '#6a4a2e', gem: '#7fc8ff', glow: '#bfe0ff', rune: '#7fc8ff' },
+  warrior: { metal: '#d4d0d8', trim: '#e0b050', cloth: '#c23a3a', wood: '#6a3a2e', gem: '#ff5a5a', glow: '#ffb0a0', rune: '#ff6b6b' },
   archer: { metal: '#c0d0b0', trim: '#c9a06a', cloth: '#3f8f4a', wood: '#8a5a2e', gem: '#9be15d', glow: '#d8ff9a', rune: '#9be15d' },
-  gunner: { metal: '#c8c0b8', trim: '#d9a441', cloth: '#8e2f4f', wood: '#6a3a22', gem: '#ff9f43', glow: '#ffd27a', rune: '#ff9f43' },
+  gunner: { metal: '#c0c8d8', trim: '#d9a441', cloth: '#2f5fae', wood: '#3a4a6a', gem: '#4aa8ff', glow: '#a8d8ff', rune: '#4aa8ff' },
   mage: { metal: '#c0b0e8', trim: '#e0b0ff', cloth: '#5a3fb0', wood: '#3a2a6a', gem: '#c07bff', glow: '#d8b0ff', rune: '#c07bff' },
 };
 function jobWeaponLook(jwId) {

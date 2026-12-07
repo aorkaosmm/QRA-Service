@@ -13,8 +13,8 @@
 
 | 파일 | 설명 |
 |---|---|
-| [CalendaRPG-Setup-0.12.0.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.12.0/CalendaRPG-Setup-0.12.0.exe) | 설치판 (시작 메뉴·바탕화면 바로가기, 알림, Windows 시작 시 실행 지원) |
-| [CalendaRPG-Portable-0.12.0.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.12.0/CalendaRPG-Portable-0.12.0.exe) | 설치 없이 바로 실행 |
+| [CalendaRPG-Setup-0.13.0.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.13.0/CalendaRPG-Setup-0.13.0.exe) | 설치판 (시작 메뉴·바탕화면 바로가기, 알림, Windows 시작 시 실행 지원) |
+| [CalendaRPG-Portable-0.13.0.exe](https://github.com/aorkaosmm/QRA-Service/releases/download/calendar-rpg-v0.13.0/CalendaRPG-Portable-0.13.0.exe) | 설치 없이 바로 실행 |
 
 - 코드 서명이 없어서 처음 실행할 때 "Windows의 PC 보호" 창이 뜰 수 있어요 → **추가 정보 → 실행**
 - `Calendar-RPG` 브랜치에 `desktop/`이 바뀌어 푸시되면 GitHub Actions가 Windows에서 다시 빌드해 위 링크의 파일을 새로 올립니다(같은 버전이면 주소 그대로).

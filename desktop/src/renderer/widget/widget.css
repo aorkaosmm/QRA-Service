@@ -1649,11 +1649,14 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .job-pick b { font-size: 15px; color: color-mix(in srgb, var(--jc) 55%, var(--text, #fff)); }
 .job-pick small { color: var(--muted); font-family: var(--font-small); font-size: 10px; line-height: 1.4; }
 .job-detail { display: flex; flex-direction: column; gap: 6px; }
-.jd-hero { display: flex; align-items: center; gap: 10px; padding: 8px; border: 2px solid var(--ink); border-radius: 10px;
-  background: radial-gradient(ellipse 45% 80% at 22% 55%, color-mix(in srgb, var(--jc) 50%, transparent), transparent 70%), linear-gradient(135deg, color-mix(in srgb, var(--jc) 22%, var(--panel)), var(--panel)); }
-.jd-art { flex: none; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--jc) 70%, transparent)); }
-.jd-art img { display: block; max-width: 40vw; height: auto; }
-.jd-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.jd-hero { display: flex; flex-direction: column; gap: 8px; padding: 6px; border: 2px solid var(--ink); border-radius: 10px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--jc) 22%, var(--panel)), var(--panel)); }
+.jd-art { position: relative; display: block; }
+.job-stage { display: block; width: 100%; height: auto; aspect-ratio: 120 / 46; image-rendering: pixelated; border: 2px solid var(--ink); border-radius: 6px; background: #14121f; }
+.jd-skill { position: absolute; left: 6px; top: 5px; padding: 1px 6px; border-radius: 4px; background: #0008; color: #fff; font-size: 11px; pointer-events: none; text-shadow: 0 0 4px var(--jc); }
+.jd-skill:empty { display: none; }
+.jd-text { padding: 0 4px 2px; }
+.jd-text { display: flex; padding: 0 4px 2px; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .jd-text small { color: var(--muted); font-family: var(--font-small); font-size: 10px; }
 .jd-text b { font-size: 20px; color: color-mix(in srgb, var(--jc) 55%, var(--text, #fff)); }
 .jd-text > span:not(.job-focus) { font-size: 12px; line-height: 1.4; }
@@ -1666,11 +1669,19 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .ji-text b { font-size: 13px; }
 .ji-text small { display: block; color: var(--muted); font-family: var(--font-small); font-size: 10px; line-height: 1.4; }
 .ji-kids { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; align-items: center; font-size: 10px; }
-.ji-kids .muted { font-family: var(--font-small); margin-right: 2px; }
-.ji-kids .jt { padding: 0 5px; border: 1px solid color-mix(in srgb, var(--jc) 60%, var(--ink)); border-radius: 4px; background: color-mix(in srgb, var(--jc) 15%, var(--panel)); }
+.ji-kid { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 1px; padding: 2px 4px 2px; border: 1px solid color-mix(in srgb, var(--jc) 60%, var(--ink)); border-radius: 5px; background: color-mix(in srgb, var(--jc) 16%, var(--panel)); color: color-mix(in srgb, var(--jc) 45%, var(--text, #fff)); }
+.ji-kid-art img { display: block; }
 .job-choose { position: sticky; bottom: -1px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 2px 2px; background: var(--panel); border-top: 2px solid var(--line); }
 .job-choose .job-cost { flex: 1; min-width: 0; }
 .job-why { flex-basis: 100%; color: var(--hp); font-size: 11px; text-align: right; }
 .job-all { border-radius: 6px; }
 .job-all > summary { display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; padding: 4px 0; }
 .job-all[open] { display: flex; flex-direction: column; gap: 4px; }
+
+/* 마우스를 올리면: 그림 자리에 스킬 무대 */
+.job-pop { position: absolute; z-index: 6; display: block; pointer-events: none; filter: drop-shadow(0 4px 8px #0008); }
+.job-pick .job-pop { left: 5px; right: 5px; top: 6px; }
+.job-intro { position: relative; }
+.job-intro .job-pop { left: 4px; top: 4px; width: min(220px, 70%); }
+.ji-kid .job-pop { left: 50%; bottom: calc(100% + 4px); width: 200px; transform: translateX(-50%); }
+.job-pick.previewing .jp-art > img { visibility: hidden; }
