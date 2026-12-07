@@ -1629,3 +1629,48 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .acct-card.google .acct-badge { background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); color: #fff; }
 .link-state { font-size: 11px; color: var(--ok); }
 .ok-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); margin-right: 4px; vertical-align: middle; }
+
+/* 서버 저장 충돌: 어느 쪽을 남길지 */
+.sync-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.sync-pick { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--panel-2); color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.sync-pick:hover, .sync-pick:focus-visible { border-color: var(--accent, #ff6b57); }
+.sync-pick span { font-size: 12px; line-height: 1.4; }
+.sync-pick small { font-size: 11px; opacity: .7; }
+.sync-pick em { font-style: normal; margin-top: 4px; font-weight: 700; color: var(--accent, #ff6b57); }
+
+/* 직업 고르기: 2×2 큰 버튼 (전설 무기를 든 초상 + 전투 스타일) → 누르면 소개 · 직업 선택하기 */
+.job-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.job-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 8px 6px 9px; border: 2px solid var(--ink); border-radius: 10px; color: inherit; font: inherit; text-align: center; cursor: pointer; overflow: hidden;
+  background: radial-gradient(ellipse 70% 55% at 50% 42%, color-mix(in srgb, var(--jc) 45%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--jc) 22%, var(--panel)), var(--panel)); box-shadow: 0 3px 0 var(--ink); transition: transform .12s, box-shadow .12s; }
+.job-pick:hover, .job-pick:focus-visible { transform: translateY(-2px); box-shadow: 0 5px 0 var(--ink), 0 0 14px color-mix(in srgb, var(--jc) 60%, transparent); outline: none; }
+.job-pick:active { transform: translateY(1px); box-shadow: 0 2px 0 var(--ink); }
+.job-pick .jp-art { display: block; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--jc) 70%, transparent)); }
+.job-pick .jp-art img { display: block; }
+.job-pick b { font-size: 15px; color: color-mix(in srgb, var(--jc) 55%, var(--text, #fff)); }
+.job-pick small { color: var(--muted); font-family: var(--font-small); font-size: 10px; line-height: 1.4; }
+.job-detail { display: flex; flex-direction: column; gap: 6px; }
+.jd-hero { display: flex; align-items: center; gap: 10px; padding: 8px; border: 2px solid var(--ink); border-radius: 10px;
+  background: radial-gradient(ellipse 45% 80% at 22% 55%, color-mix(in srgb, var(--jc) 50%, transparent), transparent 70%), linear-gradient(135deg, color-mix(in srgb, var(--jc) 22%, var(--panel)), var(--panel)); }
+.jd-art { flex: none; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--jc) 70%, transparent)); }
+.jd-art img { display: block; max-width: 40vw; height: auto; }
+.jd-text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.jd-text small { color: var(--muted); font-family: var(--font-small); font-size: 10px; }
+.jd-text b { font-size: 20px; color: color-mix(in srgb, var(--jc) 55%, var(--text, #fff)); }
+.jd-text > span:not(.job-focus) { font-size: 12px; line-height: 1.4; }
+.jd-text .job-focus { margin-left: 0; }
+.job-intros { display: flex; flex-direction: column; gap: 5px; }
+.job-intro { display: flex; align-items: flex-start; gap: 6px; padding: 5px 6px; border-left: 3px solid var(--jc); border-radius: 6px; background: var(--panel-2); }
+.ji-art { flex: none; }
+.ji-art img { display: block; }
+.ji-text { min-width: 0; font-size: 12px; }
+.ji-text b { font-size: 13px; }
+.ji-text small { display: block; color: var(--muted); font-family: var(--font-small); font-size: 10px; line-height: 1.4; }
+.ji-kids { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; align-items: center; font-size: 10px; }
+.ji-kids .muted { font-family: var(--font-small); margin-right: 2px; }
+.ji-kids .jt { padding: 0 5px; border: 1px solid color-mix(in srgb, var(--jc) 60%, var(--ink)); border-radius: 4px; background: color-mix(in srgb, var(--jc) 15%, var(--panel)); }
+.job-choose { position: sticky; bottom: -1px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 2px 2px; background: var(--panel); border-top: 2px solid var(--line); }
+.job-choose .job-cost { flex: 1; min-width: 0; }
+.job-why { flex-basis: 100%; color: var(--hp); font-size: 11px; text-align: right; }
+.job-all { border-radius: 6px; }
+.job-all > summary { display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; padding: 4px 0; }
+.job-all[open] { display: flex; flex-direction: column; gap: 4px; }

@@ -2,6 +2,8 @@
 // (나무 방 · 햇살 드는 창 · 투구 · 12월 달력 · 색연필 칼), 아래는 어두운 판에 로고 · 한 줄 소개 ·
 // 카카오 / Google / 이메일 단추와 '회원가입' · '게스트로 둘러보기'. 로그인 전에는 앱을 덮고, 로그인하면 사라진다.
 import { createAuth, AuthError } from '../shared/auth.js';
+import { createCloudAuth } from '../shared/cloud.js';
+import { cloudConfig } from '../shared/cloud-config.js';
 import { LANGS, getLang, setLang, t } from '../shared/i18n.js';
 import { LOGIN_SCENE_SVG } from './login-scene.js';
 import { esc } from './ui.js';
@@ -12,7 +14,9 @@ export function getAuth() {
   if (!authInstance) {
     let storage = null;
     try { storage = window.localStorage; } catch { storage = null; }
-    authInstance = createAuth({ storage });
+    // 서버 설정이 있으면 서버 계정(Supabase), 없으면 이 기기 계정
+    const cfg = cloudConfig();
+    authInstance = cfg ? createCloudAuth({ ...cfg, storage }) : createAuth({ storage });
   }
   return authInstance;
 }
@@ -43,6 +47,43 @@ export async function socialProfile(api, prov) {
 }
 export const googleProfile = (api) => socialProfile(api, 'google');
 
+/** 서버 계정의 카카오 · Google: 돌아올 주소 (Windows 는 이 PC 127.0.0.1, 안드로이드는 앱 주소, 웹은 지금 페이지) */
+function oauthRedirect(api) {
+  if (api && api.oauthRedirect) return api.oauthRedirect;
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
+/**
+ * 서버 계정으로 카카오 · Google 로그인(link=true 면 지금 계정에 연동).
+ * Windows · 안드로이드: 기본 브라우저로 열고 돌아온 code 로 끝낸다. 웹: 이 페이지가 넘어갔다가 돌아온다(handleRedirect)
+ */
+export async function cloudOAuth(api, auth, provider, { link = false } = {}) {
+  const url = await auth.oauthUrl(provider, oauthRedirect(api), { link });
+  if (api && typeof api.oauthOpen === 'function') {
+    const r = await api.oauthOpen(url);
+    if (!r || !r.ok || !r.code) throw new AuthError(r && r.error === 'browser' ? 'browser' : `${provider}Cancel`);
+    return auth.finishOAuth(r.code);
+  }
+  window.location.assign(url);
+  return new Promise(() => {}); // 페이지가 넘어간다
+}
+
+/** 웹: 카카오 · Google 에서 ?code=... 로 돌아왔으면 로그인을 마친다 */
+async function handleRedirect(auth) {
+  if (!auth.cloud || !auth.pendingOAuth()) return null;
+  const q = new URLSearchParams(window.location.search);
+  const code = q.get('code');
+  const err = q.get('error_description') || q.get('error');
+  if (!code && !err) return null;
+  try { window.history.replaceState(null, '', window.location.pathname); } catch { /* 무시 */ }
+  if (err) return { error: String(err) };
+  try {
+    return { session: await auth.finishOAuth(code) };
+  } catch (e) {
+    return { error: authMessage(e) };
+  }
+}
+
 /** 이메일 입력 칸 묶음 (로그인 화면 · 설정 연동 창 공용) */
 export function emailFieldsHtml(mode) {
   return `<label class="login-field"><span>${t('login.emailLabel')}</span>
@@ -68,14 +109,23 @@ export function readEmailFields(root, mode) {
  * 로그인돼 있으면 바로, 아니면 로그인 화면을 띄우고 로그인을 마칠 때 끝난다
  * opts.force: 로그인돼 있어도 화면을 띄움 (로그아웃 직후)
  */
-export function ensureLogin(api, { force = false } = {}) {
+export async function ensureLogin(api, { force = false } = {}) {
   const auth = getAuth();
-  const now = auth.session();
-  if (now && !force) return Promise.resolve(now);
-  return new Promise((resolve) => showLogin(api, auth, resolve));
+  let notice = null;
+  if (auth.cloud && !force) {
+    const back = await handleRedirect(auth);
+    if (back && back.session) return back.session;
+    if (back && back.error) notice = back.error;
+    const restored = await auth.restore();
+    if (restored) return restored;
+  } else if (!force) {
+    const now = auth.session();
+    if (now) return now;
+  }
+  return new Promise((resolve) => showLogin(api, auth, resolve, notice));
 }
 
-function showLogin(api, auth, done) {
+function showLogin(api, auth, done, notice = null) {
   document.documentElement.lang = getLang();
   const root = document.createElement('div');
   root.id = 'login';
@@ -176,6 +226,7 @@ function showLogin(api, auth, done) {
       run(async () => auth.guest());
     } else if (where === 'google' || where === 'kakao') {
       run(async () => {
+        if (auth.cloud) return cloudOAuth(api, auth, where);
         const g = await socialProfile(api, where);
         if (!g.ok) throw new Error(g.message);
         return auth.signInSocial(where, g.profile);
@@ -188,4 +239,5 @@ function showLogin(api, auth, done) {
   });
 
   render();
+  if (notice) say(notice);
 }

@@ -9,13 +9,13 @@ import { uiIcon, drawHero } from '../shared/sprite-canvas.js';
 import { jobLook, jobTitle, jobTitleColor } from '../../shared/job-looks.js';
 import { setFxOf } from '../../shared/set-fx.js';
 import { setSoundEnabled, sfx } from '../shared/sfx.js';
-import { esc, toast, floatText, isModalOpen } from './ui.js';
+import { esc, toast, floatText, isModalOpen, openModal } from './ui.js';
 import { openChest, chestKindFor } from './chest-open.js';
 import { calendarView } from './views/calendar.js';
 import { todayView } from './views/today.js';
 import { bagView } from './views/bag.js';
 import { shopView, auctionView, forgeView, decoView } from './views/shop.js';
-import { settingsViews } from './views/settings.js';
+import { settingsViews, syncStatusText } from './views/settings.js';
 import { dungeonView, dungeonBack } from './views/dungeon.js';
 import { fieldView } from './views/field.js';
 import { partyView, guildView, friendsView, openGuilds } from './views/social.js';
@@ -26,6 +26,7 @@ import { jobReady, jobLabel } from './jobs-ui.js';
 import { openEditor, closeEditorOverlay } from '../editor/editor.js';
 import { paintDeco } from './deco-look.js';
 import { ensureLogin, getAuth } from './login.js';
+import { createSync } from '../shared/cloud-sync.js';
 import { APP_NAME, navLabel, getLang, t as tr } from '../shared/i18n.js';
 
 /** 작은 탭 = 화면 하나 */
@@ -159,6 +160,7 @@ async function main() {
     // 로그아웃 → 로그인 화면 → 다시 들어오면 계정 화면을 새로
     async relogin() {
       ctx.session = await ensureLogin(api, { force: true });
+      startSync();
       renderTabs();
       renderView(true);
       toast(esc(tr('login.welcome', { name: ctx.session.name || tr('login.guestName') })), { kind: 'level' });
@@ -588,6 +590,41 @@ async function main() {
 
   api.onState(onState);
   api.onEvents(handleEvents);
+
+  /* ── 서버 저장 동기화 (서버 계정일 때만) ── */
+  function chooseConflict({ local, remote }) {
+    const card = (key, s) => `<button type="button" class="sync-pick" data-pick="${key}">
+        <b>${esc(tr(key === 'local' ? 'sync.local' : 'sync.remote'))}</b>
+        <span>${esc(tr('sync.stat', s || { level: 1, gold: 0, quests: 0, items: 0 }))}</span>
+        ${s && s.at ? `<small>${esc(new Date(s.at).toLocaleString(getLang() === 'en' ? 'en-US' : 'ko-KR'))}</small>` : ''}
+        <em>${esc(tr('sync.keep'))}</em></button>`;
+    return new Promise((resolve) => {
+      openModal(`<h3>${esc(tr('sync.title'))}</h3><p class="desc">${esc(tr('sync.desc'))}</p>
+        <div class="sync-picks">${card('local', local)}${card('remote', remote)}</div>`, (el, close) => {
+        el.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => { close(); resolve(b.dataset.pick); }));
+      }, { dismissible: false });
+    });
+  }
+  function startSync() {
+    if (ctx.sync) { ctx.sync.dispose(); ctx.sync = null; }
+    const auth = getAuth();
+    if (!auth.cloud || !ctx.session) return;
+    let storage = null;
+    try { storage = window.localStorage; } catch { storage = null; }
+    ctx.sync = createSync({
+      cloud: auth, api, storage, chooseConflict,
+      getState: () => ctx.state,
+      onStatus: () => {
+        const box = document.querySelector('[data-live=sync]');
+        if (box) box.textContent = syncStatusText(ctx);
+      },
+    });
+    ctx.sync.start(ctx.session.uid).catch(() => {});
+  }
+  startSync();
+  const flushSync = () => { if (ctx.sync) ctx.sync.flush(); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSync(); });
+  window.addEventListener('beforeunload', flushSync);
   // 채팅(아래 한 줄 + 채팅 창), 안드로이드 뒤로 가기: 던전 전투 화면이면 허브로
   ctx.chat = mountChat(ctx, api, { openGuilds });
   window.__calendarRpgBack = () => closeEditorOverlay() || (ctx.ui.tab === 'dungeon' && dungeonBack(ctx));

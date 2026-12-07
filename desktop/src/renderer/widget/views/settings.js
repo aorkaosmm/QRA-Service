@@ -2,7 +2,7 @@
 import { CATEGORIES, CATEGORY_ORDER, BATTLE, WEEKDAYS_KO, DEFAULT_GROUP_ID } from '../../../core/constants.js';
 import { catIcon, uiIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast, openModal } from '../ui.js';
-import { getAuth, socialProfile, authMessage, emailFieldsHtml, readEmailFields } from '../login.js';
+import { getAuth, socialProfile, authMessage, emailFieldsHtml, readEmailFields, cloudOAuth } from '../login.js';
 import { LANGS, getLang, setLang, t as tr } from '../../shared/i18n.js';
 import { openDailyForm, groupDot } from '../forms.js';
 import { openEditor } from '../../editor/editor.js';
@@ -147,6 +147,17 @@ function accountHtml(ctx) {
 
 /** 카카오 · Google 연동: 실행 환경에서 계정을 받아 지금 계정에 붙인다 */
 async function linkSocial(ctx, prov) {
+  const auth = getAuth();
+  if (auth.cloud) {
+    try {
+      ctx.session = await cloudOAuth(ctx.api, auth, prov, { link: true });
+      toast(esc(tr('acct.linkedDone', { what: tr(prov === 'kakao' ? 'acct.kakaoRow' : 'acct.googleRow') })), { kind: 'level' });
+      ctx.rerender(true);
+    } catch (err) {
+      toast(esc(authMessage(err)), { kind: 'error', life: 4200 });
+    }
+    return;
+  }
   const g = await socialProfile(ctx.api, prov);
   if (!g.ok) {
     toast(esc(g.message), { kind: 'error', life: 4200 });
@@ -161,6 +172,16 @@ async function linkSocial(ctx, prov) {
   }
 }
 
+/** 서버 저장 상태 한 줄 (설정 · 계정) */
+export function syncStatusText(ctx) {
+  const sy = ctx.sync && ctx.sync.status ? ctx.sync.status() : null;
+  if (!sy) return '';
+  if (sy.kind === 'offline' || sy.kind === 'error') return tr('sync.offline');
+  if (sy.dirty) return tr('sync.pending');
+  const time = sy.at ? new Date(sy.at).toLocaleTimeString(getLang() === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit' }) : '—';
+  return tr('sync.ok', { time });
+}
+
 /** 로그인 연동: 지금 계정 · 이메일 / Google 연동 · 로그아웃 · 언어 */
 function loginLinkHtml(ctx) {
   const se = getAuth().session() || ctx.session || { guest: true };
@@ -170,6 +191,11 @@ function loginLinkHtml(ctx) {
       <div class="desc">${value ? `<span class="ok-dot"></span>${tr('acct.linked')} · ${esc(value)}` : tr('acct.notLinked')}</div></div>
       ${value ? `<span class="link-state">${tr('acct.linked')}</span>` : `<button class="btn small primary" data-act="${act}">${tr('acct.link')}</button>`}</div>`;
   const lang = getLang();
+  const auth = getAuth();
+  const syncText = syncStatusText(ctx);
+  const cloudRows = auth.cloud ? `${row(tr('sync.row'), `<span data-live="sync">${esc(syncText)}</span>`, `<button class="btn small" data-act="sync-now">${tr('sync.now')}</button>`)}
+    ${se.pendingEmail ? note(esc(tr('acct.pendingEmail', { email: se.pendingEmail }))) : ''}` : '';
+  const deleteRow = auth.cloud ? row(tr('acct.delete'), tr('acct.deleteDesc'), `<button class="btn small danger" data-act="delete-account">${tr('acct.delete')}</button>`) : '';
   return `${title('lock', tr('acct.title'))}
     <div class="acct-card ${prov}">
       <span class="acct-badge">${prov === 'google' ? 'G' : prov === 'kakao' ? 'K' : prov === 'email' ? '@' : '?'}</span>
@@ -180,8 +206,10 @@ function loginLinkHtml(ctx) {
     ${linkRow(tr('acct.emailRow'), se.email, 'link-email')}
     ${linkRow(tr('acct.kakaoRow'), se.kakao ? (se.kakao.email || se.kakao.name || 'Kakao') : null, 'link-kakao')}
     ${linkRow(tr('acct.googleRow'), se.google ? (se.google.email || se.google.name || 'Google') : null, 'link-google')}
+    ${cloudRows}
     ${row(tr('acct.language'), tr('acct.languageDesc'), `<div class="seg">${LANGS.map((l) => `<button data-act="lang" data-v="${l.key}" class="${l.key === lang ? 'on' : ''}">${l.label}</button>`).join('')}</div>`)}
-    ${note(tr('acct.deviceNote'))}`;
+    ${note(tr(auth.cloud ? 'acct.cloudOn' : 'acct.deviceNote'))}
+    ${deleteRow}`;
 }
 
 const SECTIONS = { graphic: graphicHtml, notify: notifyHtml, widget: widgetHtml, schedule: scheduleHtml, account: accountHtml };
@@ -309,7 +337,26 @@ const actions = {
     if (se && se.guest) {
       if (!(await confirmDialog(esc(tr('acct.logoutGuestAsk')), { ok: tr('acct.logout'), danger: true }))) return;
     } else if (!(await confirmDialog(esc(tr('acct.logoutAsk')), { ok: tr('acct.logout') }))) return;
-    getAuth().signOut();
+    if (ctx.sync) { await ctx.sync.flush(); ctx.sync.stop(); }
+    await getAuth().signOut();
+    await ctx.relogin();
+  },
+  'sync-now': async (_el, ctx) => {
+    if (!ctx.sync) return;
+    await ctx.sync.flush(true);
+    ctx.rerender(true);
+  },
+  'delete-account': async (_el, ctx) => {
+    if (!(await confirmDialog(esc(tr('acct.deleteAsk')), { ok: tr('acct.delete'), danger: true }))) return;
+    try {
+      if (ctx.sync) ctx.sync.stop();
+      await getAuth().deleteAccount();
+    } catch (err) {
+      toast(esc(authMessage(err)), { kind: 'error' });
+      return;
+    }
+    await ctx.act('data/reset', {});
+    toast(esc(tr('acct.deleted')));
     await ctx.relogin();
   },
   lang: (el) => {
