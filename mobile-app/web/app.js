@@ -196,6 +196,25 @@ function scheduleNotifications(state) {
       const r = await WidgetBridge.openUrl({ url });
       return !(r && r.opened === false);
     };
+    // 서버 계정 카카오 · Google: 브라우저 앱에서 로그인 → com.calendarrpg.app://auth-callback?code=... 로 앱이 다시 열림
+    api.oauthRedirect = 'com.calendarrpg.app://auth-callback';
+    let oauthWait = null;
+    App.addListener('appUrlOpen', (ev) => {
+      if (!oauthWait || !ev || !String(ev.url || '').startsWith(api.oauthRedirect)) return;
+      const q = new URL(ev.url.replace(api.oauthRedirect, 'https://x/cb')).searchParams;
+      const done = oauthWait;
+      oauthWait = null;
+      done(q.get('code') ? { ok: true, code: q.get('code') } : { ok: false, error: 'cancelled' });
+    });
+    api.oauthOpen = async (url) => {
+      if (oauthWait) oauthWait({ ok: false, error: 'cancelled' });
+      const result = new Promise((resolve) => { oauthWait = resolve; });
+      const r = await WidgetBridge.openUrl({ url });
+      if (r && r.opened === false) { oauthWait = null; return { ok: false, error: 'browser' }; }
+      // 로그인하지 않고 앱으로 돌아오면(10분) 취소
+      setTimeout(() => { if (oauthWait) { const f = oauthWait; oauthWait = null; f({ ok: false, error: 'cancelled' }); } }, 600000);
+      return result;
+    };
     api.platformTitle = '안드로이드 홈 화면';
     api.platformSettings = () => [
       { id: 'overlay', label: '화면 위 용사', desc: '다른 앱을 쓰는 중에도 화면 아래에서 같은 필드가 이어져요 (앱 · 배경화면이 보일 땐 숨어요)', button: overlay.running ? '끄기' : '켜기' },

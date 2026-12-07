@@ -21,7 +21,7 @@ export function mapAuthError(status, body) {
   if (code === 'email_not_confirmed') return 'confirm';
   if (code === 'identity_already_exists' || code === 'email_conflict_identity_not_deletable') return 'taken';
   if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit' || status === 429) return 'rate';
-  if (code === 'anonymous_provider_disabled' || code === 'provider_disabled' || code === 'manual_linking_disabled') return 'serverSetup';
+  if (code === 'anonymous_provider_disabled' || code === 'provider_disabled' || code === 'email_provider_disabled' || code === 'signup_disabled' || code === 'manual_linking_disabled') return 'serverSetup';
   if (status === 401 || status === 403 || code === 'session_not_found' || code === 'refresh_token_not_found' || code === 'bad_jwt') return 'expired';
   return 'server';
 }
@@ -197,6 +197,16 @@ export function createCloudAuth({ url, anonKey, storage, fetchImpl = (...a) => f
       const r = await call(`/auth/v1/user/identities/authorize?${q}`, { token: await fresh() });
       if (!r || !r.url) throw new AuthError('server');
       return r.url;
+    },
+    /** 서버에서 이 소셜 로그인을 켰는지 (Authentication → Providers). 못 물어보면 켜진 것으로 */
+    async providerEnabled(provider) {
+      try {
+        const st = await call('/auth/v1/settings');
+        return Boolean(st && st.external && st.external[provider]);
+      } catch (e) {
+        if (e.code === 'offline') throw e;
+        return true;
+      }
     },
     pendingOAuth() {
       try { return JSON.parse((storage && storage.getItem(PKCE_KEY)) || 'null'); } catch { return null; }

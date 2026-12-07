@@ -190,3 +190,48 @@ export async function kakaoSignIn({ config, openExternal }) {
     });
   });
 }
+
+/* ── 서버 계정(Supabase) 카카오 · Google: 기본 브라우저로 로그인 → 127.0.0.1:17171/auth-callback?code=... 로 돌아옴 ── */
+export const CLOUD_CALLBACK_PORT = 17171;
+export const CLOUD_CALLBACK = `http://127.0.0.1:${CLOUD_CALLBACK_PORT}/auth-callback`;
+/** 열어도 되는 로그인 주소: https 이고 Supabase · 카카오 · Google 로그인 주소만 */
+export function cloudAuthUrlAllowed(u) {
+  let url;
+  try { url = new URL(String(u)); } catch { return false; }
+  if (url.protocol !== 'https:') return false;
+  const h = url.hostname;
+  return h.endsWith('.supabase.co') || h === 'kauth.kakao.com' || h === 'accounts.google.com';
+}
+/** 로그인 페이지를 열고 돌아온 code 를 기다린다 → { ok, code } | { ok: false, error } */
+export function cloudOAuth({ url, openExternal, port = CLOUD_CALLBACK_PORT, timeoutMs = TIMEOUT_MS }) {
+  if (!cloudAuthUrlAllowed(url)) return Promise.resolve({ ok: false, error: 'failed', message: 'url' });
+  return new Promise((resolve) => {
+    let finished = false;
+    const server = http.createServer();
+    const end = (result) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      setTimeout(() => server.close(), 200);
+      resolve(result);
+    };
+    const timer = setTimeout(() => end({ ok: false, error: 'cancelled' }), timeoutMs);
+    server.on('request', (req, res) => {
+      const q = new URL(req.url, 'http://127.0.0.1');
+      if (q.pathname !== '/auth-callback') { res.writeHead(404).end(); return; }
+      const html = (title, text) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page(title, text));
+      const code = q.searchParams.get('code');
+      if (!code) {
+        html('로그인 취소', '앱으로 돌아가 주세요. / You can close this tab.');
+        end({ ok: false, error: 'cancelled', message: q.searchParams.get('error_description') || '' });
+        return;
+      }
+      html('로그인 완료!', 'CalendaRPG 로 돌아가 주세요. / Return to CalendaRPG.');
+      end({ ok: true, code });
+    });
+    server.on('error', (e) => end({ ok: false, error: 'failed', message: String(e.message || e) }));
+    server.listen(port, '127.0.0.1', () => {
+      Promise.resolve(openExternal(url)).catch(() => end({ ok: false, error: 'browser' }));
+    });
+  });
+}

@@ -14,7 +14,7 @@ import { dayKey, timeToMinutes } from '../core/dates.js';
 import { timedItemsForDay } from '../core/selectors.js';
 import { FIELD_BOSS } from '../core/constants.js';
 import { isWebUrl } from '../core/links.js';
-import { googleSignIn, loadGoogleConfig, kakaoSignIn, loadKakaoConfig } from './social-auth.js';
+import { googleSignIn, loadGoogleConfig, kakaoSignIn, loadKakaoConfig, cloudOAuth } from './social-auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
@@ -30,6 +30,8 @@ const argValue = (name) => {
 };
 const IS_DEV = process.argv.includes('--dev');
 const IS_SMOKE = process.argv.includes('--smoke-test');
+// 점검 실행은 진짜 서버에 계정을 만들지 않도록 이 기기 계정으로만
+const SMOKE_ARGS = IS_SMOKE ? ['--calendarpg-offline'] : [];
 const BATTLE_HEIGHT = 190; // 투명·클릭 통과 영역이라 넉넉하게 (보상 연출 공간)
 
 // 앱 이름이 CalendaRPG 로 바뀌어도 저장 폴더는 예전 그대로 (모험 기록 유지)
@@ -146,7 +148,7 @@ function createWidget() {
     backgroundColor: '#00000000',
     title: 'CalendaRPG',
     icon: ICON,
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: SMOKE_ARGS },
   });
   hardenContents(widgetWin);
   widgetWin.loadFile(path.join(ROOT, 'src', 'renderer', 'widget', 'index.html'));
@@ -239,7 +241,7 @@ function createBattle() {
     backgroundColor: '#00000000',
     title: 'CalendaRPG Battle',
     webPreferences: {
-      preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false,
+      preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, additionalArguments: SMOKE_ARGS,
     },
   });
   hardenContents(battleWin);
@@ -301,7 +303,7 @@ function openEditor() {
     backgroundColor: '#17151f',
     title: 'CalendaRPG 관리자 편집기',
     icon: ICON,
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, additionalArguments: SMOKE_ARGS },
   });
   editorWin = win;
   win.setMenu(null);
@@ -560,6 +562,16 @@ function registerIpc() {
   };
   ipcMain.handle('rpg:google-sign-in', socialHandler('google', loadGoogleConfig, googleSignIn));
   ipcMain.handle('rpg:kakao-sign-in', socialHandler('kakao', loadKakaoConfig, kakaoSignIn));
+  // 서버 계정 카카오 · Google (로그인 · 연동): 기본 브라우저 → 127.0.0.1:17171/auth-callback 으로 돌아온 code
+  let cloudBusy = null;
+  ipcMain.handle('rpg:oauth-open', async (e, url) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || win !== widgetWin) return { ok: false, error: 'failed' };
+    if (!cloudBusy) cloudBusy = cloudOAuth({ url, openExternal: (u) => shell.openExternal(u) }).finally(() => { cloudBusy = null; });
+    const r = await cloudBusy;
+    if (widgetWin && !widgetWin.isDestroyed()) showWidget();
+    return r;
+  });
   ipcMain.handle('rpg:open-url', async (e, url) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win || (win !== widgetWin && win !== editorWin)) return false;

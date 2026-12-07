@@ -84,22 +84,36 @@ export function createSync({ cloud, api, getState, storage, chooseConflict, debo
     onStatus({ kind: 'pulled', version: remote.version });
   }
 
-  async function resolve(remote) {
+  async function resolve(remote, depth = 0) {
     const local = getState();
     const choice = await chooseConflict({
       local: saveSummary(local, now()),
       remote: saveSummary(remote.data, remote.updated_at ? Date.parse(remote.updated_at) : null),
     });
     if (choice === 'remote') return applyRemote(remote);
-    // 이 기기 것을 남김: 서버 버전 위에 덮어쓴다
+    // 이 기기 것을 남김: 서버 버전 위에 덮어쓴다 (올리는 중 안에서 부르므로 잠금 없이 바로)
     saveMeta({ version: remote.version, dirty: true });
-    return push(true);
+    return upload(true, depth + 1);
   }
 
   async function push(force = false) {
     if (!uid || stopped) return null;
     if (pushing) return pushing;
-    pushing = (async () => {
+    pushing = upload(force, 0);
+    try {
+      return await pushing;
+    } catch (e) {
+      onStatus({ kind: 'error', error: e });
+      return null;
+    } finally {
+      pushing = null;
+    }
+  }
+
+  /** 실제로 올리기 (잠금은 push 가 건다). 충돌이 거듭되면 3번까지만 */
+  async function upload(force, depth) {
+    {
+      if (depth > 3) throw new Error('conflict loop');
       const state = getState();
       const str = JSON.stringify(state);
       const meta = loadMeta();
@@ -117,18 +131,10 @@ export function createSync({ cloud, api, getState, storage, chooseConflict, debo
       }
       if (r && r.conflict) {
         const remote = await fetchRemote();
-        if (remote) await resolve(remote);
+        if (remote) return (await resolve(remote, depth)) || r;
         return r;
       }
       throw new Error('push failed');
-    })();
-    try {
-      return await pushing;
-    } catch (e) {
-      onStatus({ kind: 'error', error: e });
-      return null;
-    } finally {
-      pushing = null;
     }
   }
 

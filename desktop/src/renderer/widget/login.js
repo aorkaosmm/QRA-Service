@@ -58,6 +58,7 @@ function oauthRedirect(api) {
  * Windows · 안드로이드: 기본 브라우저로 열고 돌아온 code 로 끝낸다. 웹: 이 페이지가 넘어갔다가 돌아온다(handleRedirect)
  */
 export async function cloudOAuth(api, auth, provider, { link = false } = {}) {
+  if (auth.providerEnabled && !(await auth.providerEnabled(provider))) throw new AuthError(`${provider}Setup`);
   const url = await auth.oauthUrl(provider, oauthRedirect(api), { link });
   if (api && typeof api.oauthOpen === 'function') {
     const r = await api.oauthOpen(url);

@@ -89,3 +89,8 @@ begin
 end $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- 표 권한은 직접 준다 (대시보드의 "새 표에 API 권한 자동 부여"를 끈 프로젝트에서도 동작하도록). 행 단위 제한은 위 RLS 정책이 맡는다
+grant usage on schema public to anon, authenticated;
+grant select, update (hero_name, lang, updated_at) on public.profiles to authenticated;
+grant select on public.saves to authenticated;

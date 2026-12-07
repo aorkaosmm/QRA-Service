@@ -1,0 +1,133 @@
+// 서버(Supabase) 계정 · 저장 동기화: 가짜 서버(fetch)로 클라이언트 규칙을 확인한다
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCloudAuth, mapAuthError, userView } from '../src/renderer/shared/cloud.js';
+import { createSync, isFreshState } from '../src/renderer/shared/cloud-sync.js';
+
+const mem = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+};
+
+/** 아주 작은 가짜 Supabase: 익명 가입 · 사용자 · 저장(버전) · push_save */
+function fakeServer() {
+  const users = new Map();
+  const saves = new Map();
+  let n = 0;
+  const reply = (status, body) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+  const who = (opts) => {
+    const tok = ((opts.headers && opts.headers.Authorization) || '').replace('Bearer ', '');
+    return users.get(tok) || null;
+  };
+  const fetchImpl = async (url, opts = {}) => {
+    const u = new URL(url);
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (u.pathname === '/auth/v1/signup') {
+      const id = `u${++n}`;
+      const user = { id, is_anonymous: !body.email, email: body.email || '', identities: body.email ? [{ provider: 'email' }] : [], created_at: new Date().toISOString() };
+      users.set(`tok-${id}`, user);
+      return reply(200, { access_token: `tok-${id}`, refresh_token: `r-${id}`, expires_in: 3600, user });
+    }
+    if (u.pathname === '/auth/v1/settings') return reply(200, { external: { anonymous_users: true, email: true, kakao: false, google: true } });
+    if (u.pathname === '/auth/v1/user') {
+      const me = who(opts);
+      return me ? reply(200, me) : reply(401, { error_code: 'bad_jwt' });
+    }
+    if (u.pathname === '/rest/v1/saves') {
+      const me = who(opts);
+      const id = u.searchParams.get('user_id').replace('eq.', '');
+      const row = saves.get(id);
+      return reply(200, me && me.id === id && row ? [row] : []);
+    }
+    if (u.pathname === '/rest/v1/rpc/push_save') {
+      const me = who(opts);
+      const row = saves.get(me.id);
+      if (!row) {
+        saves.set(me.id, { version: 1, data: body.p_data, updated_at: new Date().toISOString(), device_id: body.p_device });
+        return reply(200, { ok: true, version: 1 });
+      }
+      if (row.version !== body.p_base_version) return reply(200, { ok: false, conflict: true, version: row.version });
+      Object.assign(row, { version: row.version + 1, data: body.p_data, device_id: body.p_device });
+      return reply(200, { ok: true, version: row.version });
+    }
+    return reply(404, {});
+  };
+  return { fetchImpl, saves };
+}
+
+const st = (level, quests) => ({ profile: { name: '용사' }, hero: { level, gold: 0 }, stats: { questsDone: quests }, inventory: [] });
+const fakeApi = (box) => ({ onState: () => () => {}, dispatch: async (_t, p) => { box.s = p.state; return { ok: true }; } });
+
+test('서버 오류 코드 → 화면 안내 코드', () => {
+  assert.equal(mapAuthError(422, { error_code: 'email_provider_disabled' }), 'serverSetup');
+  assert.equal(mapAuthError(400, { error_code: 'invalid_credentials' }), 'wrong');
+  assert.equal(mapAuthError(422, { error_code: 'user_already_exists' }), 'exists');
+  assert.equal(mapAuthError(429, {}), 'rate');
+  assert.equal(userView({ id: 'a', is_anonymous: true, identities: [] }).guest, true);
+  assert.equal(userView({ id: 'a', email: 'x@y.z', identities: [{ provider: 'email' }] }).email, 'x@y.z');
+});
+
+test('게스트 가입 → 세션이 기기에 남아 다시 켜도 그대로', async () => {
+  const srv = fakeServer();
+  const storage = mem();
+  const a = createCloudAuth({ url: 'https://x.supabase.co', anonKey: 'k', storage, fetchImpl: srv.fetchImpl });
+  const s = await a.guest();
+  assert.equal(s.guest, true);
+  const again = createCloudAuth({ url: 'https://x.supabase.co', anonKey: 'k', storage, fetchImpl: srv.fetchImpl });
+  assert.equal((await again.restore()).uid, s.uid);
+});
+
+test('저장 동기화: 처음 올림 → 새 기기는 받음 → 충돌에서 이 기기 선택하면 덮어씀(멈추지 않음)', async () => {
+  const srv = fakeServer();
+  const auth = createCloudAuth({ url: 'https://x.supabase.co', anonKey: 'k', storage: mem(), fetchImpl: srv.fetchImpl });
+  const me = await auth.guest();
+  const d1 = { s: st(5, 3) };
+  const s1 = createSync({ cloud: auth, api: fakeApi(d1), getState: () => d1.s, storage: mem(), chooseConflict: async () => 'local' });
+  assert.equal(await s1.start(me.uid), 'uploaded');
+  const d2 = { s: st(1, 0) };
+  assert.equal(isFreshState(d2.s), true);
+  const s2 = createSync({ cloud: auth, api: fakeApi(d2), getState: () => d2.s, storage: mem(), chooseConflict: async () => 'remote' });
+  assert.equal(await s2.start(me.uid), 'pulled');
+  assert.equal(d2.s.hero.level, 5);
+  d2.s = st(7, 9);
+  await s2.flush(true);
+  d1.s = st(6, 4);
+  const r = await Promise.race([s1.flush(true), new Promise((res) => setTimeout(() => res('timeout'), 2000))]);
+  assert.notEqual(r, 'timeout', '충돌 처리 중 멈춤');
+  const row = srv.saves.get(me.uid);
+  assert.equal(row.version, 3);
+  assert.equal(row.data.hero.level, 6);
+  s1.dispose();
+  s2.dispose();
+});
+
+test('소셜 로그인: 서버에서 켠 것만 진행', async () => {
+  const srv = fakeServer();
+  const a = createCloudAuth({ url: 'https://x.supabase.co', anonKey: 'k', storage: mem(), fetchImpl: srv.fetchImpl });
+  assert.equal(await a.providerEnabled('kakao'), false);
+  assert.equal(await a.providerEnabled('google'), true);
+  const url = await a.oauthUrl('kakao', 'http://127.0.0.1:17171/auth-callback');
+  const q = new URL(url).searchParams;
+  assert.equal(q.get('provider'), 'kakao');
+  assert.equal(q.get('code_challenge_method'), 's256');
+  assert.equal(q.get('scopes'), 'profile_nickname profile_image');
+  assert.ok(a.pendingOAuth().verifier);
+});
+
+test('Windows 서버 로그인: 허용된 로그인 주소만 열고, 돌아온 code 를 받는다', async () => {
+  const { cloudOAuth, cloudAuthUrlAllowed } = await import('../src/main/social-auth.js');
+  assert.equal(cloudAuthUrlAllowed('https://abc.supabase.co/auth/v1/authorize?x=1'), true);
+  assert.equal(cloudAuthUrlAllowed('https://kauth.kakao.com/oauth/authorize'), true);
+  assert.equal(cloudAuthUrlAllowed('http://abc.supabase.co/'), false);
+  assert.equal(cloudAuthUrlAllowed('https://evil.example.com/'), false);
+  assert.equal(cloudAuthUrlAllowed('file:///c:/x'), false);
+  const port = 17000 + Math.floor(Math.random() * 500);
+  const r = await cloudOAuth({
+    url: 'https://abc.supabase.co/auth/v1/authorize',
+    port,
+    openExternal: async () => { await fetch(`http://127.0.0.1:${port}/auth-callback?code=abc123`); },
+  });
+  assert.deepEqual(r, { ok: true, code: 'abc123' });
+  const bad = await cloudOAuth({ url: 'https://evil.example.com/', openExternal: async () => {} });
+  assert.equal(bad.ok, false);
+});
