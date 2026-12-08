@@ -13,7 +13,7 @@ export const TIER_NAMES = ['초보자', '1차', '2차', '3차'];
 /** 전직 비용: 골드 + 직업 보석(classGem) + 다른 색 보석 각각(otherGems) */
 export const JOB_COSTS = [
   { gold: 300, classGem: 0, otherGems: 0 },
-  { gold: 2000, classGem: 30, otherGems: 0 },
+  { gold: 2000, classGem: 10, otherGems: 0 },
   { gold: 10000, classGem: 100, otherGems: 20 },
 ];
 /** 직업 초기화 비용 (현재 차수 × 1000G) */

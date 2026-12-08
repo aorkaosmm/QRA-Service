@@ -76,18 +76,18 @@ test('직업이 있으면 계열 무기만 장착', () => {
 test('2·3차 전직: 레벨 30/90, 직업 보석, 갈래 확인, 필살기 강화', () => {
   let s = act(hero(30), 'job/advance', { id: 'warrior' }).state;
   assert.throws(() => act(s, 'job/advance', { id: 'ranger' }), /고를 수 없는/);
-  s.gems.ruby = 10;
+  s.gems.ruby = 5;
   assert.throws(() => act(s, 'job/advance', { id: 'knight' }), /루비/);
   s.gems.ruby = 500;
   s = act(s, 'job/advance', { id: 'knight' }).state;
-  assert.equal(s.gems.ruby, 470);
+  assert.equal(s.gems.ruby, 490);
   assert.throws(() => act(s, 'job/advance', { id: 'guardian' }), /레벨 90부터/);
   s.hero.level = 90;
   const gold = s.hero.gold;
   s = act(s, 'job/advance', { id: 'guardian' }).state;
   assert.deepEqual(s.job.path, ['warrior', 'knight', 'guardian']);
   assert.equal(s.hero.gold, gold - 10000);
-  assert.equal(s.gems.ruby, 370);
+  assert.equal(s.gems.ruby, 390);
   assert.equal(s.gems.sapphire, 480);
   assert.equal(jobSkill(s.job.path).mult, SKILL_MULTS[3]);
   assert.throws(() => act(s, 'job/advance', { id: 'royalguard' }), /고를 수 없는/);
