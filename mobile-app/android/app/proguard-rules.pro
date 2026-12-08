@@ -28,3 +28,14 @@
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn com.getcapacitor.**
+
+# 카카오 SDK (카카오 개발 문서의 권장 규칙): 서버 응답 모델 · API 인터페이스는 이름을 유지
+-keep class com.kakao.sdk.**.model.* { <fields>; }
+-keep class * extends com.google.gson.TypeAdapter
+-keep interface com.kakao.sdk.**.*Api
+-keep,allowobfuscation,allowshrinking class retrofit2.Response
+-dontwarn org.codehaus.mojo.animal_sniffer.*
+# OkHttp 의 선택 TLS 모듈 (안드로이드에서는 쓰지 않음)
+-dontwarn org.bouncycastle.jsse.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**

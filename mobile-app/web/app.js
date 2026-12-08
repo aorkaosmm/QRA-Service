@@ -256,6 +256,18 @@ function scheduleNotifications(state) {
       oauthWait = null;
       done(q.get('code') ? { ok: true, code: q.get('code') } : { ok: false, error: 'cancelled' });
     });
+    // 카카오 SDK 로그인 (앱 키를 넣어 빌드한 경우만). 없으면 nativeLogin 이 { error: 'unavailable' } → 브라우저 로그인
+    let kakaoNative = null;
+    api.nativeLogin = async (provider, hashedNonce) => {
+      if (provider !== 'kakao') return { error: 'unavailable' };
+      try {
+        if (kakaoNative === null) kakaoNative = Boolean((await WidgetBridge.kakaoAvailable()).available);
+        if (!kakaoNative) return { error: 'unavailable' };
+        return (await WidgetBridge.kakaoLogin({ nonce: hashedNonce })) || { error: 'unavailable' };
+      } catch {
+        return { error: 'unavailable' };
+      }
+    };
     api.oauthOpen = async (url) => {
       if (oauthWait) { const f = oauthWait; oauthWait = null; f({ ok: false, error: 'superseded' }); }
       let mine = null;

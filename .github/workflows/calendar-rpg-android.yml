@@ -61,6 +61,8 @@ jobs:
         working-directory: mobile-app/android
         env:
           VERSION_CODE: ${{ github.run_number }}
+          # 카카오 네이티브 앱 키 (공개 키, 저장소 Settings → Variables). 없으면 카카오 로그인은 브라우저로
+          KAKAO_NATIVE_APP_KEY: ${{ vars.KAKAO_NATIVE_APP_KEY }}
         run: |
           set -o pipefail
           # APK(직접 설치용)는 늘 공개 테스트 키로
@@ -71,6 +73,7 @@ jobs:
         working-directory: mobile-app/android
         env:
           VERSION_CODE: ${{ github.run_number }}
+          KAKAO_NATIVE_APP_KEY: ${{ vars.KAKAO_NATIVE_APP_KEY }}
           KEY_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
           UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
@@ -88,6 +91,10 @@ jobs:
           rm -f "$RUNNER_TEMP/upload.jks"
           # 서명 확인 (어떤 키인지 로그에 지문만)
           keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab 2>/dev/null | grep -m1 "SHA256:" | sed 's/^/AAB 서명 /' | tee -a "$RUNNER_TEMP/ci.log" || true
+          # 카카오 디벨로퍼스 › 플랫폼 › Android 키 해시에 넣을 값 (업로드 키 · APK 테스트 키)
+          SHA1=$(keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab 2>/dev/null | grep -m1 "SHA1:" | sed 's/.*SHA1: //' | tr -d ':' || true)
+          [ -n "$SHA1" ] && echo "카카오 키 해시(AAB 서명 키): $(echo "$SHA1" | xxd -r -p | base64)" | tee -a "$RUNNER_TEMP/ci.log" || true
+          [ -n "$KAKAO_NATIVE_APP_KEY" ] && echo "카카오 네이티브 로그인: 켜짐" || echo "::notice::KAKAO_NATIVE_APP_KEY 변수가 없어 카카오 로그인은 브라우저 방식이에요"
 
       - name: Native tests (widgets · live wallpaper · overlay)
         continue-on-error: true

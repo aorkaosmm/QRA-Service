@@ -10,6 +10,11 @@ android {
         // CI 실행 번호로 올라가는 버전 코드 (앱 업데이트가 덮어쓰기 되도록)
         versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "1")
         versionName "1.0.0"
+        // 카카오 네이티브 앱 키 (공개 키: 앱에 들어가고, 카카오가 키 해시로 이 앱만 쓰게 막는다)
+        // CI 는 GitHub 저장소 변수 KAKAO_NATIVE_APP_KEY, 로컬은 gradle.properties 의 kakaoNativeAppKey. 없으면 브라우저 로그인
+        def kakaoKey = (System.getenv("KAKAO_NATIVE_APP_KEY") ?: (project.findProperty("kakaoNativeAppKey") ?: "")).toString().trim()
+        buildConfigField "String", "KAKAO_NATIVE_APP_KEY", "\"${kakaoKey}\""
+        manifestPlaceholders = [kakaoNativeAppKey: kakaoKey]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -38,6 +43,9 @@ android {
                 keyPassword System.getenv("UPLOAD_KEY_PASSWORD")
             }
         }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     testOptions {
         unitTests {
@@ -70,6 +78,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // 카카오 로그인: 카카오톡 앱(없으면 카카오계정 화면)으로 로그인해 ID 토큰을 받고, Supabase 에 넘긴다
+    implementation "com.kakao.sdk:v2-user:2.26.0"
     testImplementation "junit:junit:$junitVersion"
     // 네이티브 위젯·배경화면을 JVM에서 실제 픽셀로 그려 보는 테스트
     testImplementation "org.robolectric:robolectric:4.18.1"

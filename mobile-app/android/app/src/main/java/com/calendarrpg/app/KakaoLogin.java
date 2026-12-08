@@ -1,0 +1,85 @@
+package com.calendarrpg.app;
+
+import android.app.Activity;
+import android.content.Context;
+
+import com.kakao.sdk.auth.AuthCodeClient;
+import com.kakao.sdk.auth.model.OAuthToken;
+import com.kakao.sdk.common.KakaoSdk;
+import com.kakao.sdk.common.model.ClientError;
+import com.kakao.sdk.common.model.ClientErrorCause;
+import com.kakao.sdk.user.UserApiClient;
+
+import kotlin.Unit;
+import kotlin.jvm.functions.Function2;
+
+/**
+ * 카카오 로그인 (카카오 SDK): 카카오톡 앱이 있으면 앱으로, 없으면 카카오계정 화면으로 로그인해 ID 토큰을 받는다.
+ * 받은 ID 토큰은 웹 화면이 Supabase 에 넘겨 로그인한다 (브라우저에 Supabase 주소가 뜨지 않음).
+ * 네이티브 앱 키는 빌드할 때 넣는다 (KAKAO_NATIVE_APP_KEY). 키가 없으면 available() = false → 예전 브라우저 로그인.
+ */
+final class KakaoLogin {
+    private KakaoLogin() {}
+
+    interface Result {
+        void done(String idToken, String accessToken, String error);
+    }
+
+    private static boolean inited;
+
+    static String key() {
+        return BuildConfig.KAKAO_NATIVE_APP_KEY == null ? "" : BuildConfig.KAKAO_NATIVE_APP_KEY.trim();
+    }
+
+    static boolean available() {
+        return !key().isEmpty();
+    }
+
+    static synchronized void init(Context ctx) {
+        if (inited || !available()) return;
+        KakaoSdk.init(ctx.getApplicationContext(), key());
+        inited = true;
+    }
+
+    /** nonce 는 Supabase 에 넘길 값의 SHA-256(hex) — ID 토큰에 그대로 들어간다 */
+    static void login(Activity activity, String hashedNonce, Result out) {
+        if (!available()) {
+            out.done(null, null, "unavailable");
+            return;
+        }
+        init(activity);
+        UserApiClient api = UserApiClient.Companion.getInstance();
+        Function2<OAuthToken, Throwable, Unit> account = (token, error) -> {
+            finish(token, error, out);
+            return Unit.INSTANCE;
+        };
+        if (!api.isKakaoTalkLoginAvailable(activity)) {
+            api.loginWithKakaoAccount(activity, null, null, hashedNonce, account);
+            return;
+        }
+        api.loginWithKakaoTalk(activity, AuthCodeClient.DEFAULT_REQUEST_CODE, hashedNonce, (token, error) -> {
+            // 카카오톡에서 직접 취소했으면 그대로 취소. 그 밖의 실패(카카오톡 로그인 안 됨 등)는 카카오계정 화면으로
+            if (error != null && !isCancel(error)) {
+                api.loginWithKakaoAccount(activity, null, null, hashedNonce, account);
+            } else {
+                finish(token, error, out);
+            }
+            return Unit.INSTANCE;
+        });
+    }
+
+    static boolean isCancel(Throwable e) {
+        return e instanceof ClientError && ((ClientError) e).getReason() == ClientErrorCause.Cancelled;
+    }
+
+    private static void finish(OAuthToken token, Throwable error, Result out) {
+        if (error != null) {
+            out.done(null, null, isCancel(error) ? "cancelled" : String.valueOf(error.getMessage()));
+        } else if (token == null || token.getIdToken() == null) {
+            // ID 토큰이 없으면 카카오 디벨로퍼스에서 OpenID Connect 가 꺼져 있는 것
+            out.done(null, null, "no-id-token");
+        } else {
+            out.done(token.getIdToken(), token.getAccessToken(), null);
+        }
+    }
+}

@@ -32,6 +32,18 @@
 
         </activity>
 
+        <!-- 카카오 SDK: 카카오계정 화면으로 로그인한 뒤 돌아오는 주소 (kakao{네이티브 앱 키}://oauth) -->
+        <activity
+            android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kakao${kakaoNativeAppKey}" android:host="oauth" />
+            </intent-filter>
+        </activity>
+
         <!-- 홈 화면 위젯 -->
         <receiver
             android:name=".QuestWidgetProvider"

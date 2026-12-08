@@ -220,6 +220,27 @@ export function createCloudAuth({ url, anonKey, storage, fetchImpl = (...a) => f
       return reloadUser().catch(() => api.session());
     },
 
+    /**
+     * 앱이 직접 받은 소셜 ID 토큰으로 로그인(link=true 면 지금 계정에 연동). 안드로이드 카카오 SDK 로그인용.
+     * nonce 는 원래 값(앱이 카카오에는 SHA-256 을 넘겼음)
+     */
+    async signInIdToken(provider, { idToken, accessToken, nonce } = {}, { link = false } = {}) {
+      if (!SOCIAL_PROVIDERS.includes(provider) || !idToken) throw new AuthError('noSession');
+      const body = { provider, id_token: String(idToken) };
+      if (accessToken) body.access_token = String(accessToken);
+      if (nonce) body.nonce = String(nonce);
+      if (link) body.link_identity = true;
+      const t = await call('/auth/v1/token?grant_type=id_token', { method: 'POST', body, ...(link ? { token: await fresh() } : {}) });
+      saveSess(fromToken(t));
+      return reloadUser().catch(() => api.session());
+    },
+    /** ID 토큰 로그인에 쓸 일회용 값: { nonce(원래 값), hashed(SHA-256 hex) } */
+    async makeNonce() {
+      const nonce = b64url(crypto.getRandomValues(new Uint8Array(24)));
+      const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));
+      return { nonce, hashed: Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('') };
+    },
+
     /** 지금 계정(게스트 포함)에 이메일 · 비밀번호 붙이기. 메일 확인이 켜진 서버면 확인 메일이 간다 */
     async linkEmail(email, password) {
       if (!validEmail(email)) throw new AuthError('email');

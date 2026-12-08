@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WidgetBridgePlugin.class);
         super.onCreate(savedInstanceState);
         current = this;
+        KakaoLogin.init(this);
         attachField();
     }
 

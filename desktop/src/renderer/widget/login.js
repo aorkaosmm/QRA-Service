@@ -59,6 +59,20 @@ function oauthRedirect(api) {
  */
 export async function cloudOAuth(api, auth, provider, { link = false } = {}) {
   if (auth.providerEnabled && !(await auth.providerEnabled(provider))) throw new AuthError(`${provider}Setup`);
+  // 안드로이드 카카오: 카카오톡 앱으로 로그인(SDK) → ID 토큰을 서버에 바로 넘김. 앱 키가 없거나 서버가 받지 않으면 아래 브라우저 방식
+  if (api && typeof api.nativeLogin === 'function' && typeof auth.signInIdToken === 'function') {
+    const n = await auth.makeNonce();
+    const r = await api.nativeLogin(provider, n.hashed);
+    if (r && r.error === 'cancelled') throw new AuthError(`${provider}Cancel`);
+    if (r && r.idToken) {
+      try {
+        return await auth.signInIdToken(provider, { idToken: r.idToken, accessToken: r.accessToken, nonce: n.nonce }, { link });
+      } catch (e) {
+        // 이미 다른 계정에 연결된 카카오 등 사용자에게 알려야 할 오류는 그대로
+        if (e && (e.code === 'taken' || e.code === 'offline' || e.code === 'rate')) throw e;
+      }
+    }
+  }
   const url = await auth.oauthUrl(provider, oauthRedirect(api), { link });
   if (api && typeof api.oauthOpen === 'function') {
     const r = await api.oauthOpen(url);

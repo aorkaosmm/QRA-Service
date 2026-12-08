@@ -176,3 +176,33 @@ test('새 계정: 처음 올리기 전에 이 기기 기록을 가져올지 묻�
   s1.dispose();
   s2.dispose();
 });
+
+test('안드로이드 카카오 SDK: ID 토큰 + nonce(원래 값)로 서버 로그인, 게스트면 연동', async () => {
+  const { createHash } = await import('node:crypto');
+  const calls = [];
+  const user = { id: 'k1', is_anonymous: false, identities: [{ provider: 'kakao', identity_data: { name: '카카오용사' } }], app_metadata: { provider: 'kakao' } };
+  const fetchImpl = async (url, opts = {}) => {
+    const u = new URL(url);
+    calls.push({ path: u.pathname + u.search, body: opts.body ? JSON.parse(opts.body) : null, auth: opts.headers && opts.headers.Authorization });
+    const ok = (b) => ({ ok: true, status: 200, text: async () => JSON.stringify(b) });
+    if (u.pathname === '/auth/v1/signup') return ok({ access_token: 'g', refresh_token: 'rg', expires_in: 3600, user: { id: 'g1', is_anonymous: true, identities: [] } });
+    if (u.pathname === '/auth/v1/token') return ok({ access_token: 't', refresh_token: 'r', expires_in: 3600, user });
+    if (u.pathname === '/auth/v1/user') return ok(user);
+    return { ok: false, status: 404, text: async () => '{}' };
+  };
+  const a = createCloudAuth({ url: 'https://x.supabase.co', anonKey: 'k', storage: mem(), fetchImpl });
+  const n = await a.makeNonce();
+  assert.equal(n.hashed, createHash('sha256').update(n.nonce).digest('hex')); // 카카오에는 해시, 서버에는 원래 값
+  const s = await a.signInIdToken('kakao', { idToken: 'id.tok', accessToken: 'at', nonce: n.nonce });
+  const tok = calls.find((c) => c.path === '/auth/v1/token?grant_type=id_token');
+  assert.deepEqual(tok.body, { provider: 'kakao', id_token: 'id.tok', access_token: 'at', nonce: n.nonce });
+  assert.equal(s.provider, 'kakao');
+  // 게스트 → 카카오 연동: 지금 토큰을 붙여 link_identity
+  await a.signOut();
+  await a.guest();
+  calls.length = 0;
+  await a.signInIdToken('kakao', { idToken: 'id2' }, { link: true });
+  const link = calls.find((c) => c.path.startsWith('/auth/v1/token'));
+  assert.equal(link.body.link_identity, true);
+  assert.equal(link.auth, 'Bearer g');
+});

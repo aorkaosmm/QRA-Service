@@ -202,6 +202,33 @@ public class WidgetBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /** 카카오 SDK 로그인을 쓸 수 있는지 (네이티브 앱 키를 넣어 빌드했는지) */
+    @PluginMethod
+    public void kakaoAvailable(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("available", KakaoLogin.available());
+        call.resolve(ret);
+    }
+
+    /** 카카오톡(또는 카카오계정)으로 로그인 → { idToken, accessToken } 또는 { error } */
+    @PluginMethod
+    public void kakaoLogin(PluginCall call) {
+        String nonce = call.getString("nonce", null);
+        if (getActivity() == null) {
+            JSObject ret = new JSObject();
+            ret.put("error", "unavailable");
+            call.resolve(ret);
+            return;
+        }
+        getActivity().runOnUiThread(() -> KakaoLogin.login(getActivity(), nonce, (idToken, accessToken, error) -> {
+            JSObject ret = new JSObject();
+            if (error != null) ret.put("error", error);
+            if (idToken != null) ret.put("idToken", idToken);
+            if (accessToken != null) ret.put("accessToken", accessToken);
+            call.resolve(ret);
+        }));
+    }
+
     @PluginMethod
     public void openWallpaperPicker(PluginCall call) {
         JSObject ret = new JSObject();
