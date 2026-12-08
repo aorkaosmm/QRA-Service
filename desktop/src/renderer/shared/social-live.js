@@ -197,7 +197,9 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
     let backoff = 2000;
     let alive = true;
     const send = (topic, event, payload) => {
-      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ topic, event, payload, ref: String(++ref), join_ref: topic === 'phoenix' ? undefined : '1' }));
+      if (!ws || ws.readyState !== 1) return;
+      if (event === 'phx_join') ref = 0; // 참가 요청은 늘 ref 1 (응답을 알아보려고)
+      ws.send(JSON.stringify({ topic, event, payload, ref: String(++ref), join_ref: topic === 'phoenix' ? undefined : '1' }));
     };
     const open = () => {
       if (!alive || disposed) return;
@@ -217,14 +219,23 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
           // 토큰이 바뀌면 알려 준다 (RLS 가 내 길드 · 파티 채팅만 보내도록)
           try { const t = await cloud.accessToken(); if (t && t !== token) { token = t; send('realtime:crpg-chat', 'access_token', { access_token: t }); } } catch { /* 다음에 */ }
         }, 25000);
-        rt.connected = true;
       };
       ws.onmessage = (ev) => {
         let m = null;
         try { m = JSON.parse(ev.data); } catch { return; }
-        if (m && m.event === 'postgres_changes' && m.payload && m.payload.data && m.payload.data.record) deliver([m.payload.data.record]);
+        if (!m || m.topic !== 'realtime:crpg-chat') return;
+        // 채널 참가가 확인돼야 '연결됨' (그전까지 · 오류면 몇 초마다 새로 받기가 대신한다)
+        if (m.event === 'phx_reply' && m.ref === '1' && rt) rt.connected = Boolean(m.payload && m.payload.status === 'ok');
+        else if ((m.event === 'phx_error' || m.event === 'phx_close' || (m.event === 'system' && m.payload && m.payload.status === 'error')) && rt) rt.connected = false;
+        else if (m.event === 'postgres_changes' && m.payload && m.payload.data && m.payload.data.record) deliver([m.payload.data.record]);
       };
-      ws.onclose = () => { rt.connected = false; clearInterval(beat); schedule(); };
+      const mine = ws;
+      ws.onclose = () => {
+        if (ws !== mine) return; // 예전 연결
+        if (rt) rt.connected = false;
+        clearInterval(beat);
+        schedule();
+      };
       ws.onerror = () => { try { ws.close(); } catch { /* 이미 닫힘 */ } };
     };
     const schedule = () => {

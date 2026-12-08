@@ -117,17 +117,24 @@ test('실시간 채팅: 접속 → 채널 참가(토큰) → 새 메시지를 �
   live.onChat((rows) => got.push(...rows));
   live.start();
   await new Promise((r) => setTimeout(r, 10));
-  live.stop();
   const ws = sockets[0];
   assert.match(ws.url, /^wss:\/\/x\.supabase\.co\/realtime\/v1\/websocket\?apikey=pk/);
   const join = ws.sent.find((m) => m.event === 'phx_join');
   assert.equal(join.payload.access_token, 'tok');
   assert.equal(join.payload.config.postgres_changes[0].table, 'chat_messages');
+  assert.equal(join.ref, '1');
+  assert.equal(live.realtime, false, '참가 응답 전에는 연결 전 (새로 받기가 대신)');
+  const topic = 'realtime:crpg-chat';
+  ws.onmessage({ data: JSON.stringify({ topic, event: 'phx_reply', ref: '1', payload: { status: 'ok' } }) });
+  assert.equal(live.realtime, true);
   const rec = { id: 5, channel: 'world', user_id: BOB, name: '밥', text: '안녕', created_at: new Date(NOW).toISOString() };
-  ws.onmessage({ data: JSON.stringify({ event: 'postgres_changes', payload: { data: { record: rec } } }) });
-  ws.onmessage({ data: JSON.stringify({ event: 'postgres_changes', payload: { data: { record: rec } } }) });
+  ws.onmessage({ data: JSON.stringify({ topic, event: 'postgres_changes', payload: { data: { record: rec } } }) });
+  ws.onmessage({ data: JSON.stringify({ topic, event: 'postgres_changes', payload: { data: { record: rec } } }) });
+  ws.onclose(); // 닫힌 뒤에도 오류 없이
   assert.equal(got.length, 1);
   assert.equal(got[0].text, '안녕');
+  live.stop();
+  ws.onclose();
 });
 
 test('관리자 모드는 기본으로 닫혀 있다', async () => {
