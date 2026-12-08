@@ -39,3 +39,13 @@
 -dontwarn org.bouncycastle.jsse.**
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
+
+# 카카오 SDK 네트워크(Retrofit) · Gson: R8 전체 모드가 제네릭 타입 정보를 지우면
+# "Call return type must be parameterized as Call<Foo>" 로 카카오 로그인 중 앱이 꺼진다 (retrofit#3751)
+-keep,allowobfuscation,allowshrinking interface retrofit2.Call
+-keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
+-keep interface com.kakao.sdk.**.*Api { *; }
+-keepclassmembers,allowshrinking,allowobfuscation interface * { @retrofit2.http.* <methods>; }
+-keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
+-keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
+-keepattributes Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, AnnotationDefault

@@ -24,6 +24,15 @@ const SOCKETS = process.env.SOCKETS !== '0';
 const SOCK_SHARE = Number(process.env.SOCK_SHARE ?? 0.4);
 let sockFund = 0, lastGold = 0;
 const RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
+/** 다음 전직에 필요한 보석 조각을 아직 못 모았나 (모으는 동안은 보석 조각이 드는 강화 · 돌파 · 각성 · 보석 만들기를 쉰다) */
+function saveGemsForJob() {
+  const tier = s.job.path.length;
+  if (tier >= 3 || s.hero.level < JOB_LEVELS[tier] - 15) return false;
+  const cur = s.job.path[tier - 1];
+  const next = Object.values(JOBS).find((j) => j.tier === tier + 1 && (tier === 0 ? j.id === CLASS : j.parent === cur));
+  if (!next) return false;
+  return Object.entries(jobCost(next).gems).some(([g, n]) => (s.gems[g] || 0) < n + 10);
+}
 const ENHANCE = process.env.ENHANCE !== '0';
 
 const ADS = process.env.ADS !== '0';
@@ -126,8 +135,11 @@ function spendGold(now, keep = 0) {
       const id = s.hero.equipment[slot];
       if (!id) continue;
       const before = s.hero.gold;
+      const save = saveGemsForJob();
+      const cur0 = s.inventory.find((x) => x.id === id);
+      if (save && ((cur0.enh && cur0.enh.lv) || 0) >= 9) continue;
       let r = tryAct('item/enhance', { id }, now);
-      if (!r) {
+      if (!r && !save) {
         // 강화가 막혔으면 돌파(같은 부위 · 같거나 높은 등급 재료) → 각성
         const it = s.inventory.find((x) => x.id === id);
         const eqIds = new Set(Object.values(s.hero.equipment));
@@ -174,7 +186,7 @@ function useSockets(now, reserve) {
   // 보석: 빈 홈 수만큼만 만든다 (조각이 가장 많은 색), 남는 골드로 윗 등급
   const empty = eq().reduce((n, it) => n + (it.sockets || []).filter((x) => !x).length, 0);
   const stock = () => GEM_ORDER.reduce((n, g) => n + s.gemStones[g].reduce((a, b) => a + b, 0), 0);
-  for (let guard = 0; guard < empty && stock() < empty; guard++) {
+  for (let guard = 0; guard < empty && stock() < empty && !saveGemsForJob(); guard++) {
     const g = [...GEM_ORDER].sort((a, b) => (s.gems[b] || 0) - (s.gems[a] || 0))[0];
     if ((s.gems[g] || 0) < 10 || free() < SK.GEM_TIERS[0].gold) break;
     tryAct('gem/craft', { color: g, tier: 1 }, now);
