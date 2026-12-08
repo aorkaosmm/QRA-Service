@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">CalendaRPG</string>
     <string name="title_activity_main">CalendaRPG</string>
-    <string name="package_name">com.calendarrpg.app</string>
-    <string name="custom_url_scheme">com.calendarrpg.app</string>
+    <string name="package_name">com.calendarpg.app</string>
+    <string name="custom_url_scheme">com.calendarpg.app</string>
     <string name="widget_quests_name">오늘의 임무</string>
     <string name="widget_quests_title">오늘의 임무</string>
     <string name="widget_quests_desc">오늘 할 일·일일임무를 보고 바로 체크해요</string>

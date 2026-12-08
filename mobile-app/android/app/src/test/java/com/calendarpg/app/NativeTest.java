@@ -1,4 +1,4 @@
-package com.calendarrpg.app;
+package com.calendarpg.app;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;

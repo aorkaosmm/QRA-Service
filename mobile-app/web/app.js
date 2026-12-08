@@ -246,8 +246,8 @@ function scheduleNotifications(state) {
       const r = await WidgetBridge.openUrl({ url });
       return !(r && r.opened === false);
     };
-    // 서버 계정 카카오 · Google: 브라우저 앱에서 로그인 → com.calendarrpg.app://auth-callback?code=... 로 앱이 다시 열림
-    api.oauthRedirect = 'com.calendarrpg.app://auth-callback';
+    // 서버 계정 카카오 · Google: 브라우저 앱에서 로그인 → com.calendarpg.app://auth-callback?code=... 로 앱이 다시 열림
+    api.oauthRedirect = 'com.calendarpg.app://auth-callback';
     let oauthWait = null;
     App.addListener('appUrlOpen', (ev) => {
       if (!oauthWait || !ev || !String(ev.url || '').startsWith(api.oauthRedirect)) return;

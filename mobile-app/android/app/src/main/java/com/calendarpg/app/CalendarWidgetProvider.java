@@ -1,4 +1,4 @@
-package com.calendarrpg.app;
+package com.calendarpg.app;
 
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;

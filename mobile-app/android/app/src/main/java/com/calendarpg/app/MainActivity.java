@@ -1,4 +1,4 @@
-package com.calendarrpg.app;
+package com.calendarpg.app;
 
 import android.graphics.Color;
 import android.os.Bundle;

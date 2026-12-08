@@ -24,7 +24,7 @@
 -keep class com.getcapacitor.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin public class * { *; }
 -keep class org.apache.cordova.** { *; }
--keep class com.calendarrpg.app.** { *; }
+-keep class com.calendarpg.app.** { *; }
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn com.getcapacitor.**

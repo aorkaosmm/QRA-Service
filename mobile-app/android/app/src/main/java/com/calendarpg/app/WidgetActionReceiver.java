@@ -1,4 +1,4 @@
-package com.calendarrpg.app;
+package com.calendarpg.app;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -12,7 +12,7 @@ import org.json.JSONObject;
  * 위젯에서 체크/해제 → 위젯 화면은 바로 바꾸고, 실제 처리(경험치·전리품)는 앱을 열 때 엔진이 한다.
  */
 public class WidgetActionReceiver extends BroadcastReceiver {
-    static final String ACTION_TOGGLE = "com.calendarrpg.app.TOGGLE";
+    static final String ACTION_TOGGLE = "com.calendarpg.app.TOGGLE";
 
     @Override
     public void onReceive(Context c, Intent intent) {

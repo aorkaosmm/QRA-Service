@@ -22,12 +22,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- 서버 계정 카카오 · Google 로그인 후 돌아오는 주소: com.calendarrpg.app://auth-callback?code=... -->
+            <!-- 서버 계정 카카오 · Google 로그인 후 돌아오는 주소: com.calendarpg.app://auth-callback?code=... -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.calendarrpg.app" android:host="auth-callback" />
+                <data android:scheme="com.calendarpg.app" android:host="auth-callback" />
             </intent-filter>
 
         </activity>

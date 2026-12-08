@@ -1,4 +1,4 @@
-package com.calendarrpg.app;
+package com.calendarpg.app;
 
 import android.content.ActivityNotFoundException;
 import android.content.Context;

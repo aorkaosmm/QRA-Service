@@ -1,4 +1,4 @@
-package com.calendarrpg.app;
+package com.calendarpg.app;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -30,7 +30,7 @@ import androidx.core.content.ContextCompat;
  * 터치는 아래 앱으로 그대로 통과한다. 앱이나 라이브 배경화면이 보이는 동안은 숨는다 (필드화면은 하나).
  */
 public class HeroOverlayService extends Service {
-    static final String ACTION_STOP = "com.calendarrpg.app.OVERLAY_STOP";
+    static final String ACTION_STOP = "com.calendarpg.app.OVERLAY_STOP";
     /** 켜 두기 원함 ("1"/"0") — Capacitor Preferences 와 같은 저장소라 문자열로 저장 */
     static final String PREF_ON = "overlay_on";
     private static final String CHANNEL = "hero_overlay";

@@ -1,4 +1,4 @@
-package com.calendarrpg.app;
+package com.calendarpg.app;
 
 /**
  * 사냥터 단계 몬스터 · 보스 그림: 원거리 몬스터 투사체, 보스 스킬 예고와 효과 (광원 포함).

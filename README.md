@@ -29,7 +29,7 @@
 | **첫 실행** | 로그인 화면: 위는 움직이는 도트 장면(나무 방 · 햇살 드는 창 · 투구 · 12월 달력 · 색연필 칼, 구름 · 햇빛 · 먼지 · 종이 말림), 아래는 CalendaRPG 로고와 카카오 / Google / 이메일 단추, 회원가입 · 게스트로 둘러보기 |
 | **서버** | Supabase (서울, `server/` — DB 표 · 보안 규칙 · 저장 함수는 `server/supabase/migrations/`). 앱에는 공개 값(프로젝트 URL · Publishable key, `desktop/src/renderer/shared/cloud-config.js`)만 들어가고 비밀 키는 넣지 않아요 |
 | **이메일** | 회원가입(이메일 · 비밀번호 6자 이상 · 확인) / 로그인. 서버에서 메일 확인을 켜 두면 확인 메일의 링크를 눌러야 로그인돼요 |
-| **카카오 · Google** | 기본 브라우저로 로그인한 뒤 앱으로 돌아와요 (Windows: `http://127.0.0.1:17171/auth-callback`, 안드로이드: `com.calendarrpg.app://auth-callback` — 둘 다 Supabase › Authentication › URL Configuration 의 Redirect URLs 에 등록). 키는 **Supabase › Authentication › Providers** 에만 넣어요. 서버에서 켜기 전에는 '준비 중' 안내가 떠요 |
+| **카카오 · Google** | 기본 브라우저로 로그인한 뒤 앱으로 돌아와요 (Windows: `http://127.0.0.1:17171/auth-callback`, 안드로이드: `com.calendarpg.app://auth-callback` — 둘 다 Supabase › Authentication › URL Configuration 의 Redirect URLs 에 등록). 키는 **Supabase › Authentication › Providers** 에만 넣어요. 서버에서 켜기 전에는 '준비 중' 안내가 떠요 |
 | **게스트** | 바로 시작 (서버의 익명 계정). 설정 › 계정 › **로그인 연동**에서 이메일 · 카카오 · Google 을 붙이면 같은 용사 그대로 그 계정으로 로그인할 수 있어요 |
 | **언어** | 로그인 화면 오른쪽 위(한 / EN) 또는 설정 › 계정 › 언어에서 한국어 · English (로그인 화면 · 아래 메뉴 · 계정 설정 문구) |
 | **저장 동기화** | 게임은 기기에서 돌고, 바뀐 저장을 몇 초 모았다가 서버에 올려요 (앱을 닫거나 뒤로 보낼 때도). 다른 기기에서 로그인하면 서버 저장을 받아요. 두 기기에서 따로 진행했으면 **어느 쪽을 남길지** 물어봐요 (레벨 · 골드 · 완료 임무 · 장비 수 비교). 오프라인이면 기기에서 계속하고 연결되면 올려요. 설정 › 계정에 마지막 동기화 시각 · 지금 올리기 · **계정 삭제** |
