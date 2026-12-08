@@ -18,7 +18,7 @@ export const AUCTION = {
   maxPrice: 9999999,
 };
 
-const RARITY_BASE = { common: 20, rare: 80, epic: 320, legendary: 1400 };
+const RARITY_BASE = { common: 20, uncommon: 40, rare: 80, epic: 320, legendary: 1400 };
 const roundPrice = (n) => (n >= 1000 ? Math.round(n / 50) * 50 : n >= 100 ? Math.round(n / 5) * 5 : Math.max(1, Math.round(n)));
 
 /** 매물 묶음 시간대: 매시간 새 매물 */
@@ -69,7 +69,7 @@ export function botListings(slotKey, level, count = AUCTION.botCount) {
       continue;
     }
     const raid = rng.chance(0.05);
-    const rarity = raid ? rng.weighted({ rare: 50, epic: 38, legendary: 12 }) : rng.weighted({ common: 40, rare: 36, epic: 19, legendary: 5 });
+    const rarity = raid ? rng.weighted({ uncommon: 45, rare: 40, epic: 13, legendary: 2 }) : rng.weighted({ common: 40, uncommon: 35, rare: 19, epic: 5, legendary: 1 });
     const lv = Math.max(1, Math.min(99, baseLv + rng.int(-4, 6)));
     const slot = rng.pick(SLOT_ORDER);
     let item;

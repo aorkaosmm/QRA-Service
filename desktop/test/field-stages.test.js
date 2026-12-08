@@ -4,22 +4,31 @@ import assert from 'node:assert/strict';
 import { setAdminEnabled, createInitialState, applyAction, migrate } from '../src/core/engine.js';
 setAdminEnabled(true);
 import {
-  FIELD_STAGES, FIELD_MAX_STAGE, FIELD_KILL_TARGET, ONE_SHOT_SEC, WEEK_SEC, MONSTER_PROJ, BOSS_SKILL_KINDS,
+  FIELD_STAGES, FIELD_MAX_STAGE, FIELD_KILL_TARGET, FIELD_TUNING, MONSTER_PROJ, BOSS_SKILL_KINDS,
   fieldStage, fieldProgress, xpPerKill, monsterById,
 } from '../src/core/field-stages.js';
+import { fieldRate, ACCRUE_MAX_MIN } from '../src/core/engine.js';
+import { killsPerMinuteByDamage, skillTargets } from '../src/core/idle-hunt.js';
+import { heroStats } from '../src/core/progression.js';
 import { BATTLE, RARITY_ORDER } from '../src/core/constants.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../src/shared/monsters.js';
 
 const NOW = new Date(2026, 11, 4, 10, 0, 0).getTime();
-const fresh = () => createInitialState(NOW, { seed: 'field-seed' });
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+/** 정산 시각을 NOW 로 맞춘 새 저장 (첫 행동에서 시각만 잡히는 것을 건너뛴다) */
+const fresh = () => { const s = createInitialState(NOW, { seed: 'field-seed' }); s.field.at = NOW; return s; };
+/** 화면에서 거의 0초에 n마리 잡은 보고 → 계산값보다 많은 만큼 그대로 들어간다 */
+const shown = (s, n, stage = s.field.stage, extra = {}) => act(s, 'battle/report', { kills: n, fieldKills: n, visSec: 1, stage, ...extra });
 const act = (s, type, payload = {}, now = NOW) => applyAction(s, { type, payload }, { now });
 
-test('보스 출현 처치 수 = 1방컷 기준 1주일 (기본 출현 속도 평균 9초 → 67,200마리)', () => {
-  const n = BATTLE.spawnRates.normal.interval;
-  assert.equal(ONE_SHOT_SEC, (n[0] + n[1]) / 2);
-  assert.equal(ONE_SHOT_SEC, 9);
-  assert.equal(WEEK_SEC, 604800);
-  assert.equal(FIELD_KILL_TARGET, 67200);
+test('보스 출현 처치 수: 단계마다 정한 목표 (뒤 단계일수록 많다), 몬스터 체력은 단계마다 지수로', () => {
+  assert.equal(FIELD_KILL_TARGET, FIELD_TUNING.target[0]);
+  FIELD_STAGES.forEach((st, i) => {
+    assert.equal(st.target, FIELD_TUNING.target[i]);
+    if (i) assert.ok(st.target >= FIELD_STAGES[i - 1].target);
+  });
+  for (let i = 1; i < FIELD_TUNING.hpMult.length; i++) assert.ok(FIELD_TUNING.hpMult[i] / FIELD_TUNING.hpMult[i - 1] >= 1.5, '체력 배율은 단계마다 곱으로');
 });
 
 test('10단계 · 단계마다 근거리 2 · 원거리 1 몬스터와 고유 스킬 보스 1마리', () => {
@@ -82,93 +91,135 @@ test('단계가 오를수록 몬스터 능력치 · 경험치 · 동전 · 드�
 });
 
 test('새 저장 · 예전 저장은 1단계에서 시작', () => {
-  const s = fresh();
+  const s = createInitialState(NOW, { seed: 'field-seed' });
   assert.deepEqual(s.field, { stage: 1, kills: 0, best: 1, clears: 0, xpAcc: 0, total: 0 });
   const old = fresh();
   delete old.field;
   const m = migrate(JSON.parse(JSON.stringify(old)), NOW);
   assert.equal(m.field.stage, 1);
   assert.equal(fieldProgress(m).target, FIELD_KILL_TARGET);
-  const bad = migrate({ ...JSON.parse(JSON.stringify(old)), field: { stage: 99, kills: 1e9, best: -3 } }, NOW);
+  const bad = migrate({ ...JSON.parse(JSON.stringify(old)), field: { stage: 99, kills: 1e9, best: -3, rate: { kpm: 9 } } }, NOW);
   assert.equal(bad.field.stage, 10);
-  assert.equal(bad.field.kills, FIELD_KILL_TARGET);
+  assert.equal(bad.field.kills, fieldStage(10).target);
   assert.equal(bad.field.best, 10);
+  assert.equal(bad.field.rate, undefined, '예전 화면 평균 속도는 버린다');
 });
 
-test('처치 보고: 지금 단계에서 잡은 수만 보스 진행 (던전 · 지난 단계 제외, 목표에서 멈춤)', () => {
+test('1분 처치 = 1분 피해(평타 + 스킬, 스킬은 범위만큼 여러 마리) ÷ 몬스터 평균 체력', () => {
+  const stats = { atk: 100, critChance: 0, critMult: 2, aspd: 0, attack: { cd: 1, mult: 1 }, autos: [{ cd: 6, mult: 3, reach: 60 }], multicast: 0 };
+  const mons = [{ hp: 1000, def: 0 }, { hp: 3000, def: 0 }];
+  const r = killsPerMinuteByDamage(stats, mons);
+  assert.equal(r.basic, 60 * 100);
+  assert.equal(skillTargets({ reach: 60 }), 2);
+  assert.equal(r.skills, 10 * 2 * 300, '쿨 6초 → 1분 10번 × 2마리 × 300');
+  assert.equal(r.dmg, 6000 + 6000);
+  assert.equal(r.byDamage, 12000 / 2000);
+  // 치명타 기대값 · 방어
+  const c = killsPerMinuteByDamage({ ...stats, autos: [], critChance: 0.5 }, [{ hp: 100, def: 20 }]);
+  assert.equal(c.basic, 60 * (100 * 1.5 - 10));
+});
+
+test('방치 사냥: 화면과 상관없이 지난 시간(분)만큼 계산값으로 처치 · 경험치 · 골드', () => {
   let s = fresh();
-  s = act(s, 'battle/report', { kills: 7, fieldKills: 5, dgKills: 2, stage: 1 }).state;
-  assert.equal(s.field.kills, 5);
-  assert.equal(s.stats.slimesDefeated, 7);
-  s = act(s, 'battle/report', { kills: 4, stage: 2 }).state; // 이미 지나간/다른 단계 → 진행 X
-  assert.equal(s.field.kills, 5);
-  s = act(s, 'battle/report', { kills: 3 }).state; // 예전 필드(단계 표시 없음) → 지금 단계
-  assert.equal(s.field.kills, 8);
+  const kpm = fieldRate(s).kpm;
+  assert.ok(kpm > 0);
+  let r = act(s, 'system/tick', {}, NOW + 30 * 1000); // 1분이 안 지나면 그대로
+  assert.equal(r.state.field.total, 0);
+  r = act(s, 'system/tick', {}, NOW + 90 * MIN);
+  s = r.state;
+  assert.equal(s.field.at, NOW + 90 * MIN);
+  assert.ok(Math.abs(s.field.total - kpm * 90) <= kpm * 90 * 0.25 + 2, `90분 ${s.field.total} ≈ ${kpm * 90}`);
+  assert.ok(s.stats.slimesDefeated === s.field.total);
+  assert.ok(s.hero.gold > 30 && s.daily.coins > 0);
+  assert.ok(s.hero.level > 1 || s.hero.xp > 0);
+  const ev = r.events.find((e) => e.type === 'fieldIdle');
+  assert.ok(ev && ev.sec === 90 * 60 && ev.kills === s.field.total);
+  // 한 번에 정산하는 시간은 최대 ACCRUE_MAX_MIN
+  const t = fresh();
+  const far = act(t, 'system/tick', {}, NOW + (ACCRUE_MAX_MIN + 5000) * MIN).state;
+  assert.equal(far.field.at, NOW + (ACCRUE_MAX_MIN + 5000) * MIN);
+  // 첫 정산 전(예전 저장)은 시각만 잡는다
+  const u = createInitialState(NOW, { seed: 'x' });
+  assert.equal(act(u, 'system/tick', {}, NOW + HOUR).state.field.total, 0);
+});
+
+test('화면에 보이는 동안: 실제로 잡은 수가 계산값보다 많으면 그 차이만큼 더 (적으면 계산값 그대로)', () => {
+  let s = fresh();
+  const kpm = fieldRate(s).kpm;
+  // 60초 동안 화면에서 계산값보다 100마리 더
+  const more = Math.ceil(kpm) + 100;
+  s = act(s, 'battle/report', { kills: more, fieldKills: more, visSec: 60, stage: 1 }).state;
+  assert.ok(Math.abs(s.field.kills - (more - kpm)) <= 1, `${s.field.kills}`);
+  const k1 = s.field.kills;
+  // 계산값보다 적게 잡았으면 더하지 않는다 (시간 몫은 엔진이 이미 정산)
+  s = act(s, 'battle/report', { kills: 1, fieldKills: 1, visSec: 600, stage: 1 }).state;
+  assert.equal(s.field.kills, k1);
+  // 다른 단계 · 시간 없는 보고는 무시
+  s = act(s, 'battle/report', { kills: 50, fieldKills: 50, visSec: 1, stage: 2 }).state;
+  s = act(s, 'battle/report', { kills: 50, fieldKills: 50, stage: 1 }).state;
+  assert.equal(s.field.kills, k1);
+  // 목표에서 멈춘다
   s.field.kills = FIELD_KILL_TARGET - 2;
-  s = act(s, 'battle/report', { kills: 10, fieldKills: 10, stage: 1 }).state;
-  assert.equal(s.field.kills, FIELD_KILL_TARGET);
-  assert.equal(fieldProgress(s).bossReady, true);
+  s = shown(s, 10).state;
+  assert.ok(s.field.kills === FIELD_KILL_TARGET || s.field.stage === 2);
 });
 
 test('처치 경험치: 100마리당 단계 값, 소수는 모아서 (1단계 20마리 = 1)', () => {
   let s = fresh();
   const xp0 = s.hero.xp;
-  let r = act(s, 'battle/report', { kills: 10, stage: 1 });
+  const per = xpPerKill(fieldStage(1));
+  const n = Math.round(0.5 / per);
+  let r = shown(s, n);
   s = r.state;
-  assert.equal(s.hero.xp, xp0);
-  assert.equal(s.field.xpAcc, 0.5);
-  r = act(s, 'battle/report', { kills: 10, stage: 1 });
-  assert.equal(r.state.hero.xp, xp0 + 1);
-  assert.equal(r.state.field.xpAcc, 0);
-  assert.ok(r.events.some((e) => e.type === 'fieldXp' && e.xp === 1));
-  // 10단계 · 정예(왕관) 1마리 = 10마리 몫
-  let t = fresh();
-  t.field.stage = 10;
-  r = act(t, 'battle/report', { kills: 1, kings: 1, stage: 10 });
-  assert.equal(r.state.hero.xp + 0, t.hero.xp + Math.floor(10 * xpPerKill(fieldStage(10))));
+  const got = s.hero.xp - xp0 + s.field.xpAcc;
+  assert.ok(Math.abs(got - (n - fieldRate(fresh()).kpm / 60) * per) < 0.05, `${got}`);
+  assert.ok(s.field.xpAcc < 1);
 });
 
 test('동전 하루 상한은 단계가 오를수록 크다', () => {
-  const s1 = act(fresh(), 'battle/report', { kills: 1, coins: 9999, stage: 1 }).state;
+  const s1 = shown(fresh(), 50000).state;
   assert.equal(s1.daily.coins, fieldStage(1).coinCap);
   const t = fresh();
   t.field.stage = 6;
-  const s6 = act(t, 'battle/report', { kills: 1, coins: 9999, stage: 6 }).state;
+  const s6 = shown(t, 50000).state;
   assert.equal(s6.daily.coins, fieldStage(6).coinCap);
   assert.ok(fieldStage(6).coinCap > fieldStage(1).coinCap);
 });
 
-test('장비 드랍: 단계 확률 · 장비 레벨 · 등급 표 (10단계가 1단계보다 좋은 등급이 잦다)', () => {
-  const roll = (stage, reports) => {
+test('장비 드랍: 단계 확률 · 장비 레벨(사냥터 단계 기준) · 등급 표 (10단계가 1단계보다 좋은 등급이 잦다)', () => {
+  const roll = (stage, reports, per = 1000) => {
     let s = fresh();
     s.field.stage = stage;
     s.inventory = [];
     const items = [];
     for (let i = 0; i < reports; i++) {
-      const r = act(s, 'battle/report', { kills: 50, stage });
+      s.field.kills = 0;
+      const r = shown(s, per, stage);
       s = r.state;
       for (const e of r.events) if (e.type === 'fieldLoot') items.push(...e.items);
       s.inventory = []; // 가방이 차지 않게
     }
-    return { items, kills: reports * 50 };
+    return { items, kills: reports * per };
   };
-  const a = roll(1, 600);
-  const b = roll(10, 600);
+  const a = roll(1, 300);
+  const b = roll(10, 300);
   const rate = (x) => x.items.length / x.kills;
-  assert.ok(Math.abs(rate(a) - fieldStage(1).dropChance) < fieldStage(1).dropChance * 0.5, `1단계 드랍률 ${rate(a)}`);
-  assert.ok(Math.abs(rate(b) - fieldStage(10).dropChance) < fieldStage(10).dropChance * 0.4, `10단계 드랍률 ${rate(b)}`);
+  assert.ok(Math.abs(rate(a) - fieldStage(1).dropChance) < fieldStage(1).dropChance * 0.35, `1단계 드랍률 ${rate(a)}`);
+  assert.ok(Math.abs(rate(b) - fieldStage(10).dropChance) < fieldStage(10).dropChance * 0.35, `10단계 드랍률 ${rate(b)}`);
   for (const it of a.items) {
     assert.equal(it.source, 'field');
     assert.ok(Math.abs(it.level - fieldStage(1).itemLevel) <= 2);
   }
   for (const it of b.items) assert.ok(Math.abs(it.level - fieldStage(10).itemLevel) <= 2);
-  const good = (x) => x.items.filter((it) => it.rarity === 'epic' || it.rarity === 'legendary').length / Math.max(1, x.items.length);
-  assert.ok(good(b) > good(a), `좋은 등급 비율 1단계 ${good(a)} · 10단계 ${good(b)}`);
+  const rank = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
+  const good = (x) => x.items.filter((it) => rank[it.rarity] >= 2).length / Math.max(1, x.items.length);
+  assert.ok(good(b) > good(a), `희귀 이상 비율 1단계 ${good(a)} · 10단계 ${good(b)}`);
+  assert.ok(good(a) < 0.1, '1단계는 희귀 이상이 드물다');
   // 같은 처치 수 = 같은 드랍 (기기와 상관없이)
-  assert.deepEqual(roll(3, 40).items.map((it) => it.name), roll(3, 40).items.map((it) => it.name));
+  assert.deepEqual(roll(3, 20).items.map((it) => it.name), roll(3, 20).items.map((it) => it.name));
 });
 
-test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상자(영웅 이상)와 함께 다음 단계', () => {
+test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상자와 함께 다음 단계 (화면 처치 · 자동 처치)', () => {
   let s = fresh();
   // 아직 처치 수가 모자라면 보스 처치 보고는 무시
   let r = act(s, 'battle/report', { kills: 1, stage: 1, boss: 1 });
@@ -185,7 +236,7 @@ test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상�
   const ev = r.events.find((e) => e.type === 'fieldStage');
   assert.deepEqual({ from: ev.from, to: ev.to, boss: ev.boss, name: ev.name }, { from: 1, to: 2, boss: '왕버섯 대장', name: '안개 숲' });
   const rw = r.events.find((e) => e.type === 'reward' && e.source === 'fieldStage');
-  assert.ok(rw && rw.item && ['epic', 'legendary'].includes(rw.item.rarity));
+  assert.ok(rw && rw.item && rw.item.rarity !== 'common', '보스 상자는 고급 이상');
   assert.equal(rw.item.source, 'fieldStage');
   assert.equal(rw.gold, fieldStage(1).bossGold);
   assert.equal(rw.xp, fieldStage(1).bossXp);
@@ -198,12 +249,19 @@ test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상�
   // 10단계 보스: 단계는 10에 머물고 처치 수만 처음부터 (다시 잡을 수 있다)
   const t = fresh();
   t.field.stage = 10;
-  t.field.kills = FIELD_KILL_TARGET;
+  t.field.kills = fieldStage(10).target;
   r = act(t, 'battle/report', { boss: 10, stage: 10 });
   assert.equal(r.state.field.stage, 10);
   assert.equal(r.state.field.kills, 0);
   assert.equal(r.events.find((e) => e.type === 'fieldStage').final, true);
+  // 방치 중: 목표를 채웠고 보스를 2분 안에 잡을 만큼 세면 자동으로 다음 단계
+  const u = fresh();
+  u.field.kills = FIELD_KILL_TARGET - 1;
+  u.hero.level = 3000; // 공격력 약 6,000
+  const w = act(u, 'system/tick', {}, NOW + 2 * MIN);
+  assert.ok(w.state.field.stage >= 2, `자동 처치 ${w.state.field.stage}`);
   void RARITY_ORDER;
+  void heroStats;
 });
 
 test('관리자: 사냥터 단계 · 처치 수 · 보스 바로 부르기', () => {

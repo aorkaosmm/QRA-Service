@@ -18,7 +18,7 @@ import {
  * 등급별 바탕 능력치 배율. 등급의 힘은 바탕보다 옵션에서 나온다 (패스 오브 엑자일 2처럼):
  * 바탕은 조금만 오르고, 희귀 1~2줄 · 영웅 3~6줄 옵션이 나머지를 채운다
  */
-export const RARITY_BASE = { common: 1.0, rare: 1.4, epic: 1.85, legendary: 2.9 };
+export const RARITY_BASE = { common: 1.0, uncommon: 1.2, rare: 1.4, epic: 1.85, legendary: 2.9 };
 /** 장비 자체 능력치에 녹아드는 옵션 (고정 수치 · 이 장비 퍼센트) */
 const FOLDED = new Set(['atk', 'def', 'hp', 'luck', 'atkLocal', 'defLocal', 'hpLocal']);
 export const isFoldedMod = (k) => FOLDED.has(k);
@@ -54,7 +54,7 @@ function statsFromPower(slot, rarity, power, wt) {
   switch (slot) {
     case 'weapon':
       stats.atk = Math.round(power * ({ bow: 0.9, gun: 1.05, staff: 0.95 }[wt] || 1));
-      stats.luck = Math.round(power * ({ bow: 0.3, gun: 0.15, staff: 0.2 }[wt] || 0)) + (r.rank >= 2 ? Math.round(power * 0.15) : 0);
+      stats.luck = Math.round(power * ({ bow: 0.3, gun: 0.15, staff: 0.2 }[wt] || 0)) + (r.rank >= RARITIES.epic.rank ? Math.round(power * 0.15) : 0);
       if (wt === 'staff') stats.hp = Math.round(power * 0.5);
       break;
     case 'helmet':
@@ -149,11 +149,13 @@ function rollAffix(rng, cat, ilvl, kind, usedFams) {
   return { k: a.k, v: rollIn(rng, a.k, a.lo, a.hi), a: kind, t: a.tier, id: a.id, n: a.name };
 }
 
-/** 등급에 맞게 접두 · 접미 옵션을 붙인다 (희귀 1~2, 영웅 3~6) */
+/** 등급에 맞게 접두 · 접미 옵션을 붙인다 (고급 1, 희귀 1~2, 영웅 3~6) */
 function rollAffixes(rng, it, cat, rarity, { extra = 0 } = {}) {
   let p = 0;
   let s = 0;
-  if (rarity === 'rare') {
+  if (rarity === 'uncommon') {
+    if (rng.chance(0.5)) p = 1; else s = 1;
+  } else if (rarity === 'rare') {
     const r = rng.next();
     if (r < 0.5) { p = 1; s = 1; } else if (r < 0.75) p = 1; else s = 1;
   } else if (rarity === 'epic' || rarity === 'legendary') {
@@ -221,7 +223,7 @@ export function generateItem(rng, { level, rarity, slot, source = 'quest', now =
   it.ilvl = il;
   const added = rollAffixes(rng, it, cat, rk);
   foldLocal(it, it.mods);
-  if (rk === 'rare') it.name = magicName(base, added);
+  if (rk === 'rare' || rk === 'uncommon') it.name = magicName(base, added);
   else if (rk === 'epic') it.name = `${rng.pick(RARE_NAME_A)} ${rng.pick(RARE_NAME_B[cat])}`;
   return it;
 }

@@ -1,6 +1,8 @@
 // 사냥터(필드) 10단계.
 // 단계마다 몬스터 3종(근거리 2 · 원거리 1)과 고유 스킬 1개를 쓰는 보스 1마리가 있다.
-// 1방컷 기준 1주일 동안 잡는 마리수를 채우면 보스가 필드에 나타나고, 쓰러뜨리면 다음 단계로 넘어간다.
+// 사냥은 방치형: 화면과 상관없이 24시간 돌아가고, 1분 처치 = 1분 피해(평타 + 스킬) ÷ 몬스터 체력 (engine.js accrueField).
+// 단계 처치 목표를 채우면 보스가 나타나고, 쓰러뜨리면 다음 단계로 넘어간다.
+// 몬스터 체력 · 처치 목표 · 경험치는 FIELD_TUNING 한 표로 정하고, tools/sim-growth.mjs 로 성장 일정에 맞춘다.
 // 단계가 오를수록 몬스터 능력치 · 처치 경험치 · 동전 · 드랍 확률과 등급 · 장비 레벨이 오른다.
 // 이 표 하나를 엔진(처치 보고 · 보상)과 두 필드(Windows 작업표시줄 · 안드로이드 네이티브 필드)가 같이 쓴다.
 import { BATTLE } from './constants.js';
@@ -9,8 +11,17 @@ export const FIELD_MAX_STAGE = 10;
 /** 1방컷일 때 한 마리를 잡는 시간 = 기본 출현 속도(보통)에서 한 마리가 나오는 평균 간격 (6~12초 → 9초) */
 export const ONE_SHOT_SEC = (BATTLE.spawnRates.normal.interval[0] + BATTLE.spawnRates.normal.interval[1]) / 2;
 export const WEEK_SEC = 7 * 24 * 3600;
-/** 보스가 나오는 처치 수 = 1방컷 기준 1주일 = 604,800초 ÷ 9초 = 67,200마리 */
-export const FIELD_KILL_TARGET = Math.round(WEEK_SEC / ONE_SHOT_SEC);
+/**
+ * 단계별 조정값 (시뮬레이터로 맞춘 값):
+ *  hpMult = 몬스터 체력 배율 (단계가 오를수록 지수적으로), target = 보스까지 처치 수, xpPer100 = 100마리당 경험치
+ */
+export const FIELD_TUNING = {
+  hpMult: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512],
+  target: [20000, 40000, 60000, 80000, 100000, 120000, 140000, 160000, 180000, 200000],
+  xpPer100: [5, 8, 11, 15, 19, 24, 30, 37, 45, 55],
+};
+/** 1단계 보스까지 처치 수 (단계마다 다름: stage.target) */
+export const FIELD_KILL_TARGET = FIELD_TUNING.target[0];
 /** 정예(왕관) 몬스터 한 마리 = 처치 몇 마리 몫 (경험치) */
 export const ELITE_WORTH = 10;
 
@@ -208,11 +219,12 @@ const STAGES = [
 
 /* ── 단계별 보상 표 (단계가 오를수록 오른다) ───────────────────────── */
 
-const XP_PER_100 = [5, 8, 11, 15, 19, 24, 30, 37, 45, 55];
-const DROP_FROM = { common: 75, rare: 21, epic: 3.5, legendary: 0.5 };
-const DROP_TO = { common: 35, rare: 40, epic: 20, legendary: 5 };
-const BOSS_FROM = { epic: 75, legendary: 25 };
-const BOSS_TO = { epic: 40, legendary: 60 };
+/** 사냥터 장비 드롭 등급: 1단계 일반 위주 → 10단계도 영웅 이상은 4% */
+const DROP_FROM = { common: 85, uncommon: 13, rare: 1.8, epic: 0.2, legendary: 0 };
+const DROP_TO = { common: 45, uncommon: 35, rare: 16, epic: 3.5, legendary: 0.5 };
+/** 단계 보스 보상 상자 등급 */
+const BOSS_FROM = { uncommon: 50, rare: 45, epic: 5, legendary: 0 };
+const BOSS_TO = { uncommon: 10, rare: 55, epic: 31, legendary: 4 };
 const lerp = (a, b, u) => a + (b - a) * u;
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -222,7 +234,9 @@ function rewardsFor(n) {
   const bossWeights = Object.fromEntries(Object.keys(BOSS_FROM).map((k) => [k, r2(lerp(BOSS_FROM[k], BOSS_TO[k], u))]));
   return {
     /** 100마리당 경험치 */
-    xpPer100: XP_PER_100[n - 1],
+    xpPer100: FIELD_TUNING.xpPer100[n - 1],
+    /** 보스까지 처치 수 */
+    target: FIELD_TUNING.target[n - 1],
     /** 동전 한 닢 값 · 하루 동전 상한 */
     coin: Math.ceil(n / 2),
     coinCap: BATTLE.coinDailyCap + 30 * (n - 1),
@@ -239,7 +253,7 @@ function rewardsFor(n) {
 export function monsterStats(stage, mon) {
   const SL = stage.level;
   return {
-    hp: Math.max(1, Math.round((16 + 8 * SL) * (mon.hp ?? 1))),
+    hp: Math.max(1, Math.round((16 + 8 * SL) * (mon.hp ?? 1) * FIELD_TUNING.hpMult[stage.n - 1])),
     atk: Math.round((3 + 1.4 * SL) * (mon.atk ?? 1) * 10) / 10,
     def: Math.round(SL * 0.4 * 10) / 10,
   };
@@ -250,19 +264,26 @@ export function bossStats(stage) {
   const SL = stage.level;
   const b = stage.boss;
   return {
-    hp: Math.round((16 + 8 * SL) * 30 * (b.hp ?? 1)),
+    hp: Math.round((16 + 8 * SL) * 30 * (b.hp ?? 1) * FIELD_TUNING.hpMult[stage.n - 1]),
     atk: Math.round((3 + 1.4 * SL) * 2.2 * (b.atk ?? 1) * 10) / 10,
     def: Math.round(SL * 0.6 * 10) / 10,
   };
 }
 
-export const FIELD_STAGES = STAGES.map((st) => {
+function buildStage(st) {
   const itemLevel = Math.max(3, st.level);
   const stage = { ...st, itemLevel, bossItemLevel: itemLevel + 5, ...rewardsFor(st.n) };
   stage.monsters = st.monsters.map((mon) => ({ ...mon, ...monsterStats(stage, mon) }));
   stage.boss = { ...st.boss, ...bossStats(stage) };
   return stage;
-});
+}
+export const FIELD_STAGES = STAGES.map(buildStage);
+
+/** 조정값 바꾸기 (시뮬레이터 · 테스트용): 표를 고치고 단계 데이터를 다시 만든다 */
+export function applyFieldTuning(t) {
+  for (const k of Object.keys(FIELD_TUNING)) if (t[k]) FIELD_TUNING[k] = [...t[k]];
+  STAGES.forEach((st, i) => { FIELD_STAGES[i] = buildStage(st); });
+}
 
 export const fieldStage = (n) => FIELD_STAGES[Math.max(1, Math.min(FIELD_MAX_STAGE, Math.round(Number(n) || 1))) - 1];
 export const monsterById = (id) => {
@@ -277,12 +298,12 @@ export const monsterById = (id) => {
 export function fieldProgress(s) {
   const f = (s && s.field) || {};
   const stage = fieldStage(f.stage || 1);
-  const kills = Math.max(0, Math.min(FIELD_KILL_TARGET, Math.floor(f.kills || 0)));
+  const kills = Math.max(0, Math.min(stage.target, Math.floor(f.kills || 0)));
   return {
     stage,
     kills,
-    target: FIELD_KILL_TARGET,
-    bossReady: kills >= FIELD_KILL_TARGET,
+    target: stage.target,
+    bossReady: kills >= stage.target,
     best: Math.max(stage.n, f.best || 1),
     clears: f.clears || 0,
   };

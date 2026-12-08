@@ -5,11 +5,11 @@ import { spriteCanvas } from '../shared/sprite-canvas.js';
 import { CHEST_CLOSED, CHEST_OPEN_TALL, CHEST_PALETTE, CHEST_GOLD_PALETTE, CHEST_RAID_PALETTE } from '../../shared/sprites.js';
 import { itemArt, itemArtKey, ART } from '../../shared/item-art.js';
 
-export const RARITY_GLOW = { common: '#d6dbe4', rare: '#4aa8ff', epic: '#c07bff', legendary: '#ffb52e' };
-const RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
+export const RARITY_GLOW = { common: '#f4f6fa', uncommon: '#5cd65c', rare: '#4a9dff', epic: '#b65cff', legendary: '#ffe03a' };
+const RANK = { common: 0, uncommon: 0.5, rare: 1, epic: 2, legendary: 3 };
 const CHEST_PALS = { wood: CHEST_PALETTE, gold: CHEST_GOLD_PALETTE, raid: CHEST_RAID_PALETTE };
 /** 등급이 높을수록 오래 흔들린다 (기대감) */
-const SHAKE_SEC = { common: 0.55, rare: 0.7, epic: 0.9, legendary: 1.1 };
+const SHAKE_SEC = { common: 0.55, uncommon: 0.62, rare: 0.7, epic: 0.9, legendary: 1.1 };
 const DROP_SEC = 0.32;
 
 const rand = (a, b) => a + Math.random() * (b - a);

@@ -56,10 +56,11 @@
   --sun: #ff6b7a;
   --sat: #6fb4ff;
   --select: #3a3260;
-  --r-common: #c3c8d2;
-  --r-rare: #4aa8ff;
-  --r-epic: #c07bff;
-  --r-legendary: #ffb52e;
+  --r-common: #f4f6fa;
+  --r-uncommon: #5cd65c;
+  --r-rare: #4a9dff;
+  --r-epic: #b65cff;
+  --r-legendary: #ffe03a;
   --opacity: 0.94;
   color-scheme: dark;
 }
@@ -81,6 +82,10 @@
   --sat: #2f7de1;
   --select: #e6ddff;
   --r-common: #7d8594;
+  --r-uncommon: #2e9a3e;
+  --r-rare: #1f6fd6;
+  --r-epic: #8a2fd6;
+  --r-legendary: #b89600;
   color-scheme: light;
 }
 

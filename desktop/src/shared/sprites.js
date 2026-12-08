@@ -29,10 +29,11 @@ export const HERO_BASE_PALETTE = {
 
 /** 장비 등급별 금속·천 색 */
 export const GEAR_COLORS = {
-  common:    { main: '#aeb6c2', shade: '#6d7584', light: '#e6eaf0', cloth: '#8c7f70', clothShade: '#5f554a' },
+  common:    { main: '#e4e8ee', shade: '#9098a6', light: '#ffffff', cloth: '#eef0f4', clothShade: '#a8afbb' },
+  uncommon:  { main: '#6fd86f', shade: '#2f9a3a', light: '#d2f7d2', cloth: '#3fae4a', clothShade: '#2a7a33' },
   rare:      { main: '#4aa8ff', shade: '#1f5fbf', light: '#c4e6ff', cloth: '#2f7de1', clothShade: '#1b4b93' },
   epic:      { main: '#b672ff', shade: '#6c33c8', light: '#ead2ff', cloth: '#9a44e0', clothShade: '#5c2296' },
-  legendary: { main: '#ffc83a', shade: '#c47a10', light: '#fff4b8', cloth: '#ff8a1f', clothShade: '#b8500a' },
+  legendary: { main: '#ffe03a', shade: '#b89600', light: '#fff8c4', cloth: '#ffd21f', clothShade: '#9e7f00' },
 };
 
 /* ───────────── 용사 (16×16, 오른쪽 바라봄) ───────────── */

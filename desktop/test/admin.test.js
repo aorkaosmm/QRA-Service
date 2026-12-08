@@ -12,7 +12,9 @@ import { JOBS } from '../src/core/jobs.js';
 import { xpToNext, PITY } from '../src/core/constants.js';
 
 const NOW = new Date(2026, 11, 3, 14, 0, 0).getTime();
-const fresh = () => createInitialState(NOW, { seed: 'admin-seed' });
+// 방치 사냥(시간으로 정산)은 field-stages 테스트에서 따로 본다: 여기서는 끈다 (정산 시각을 먼 미래로)
+const noIdle = (s) => { s.field.at = 9e14; return s; };
+const fresh = () => noIdle(createInitialState(NOW, { seed: 'admin-seed' }));
 const act = (s, type, payload = {}, now = NOW) => applyAction(s, { type, payload }, { now });
 const KEY = '848715';
 const admin = () => act(fresh(), 'admin/unlock', { key: KEY }).state;

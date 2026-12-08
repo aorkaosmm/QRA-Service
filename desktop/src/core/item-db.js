@@ -26,7 +26,7 @@ export const itemPower = (L) => 3 + Math.max(1, L) * 1.2;
 /** 아이템 레벨 상한 */
 export const ILVL_MAX = 100;
 /** 등급 보너스: 높은 등급일수록 조금 더 높은 아이템 레벨로 나온다 */
-export const RARITY_ILVL = { common: 0, rare: 2, epic: 5, legendary: 7 };
+export const RARITY_ILVL = { common: 0, uncommon: 1, rare: 2, epic: 5, legendary: 7 };
 /** 얻은 곳 보너스 (없는 곳 = 0: 일정 · 상점 · 사냥터 처치 · 경매장 · 관리자) */
 export const SOURCE_ILVL = { perfect: 1, levelup: 2, fieldStage: 2, fieldBoss: 3, job: 3, raid: 4 };
 /** 흔들림 (떨어질 때마다 -2 ~ +3) */
@@ -550,18 +550,19 @@ const JOB_WEAPON_NOUN = {
   mage: ['', '견습 지팡이', '마도 지팡이', '영웅 지팡이'],
 };
 const FOCUS_MOD = { atk: 'atkPct', def: 'defPct', crit: 'crit', balance: 'atkPct', magic: 'skillDmg', hp: 'hpPct', support: 'regen' };
+/** 전직 무기 등급 (차수 → 등급) */
+export const JOB_WEAPON_RARITY = [null, 'common', 'uncommon', 'rare', 'epic'];
 /** 전직하면 받는 그 직업만의 무기 */
 export const JOB_WEAPONS = Object.values(JOBS).map((j) => {
-  const lv = [0, 10, 30, 60][j.tier];
+  // 전직 무기: 1차 일반 · 2차 고급 · 3차 희귀 (4차가 생기면 영웅). 옵션은 등급에 맞게 무난한 수준
+  const lv = [0, 10, 30, 90][j.tier];
   const fk = FOCUS_MOD[j.focus] || 'atkPct';
-  const mods = [
-    { k: 'skillDmg', lo: 6 + 6 * j.tier, hi: 8 + 7 * j.tier },
-    fk === 'skillDmg' ? { k: 'cdr', lo: 2 + j.tier, hi: 3 + j.tier * 1.5 } : uniqueMod(fk, lv, 1),
-  ];
-  if (j.tier >= 2) mods.push(uniqueMod(j.weapon === 'sword' ? 'atkLocal' : j.weapon === 'staff' ? 'cdr' : 'aspd', lv, 1));
+  const mods = [{ k: 'skillDmg', lo: 3 + 2 * j.tier, hi: 4 + 3 * j.tier }];
+  if (j.tier >= 2) mods.push(fk === 'skillDmg' ? { k: 'cdr', lo: 1 + j.tier * 0.5, hi: 2 + j.tier * 0.5 } : uniqueMod(fk, lv, 0.6));
+  if (j.tier >= 3) mods.push(uniqueMod(j.weapon === 'sword' ? 'atkLocal' : j.weapon === 'staff' ? 'cdr' : 'aspd', lv, 0.6));
   return {
     id: `J-${j.id}`, job: j.id, tier: j.tier, cat: j.weapon, name: `${j.name}의 ${JOB_WEAPON_NOUN[j.classId][j.tier]}`, lv,
-    rarity: j.tier === 1 ? 'rare' : 'epic', mods,
+    rarity: JOB_WEAPON_RARITY[j.tier], mods,
   };
 });
 const JOB_WEAPON_BY_JOB = new Map(JOB_WEAPONS.map((w) => [w.job, w]));

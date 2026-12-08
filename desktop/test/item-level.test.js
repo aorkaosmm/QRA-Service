@@ -47,7 +47,7 @@ test('숨은 아이템 레벨 = 떨어진 레벨 + 등급 · 얻은 곳 보너�
   const ui = uniqueItem(rng, u, 30);
   assert.ok(ui.ilvl >= itemLevelOf(u.lv, 'legendary', 'quest'), `유니크 ${ui.ilvl}`);
   const jw = jobWeaponItem(rng, 'archer', 12);
-  assert.equal(jw.ilvl, itemLevelOf(12, 'rare', 'job'));
+  assert.equal(jw.ilvl, itemLevelOf(12, 'common', 'job'));
   for (let i = 0; i < 40; i++) {
     const l = generateItem(rng, { level: 20 + i, rarity: 'legendary', source: 'quest' });
     assert.ok(l.ilvl >= 1 && l.ilvl <= ILVL_MAX && (l.uid || l.set), l.name);

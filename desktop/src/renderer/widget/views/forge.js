@@ -13,7 +13,7 @@ import { ForgeStage } from '../forge-stage.js';
 
 /** 대장간 무대(모루·망치·불빛)는 하나만 만들어 다시 그릴 때마다 옮겨 붙인다 */
 const stage = new ForgeStage();
-const RARITY_GLOW = { common: '#d6dae2', rare: '#4aa8ff', epic: '#c07bff', legendary: '#ffb52e' };
+const RARITY_GLOW = { common: '#f4f6fa', uncommon: '#5cd65c', rare: '#4a9dff', epic: '#b65cff', legendary: '#ffe03a' };
 const glowOf = (it) => (it.pot ? POT_GRADES[it.pot.grade].color : RARITY_GLOW[it.rarity]);
 let busy = false;
 

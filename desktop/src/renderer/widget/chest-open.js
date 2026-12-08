@@ -11,7 +11,7 @@ import { itemCardHtml } from './forms.js';
 import { ChestStage, bestRarity } from './chest-stage.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
-const GRADE = { legendary: '★ 전설 ★', epic: '◆ 영웅 ◆', rare: '희귀', common: '일반' };
+const GRADE = { legendary: '★ 전설 ★', epic: '◆ 영웅 ◆', rare: '희귀', uncommon: '고급', common: '일반' };
 
 /** 보상 출처 → 상자 모양 (나무 · 황금 · 레이드) */
 export function chestKindFor(source, key = '') {

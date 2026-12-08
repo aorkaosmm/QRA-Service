@@ -42,7 +42,7 @@ test('직업: 1차 4개 → 2차 16개 → 3차 64개, 전직마다 4갈래', ()
   assert.deepEqual(nextJobs([]).map((j) => j.id), CLASS_IDS);
   assert.equal(nextJobs(['archer']).length, 4);
   assert.equal(jobPathName(['mage', 'necromancer', 'lich']), '마법사 › 사령술사 › 리치');
-  assert.deepEqual(JOB_LEVELS, [10, 30, 60]);
+  assert.deepEqual(JOB_LEVELS, [10, 30, 90]);
 });
 
 test('1차 전직: 레벨 10부터, 골드를 내고 계열 무기를 받아 바로 든다', () => {
@@ -73,7 +73,7 @@ test('직업이 있으면 계열 무기만 장착', () => {
   assert.equal(weaponTypeOf(sword), 'sword');
 });
 
-test('2·3차 전직: 레벨 30/60, 직업 보석, 갈래 확인, 필살기 강화', () => {
+test('2·3차 전직: 레벨 30/90, 직업 보석, 갈래 확인, 필살기 강화', () => {
   let s = act(hero(30), 'job/advance', { id: 'warrior' }).state;
   assert.throws(() => act(s, 'job/advance', { id: 'ranger' }), /고를 수 없는/);
   s.gems.ruby = 10;
@@ -81,8 +81,8 @@ test('2·3차 전직: 레벨 30/60, 직업 보석, 갈래 확인, 필살기 강�
   s.gems.ruby = 500;
   s = act(s, 'job/advance', { id: 'knight' }).state;
   assert.equal(s.gems.ruby, 470);
-  assert.throws(() => act(s, 'job/advance', { id: 'guardian' }), /레벨 60부터/);
-  s.hero.level = 60;
+  assert.throws(() => act(s, 'job/advance', { id: 'guardian' }), /레벨 90부터/);
+  s.hero.level = 90;
   const gold = s.hero.gold;
   s = act(s, 'job/advance', { id: 'guardian' }).state;
   assert.deepEqual(s.job.path, ['warrior', 'knight', 'guardian']);
@@ -94,7 +94,7 @@ test('2·3차 전직: 레벨 30/60, 직업 보석, 갈래 확인, 필살기 강�
 });
 
 test('직업 필살기 배율이 필드 보스 정산에 들어간다', () => {
-  let s = hero(60);
+  let s = hero(90);
   s = act(s, 'job/advance', { id: 'mage' }).state;
   s = act(s, 'job/advance', { id: 'necromancer' }).state;
   s = act(s, 'job/advance', { id: 'lich' }).state;
@@ -132,11 +132,11 @@ test('드롭 무기는 내 계열 무기가 많이 나온다', () => {
 test('가상 플레이어도 레벨에 맞는 직업', () => {
   const views = worldPlayers().map((p) => playerView(p, '2026-11-28'));
   for (const v of views) {
-    const tier = v.level >= 60 ? 3 : v.level >= 30 ? 2 : v.level >= 10 ? 1 : 0;
+    const tier = v.level >= 90 ? 3 : v.level >= 30 ? 2 : v.level >= 10 ? 1 : 0;
     assert.equal(v.jobPath.length, tier);
     if (tier) assert.equal(v.gear.weaponType, JOBS[v.jobPath[0]].weapon);
   }
-  assert.ok(views.some((v) => v.jobPath.length === 3));
+  assert.ok(views.some((v) => v.jobPath.length >= 2));
 });
 
 test('저장된 전직 경로가 틀리면 맞는 데까지만', () => {

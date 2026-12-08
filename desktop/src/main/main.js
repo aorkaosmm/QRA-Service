@@ -58,6 +58,7 @@ let quitting = false;
 let battleHiddenByClose = false; // ✕로 닫으면 용사도 숨김 → 위젯을 다시 열 때 함께 복귀
 let lastHp = null;
 let lastDay = null;
+let lastTickAt = 0;
 const notified = new Set();
 const rendererErrors = [];
 
@@ -326,9 +327,11 @@ function refreshTray() {
 
 function tick() {
   const today = dayKey(Date.now(), state.settings.dayStartHour);
-  // 날짜가 바뀌었으면 엔진을 깨운다 (경매장 정산은 위젯이 서버와 맞춘다)
-  if (today !== lastDay) {
+  // 날짜가 바뀌었거나 1분이 지났으면 엔진을 깨운다: 하루 정산 + 방치 사냥(1분 단위) (경매장 정산은 위젯이 서버와 맞춘다)
+  const nowMs = Date.now();
+  if (today !== lastDay || nowMs - lastTickAt >= 60000) {
     lastDay = today;
+    lastTickAt = nowMs;
     dispatch({ type: 'system/tick' });
   }
   checkReminders(today);

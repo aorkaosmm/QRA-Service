@@ -19,8 +19,7 @@ import { BOSS_MOVE, BOSS_LAND, bossMoveAt, bossMotion, bossFace } from '../../co
 import { AUTO_FIRST, PROJ_COLORS, ATTACKS, autoSkillOf, attackOf, elemGlow } from '../../core/skills.js';
 import * as FX from './skillfx.js';
 import * as SF from './stagefx.js';
-import { fieldProgress, monsterById, MONSTER_PROJ, FIELD_KILL_TARGET } from '../../core/field-stages.js';
-import { IDLE_GAP_SEC, idleGain, newRate, perMinute, sampleRate } from '../../core/idle-hunt.js';
+import { fieldProgress, monsterById, MONSTER_PROJ } from '../../core/field-stages.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
 import { SKILL_ART } from '../../shared/skill-art.js';
 import { jobLook, jobTitle, jobTitleColor, auraParts, rgba } from '../../shared/job-looks.js';
@@ -31,7 +30,7 @@ const canvasEl = document.getElementById('stage');
 const CSS_PX = Number(canvasEl && canvasEl.dataset.scale) || 3;
 const GRAVITY = 560; // 도트/초²
 const HERO_SPEED = 30;
-const RARITY_COLOR = { common: '#d6dae2', rare: '#4aa8ff', epic: '#c07bff', legendary: '#ffb52e' };
+const RARITY_COLOR = { common: '#f4f6fa', uncommon: '#5cd65c', rare: '#4a9dff', epic: '#b65cff', legendary: '#ffe03a' };
 // 사냥터 단계 몬스터 · 보스 (안드로이드 Field.java 와 같은 값)
 const WALK_SPEED = 13; // 걷는 몬스터 (도트/초)
 const FLY_SPEED = 14; // 나는 몬스터
@@ -74,11 +73,8 @@ const game = {
   shake: 0,
   flash: 0,
   flashColor: '#ffffff',
-  pending: { kills: 0, kings: 0, coins: 0, faints: 0, dgKills: 0, fieldKills: 0, boss: 0 },
+  pending: { kills: 0, kings: 0, coins: 0, faints: 0, dgKills: 0, fieldKills: 0, visSec: 0, boss: 0 },
   reportT: 5,
-  // 안 보이는 동안의 사냥 (idle-hunt.js): 보이는 동안 잰 평균 · 소수 이월 · 마지막으로 흐른 실제 시각 · 그때 사냥 중이었나
-  // seen = 이번 프레임에 사냥터에서 잡은 수 · 왕 · 주운 골드, away = 아직 앱에 알리지 않은 안 보인 동안의 몫
-  idle: { rate: newRate(), carry: null, lastWall: 0, hunting: false, seen: { kills: 0, kings: 0, coins: 0 }, away: null, savedAt: 0 },
   hover: null,
   ignoring: true,
   chatterT: rand(90, 160),
@@ -643,10 +639,8 @@ function killSlime(s) {
   game.kills += 1;
   game.pending.kills += 1;
   game.pending.fieldKills += 1;
-  game.idle.seen.kills += 1;
   if (s.kind === 'king') {
     game.pending.kings += 1;
-    game.idle.seen.kings += 1;
     game.shake = Math.max(game.shake, 5);
     addText('KING DOWN!', s.x, s.y + 30, '#ffd447', 2, { life: 1.6 });
   }
@@ -1551,14 +1545,14 @@ function updateMobShots(dt) {
 
 /* ───────────── 사냥터 단계 보스 ───────────── */
 
-/** 지금 단계에서 잡은 수 (아직 보고하지 않은 것까지) */
+/** 지금 단계에서 잡은 수 (엔진이 24시간 방치 사냥으로 센다) */
 function stageKills() {
   const f = game.state && game.state.field;
-  return (f && Number(f.stage) === game.stageN ? f.kills || 0 : 0) + game.pending.fieldKills;
+  return f && Number(f.stage) === game.stageN ? f.kills || 0 : 0;
 }
 
 /** 보스가 나올 때: 처치 수를 채웠고, 이 단계 보스를 아직 쓰러뜨리지 않았을 때 */
-const bossDue = () => Boolean(game.stage) && game.bossDown !== game.stageN && stageKills() >= FIELD_KILL_TARGET;
+const bossDue = () => Boolean(game.stage) && game.bossDown !== game.stageN && stageKills() >= game.stage.target;
 
 /** 처치 수를 채우면 경고 뒤 보스가 용사 반대편에서 들어온다. 보스가 있는 동안 다른 몬스터는 쉰다 */
 function stageBossLogic(dt) {
@@ -1887,7 +1881,6 @@ function updateCoins(dt) {
         const gain = Math.min(c.value, capLeft());
         if (gain > 0) {
           game.pending.coins += gain;
-          game.idle.seen.coins += gain;
           addText(`+${gain}G`, h.x + rand(-4, 4), h.y + 22, '#ffd447', 1, { vy: 18, life: 0.8 });
         }
         sfx('coin');
@@ -1948,7 +1941,7 @@ function openChest(c) {
     game.flash = 0.55;
     game.flashColor = '#ffe9a8';
     game.shake = Math.max(game.shake, 6);
-    addText('LEGENDARY!', c.x, 36, '#ffb52e', 2, { life: 2.2, vy: 4 });
+    addText('LEGENDARY!', c.x, 36, '#ffe03a', 2, { life: 2.2, vy: 4 });
   } else if (it.rarity === 'epic') {
     game.flash = 0.25;
     game.flashColor = '#e3c9ff';
@@ -2000,7 +1993,14 @@ function spawnLogic(dt) {
   game.spawnT = rand(rate.interval[0], rate.interval[1]);
 }
 
+/** 지금 사냥터에서 사냥 중인가 (여관 · 던전 · 이동 중 · 쓰러짐은 아니다) */
+function huntingNow() {
+  return game.scene === 'field' && !game.seq && game.hero && game.hero.state !== 'faint';
+}
+
 function reportLogic(dt) {
+  // 용사가 화면에서 사냥한 시간: 그동안은 실제 처치 수와 계산값 중 큰 쪽으로 친다 (엔진)
+  if (huntingNow()) game.pending.visSec += dt;
   game.reportT -= dt;
   if (game.reportT > 0) return;
   // 던전에서는 던전 탭의 처치 기록이 바로 따라오도록 자주
@@ -2008,77 +2008,12 @@ function reportLogic(dt) {
   flushReport();
 }
 
-/** 사냥 기록 보내기: 처치 · 왕 · 동전 · 쓰러짐 · 던전 처치 + 사냥터 처치(지금 단계) · 단계 보스 처치 */
+/** 사냥 기록 보내기: 쓰러짐 · 던전 처치 · 단계 보스 처치 + 화면에서 사냥한 시간과 그동안 잡은 수 (엔진이 계산값과 비교) */
 function flushReport() {
   const p = game.pending;
-  const away = game.idle.away;
-  if (!p.kills && !p.kings && !p.coins && !p.faints && !p.dgKills && !p.boss && !away) return;
-  const pm = perMinute(game.idle.rate, game.stage ? game.stage.coin : 1);
-  const rate = { kpm: Math.round(pm.kills * 100) / 100, gpm: Math.round(pm.coins * 100) / 100 };
-  game.api.battleReport({ ...p, stage: game.stageN, rate, ...(away ? { idle: away } : {}) });
-  game.pending = { kills: 0, kings: 0, coins: 0, faints: 0, dgKills: 0, fieldKills: 0, boss: 0 };
-  game.idle.away = null;
-  saveIdle();
-}
-
-/* ───────────── 안 보이는 동안의 사냥 ───────────── */
-
-const IDLE_KEY = 'calendarRpg.idleHunt';
-
-/** 지금 사냥터에서 사냥 중인가 (여관 · 던전 · 이동 중 · 쓰러짐은 아니다) */
-function huntingNow() {
-  return game.scene === 'field' && !game.seq && game.hero && game.hero.state !== 'faint';
-}
-
-function saveIdle() {
-  const i = game.idle;
-  i.savedAt = Date.now();
-  try {
-    localStorage.setItem(IDLE_KEY, JSON.stringify({ rate: i.rate, carry: i.carry, lastWall: i.lastWall, hunting: i.hunting }));
-  } catch { /* 저장 못 하면 이번 실행 동안만 */ }
-}
-
-function loadIdle() {
-  try {
-    const o = JSON.parse(localStorage.getItem(IDLE_KEY) || 'null');
-    if (!o) return;
-    if (o.rate && Number(o.rate.sec) > 0) game.idle.rate = { ...newRate(), ...o.rate };
-    game.idle.carry = o.carry || null;
-    game.idle.lastWall = Number(o.lastWall) || 0;
-    game.idle.hunting = Boolean(o.hunting);
-  } catch { /* 처음부터 */ }
-}
-
-/**
- * 매 프레임: 사냥 중이었으면 보인 시간만큼 평균에 더하고,
- * 지난 프레임에서 실제 시각이 IDLE_GAP_SEC 넘게 흘렀으면(창이 가려짐 · 절전 · 앱 꺼짐) 그 시간만큼 평균으로 사냥한 것으로 친다
- */
-function idleLogic(dt) {
-  const i = game.idle;
-  const now = Date.now();
-  const gap = i.lastWall ? (now - i.lastWall) / 1000 : 0;
-  if (i.hunting && gap > IDLE_GAP_SEC) creditIdle(gap);
-  if (huntingNow()) sampleRate(i.rate, dt, i.seen);
-  i.seen = { kills: 0, kings: 0, coins: 0 };
-  i.hunting = huntingNow();
-  i.lastWall = now;
-  if (now - i.savedAt > 5000) saveIdle();
-}
-
-function creditIdle(sec) {
-  const i = game.idle;
-  const g = idleGain(i.rate, sec, { coinValue: game.stage ? game.stage.coin : 1, coinsLeft: Math.max(0, capLeft()), carry: i.carry });
-  i.carry = g.carry;
-  if (!g.sec) return;
-  game.kills += g.kills;
-  game.pending.kills += g.kills;
-  game.pending.fieldKills += g.kills;
-  game.pending.kings += g.kings;
-  game.pending.coins += g.coins;
-  const a = i.away || { sec: 0, kills: 0, coins: 0 };
-  i.away = { sec: Math.round(a.sec + g.sec), kills: a.kills + g.kills, coins: a.coins + g.coins };
-  if (g.sec >= 60 && (g.kills || g.coins)) say(`안 보는 사이 ${g.kills.toLocaleString()}마리 잡고 ${g.coins.toLocaleString()}G 주웠어요!`, 5);
-  flushReport();
+  if (!p.kills && !p.kings && !p.coins && !p.faints && !p.dgKills && !p.boss) return;
+  game.api.battleReport({ ...p, visSec: Math.round(p.visSec), stage: game.stageN });
+  game.pending = { kills: 0, kings: 0, coins: 0, faints: 0, dgKills: 0, fieldKills: 0, visSec: 0, boss: 0 };
 }
 
 let hpSent = { hp: -1, max: -1, fainted: null, at: 0 };
@@ -2527,7 +2462,7 @@ function applyState(s) {
     game.bossDown = 0;
     game.bossCall = 0;
     if (changed && game.hero && game.scene === 'field') clearMobs();
-  } else if (game.bossDown && prog.kills < FIELD_KILL_TARGET) {
+  } else if (game.bossDown && prog.kills < prog.stage.target) {
     game.bossDown = 0;
   }
   if (game.hero) checkActivity();
@@ -3785,7 +3720,6 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (game.state) {
-    idleLogic(dt);
     game.time += dt;
     updateHero(dt);
     autoLogic(dt);
@@ -3821,7 +3755,6 @@ async function main() {
   applyState(init.state);
   game.hero = makeHero();
   game.nextKing = game.kingEvery;
-  loadIdle();
   game.api.onState(applyState);
   game.api.onEvents(onEvents);
   // Windows: 위젯 창 던전 탭의 터치 · 필살기 피해와 연습 전투

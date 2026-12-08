@@ -1699,7 +1699,9 @@ public class NativeTest {
         f.slimes.add(m);
         f.damageSlime(m, new float[]{1e6f, 0}, 1);
         assertEquals("사냥터 처치", 1, f.rFieldKills);
-        assertTrue("67,200마리 → 보스", f.bossDue());
+        assertFalse("필드는 처치 수를 직접 올리지 않는다 (앱 엔진이 센다)", f.bossDue());
+        f.stage.kills = f.stage.target; // 앱 엔진이 센 처치 수를 다시 보내 준 것처럼
+        assertTrue("목표 → 보스", f.bossDue());
         run(f, 100);
         assertTrue("경고", f.bossCall > 0);
         boolean warn = false;
@@ -1753,7 +1755,7 @@ public class NativeTest {
             Store.prefs(ctx).edit().clear().commit();
             Field f = stageField(n);
             f.spawnMaxAlive = 0;
-            f.rFieldKills = 1;
+            f.stage.kills = f.stage.target;
             assertTrue(n + "단계 보스", runUntil(f, 5000, () -> f.boss != null));
             Field.Slime b = f.boss;
             b.hp = b.maxHp = 1e9f;
@@ -1824,7 +1826,7 @@ public class NativeTest {
         Store.prefs(ctx).edit().putString(Field.PREF_SETUP, stageSetup(4).toString()).commit();
         Field f = stageField(4);
         f.spawnMaxAlive = 0;
-        f.rFieldKills = 1;
+        f.stage.kills = f.stage.target;
         assertTrue(runUntil(f, 5000, () -> f.boss != null));
         f.damageSlime(f.boss, new float[]{1e8f, 0}, 1);
         f.save();
@@ -2191,38 +2193,28 @@ public class NativeTest {
         assertFalse(WebLinks.open(ctx, "https://example.com/none"));
     }
 
-    /** 화면에 안 보이는 동안: 보이는 동안 잰 분당 처치 · 골드 평균으로, 안 보인 실제 시간만큼 사냥한 것으로 친다 */
+    /** 안 보이는 동안의 사냥은 앱 엔진이 시간으로 계산한다: 필드는 화면에서 사냥한 시간(visSec)과 그동안 잡은 수만 보낸다 */
     @Test
-    public void idleHuntCreditsAverageWhileHidden() throws Exception {
+    public void reportsVisibleHuntSecondsOnly() throws Exception {
         Field f = field();
         f.take();
-        // 보이는 동안 분당 10마리 · 30G 로 잰 것처럼
-        f.rateSec = 600; f.rateKills = 100; f.rateKings = 0; f.rateCoins = 300;
-        f.coinsLeft = 100000;
         assertTrue(f.huntingNow());
-        // 1시간 동안 아무 화면도 안 그림 (기기가 잠들면 uptime 도 멈춘다 → 실제 시각만 흐른다)
-        Field.wallOffset += 3600_000L;
-        up += 50;
-        f.advance(up);
+        run(f, 10_000); // 10초
         JSONObject rep = f.take().getJSONObject("report");
-        assertTrue("kills " + rep, rep.getInt("fieldKills") >= 600 && rep.getInt("fieldKills") <= 602);
-        assertTrue("coins " + rep, rep.getInt("coins") >= 1800 && rep.getInt("coins") <= 1810);
-        JSONObject idle = rep.getJSONObject("idle");
-        assertEquals(3600, idle.getInt("sec"));
-        assertEquals(600, idle.getInt("kills"));
-        assertTrue(rep.getJSONObject("rate").getDouble("kpm") > 0);
-        // 12시간 넘게 안 봐도 12시간까지만
-        f.rateSec = 600; f.rateKills = 100; f.rateCoins = 300;
-        Field.wallOffset += 48 * 3600_000L;
-        up += 50;
-        f.advance(up);
-        assertEquals(12 * 3600, f.take().getJSONObject("report").getJSONObject("idle").getInt("sec"));
-        // 여관에 있으면 (사냥 중 아님) 세지 않는다
-        f.startInn();
-        run(f, 200);
+        assertTrue("visSec " + rep, rep.getInt("visSec") >= 9 && rep.getInt("visSec") <= 11);
+        assertFalse(rep.has("idle"));
+        assertFalse(rep.has("rate"));
+        // 1시간 동안 아무 화면도 안 그림 → 필드는 따로 세지 않는다 (엔진 몫)
         Field.wallOffset += 3600_000L;
         up += 50;
         f.advance(up);
-        assertFalse(f.take().getJSONObject("report").has("idle"));
+        rep = f.take().getJSONObject("report");
+        assertTrue(rep.getInt("visSec") <= 1);
+        assertTrue(rep.getInt("fieldKills") <= 2);
+        // 여관에 있으면 (사냥 중 아님) 시간도 세지 않는다
+        f.startInn();
+        f.take();
+        run(f, 5000);
+        assertEquals(0, f.take().getJSONObject("report").getInt("visSec"));
     }
 }

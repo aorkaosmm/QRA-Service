@@ -141,7 +141,7 @@ test('유니크 · 세트 · 레이드 · 직업 무기 장비', () => {
   const jw = jobWeaponItem(rng, 'archer', 12);
   assert.equal(jw.weaponType, 'bow');
   assert.equal(jw.jw, 'J-archer');
-  assert.equal(jw.rarity, 'rare');
+  assert.equal(jw.rarity, 'common', '1차 전직 무기는 일반 등급');
   assert.ok(jw.name.startsWith(JOBS.archer.name));
   assert.equal(JOB_WEAPONS.length, Object.keys(JOBS).length);
 });
@@ -264,7 +264,7 @@ test('전직 무기는 직업마다 한 번만, 예전 저장은 1차 무기를 
   s = r.state;
   const ev = r.events.find((e) => e.type === 'jobAdvance');
   assert.equal(ev.item.jw, `J-${second.id}`);
-  assert.equal(ev.item.rarity, 'epic');
+  assert.equal(ev.item.rarity, 'uncommon', '2차 전직 무기는 고급 등급');
   assert.equal(s.inventory.length, n1 + 1);
   s = act(s, 'job/reset', {}).state;
   s = act(s, 'job/advance', { id: 'warrior' }).state;

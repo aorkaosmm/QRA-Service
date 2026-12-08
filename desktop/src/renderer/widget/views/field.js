@@ -1,8 +1,9 @@
 // 사냥터 (모험 › 사냥터): 지금 단계 · 처치 수 · 몬스터 · 필드 보스 · 보상표. 용사는 필드에서 늘 사냥한다
 import { RARITIES, RARITY_ORDER } from '../../../core/constants.js';
 import {
-  FIELD_KILL_TARGET, FIELD_MAX_STAGE, ONE_SHOT_SEC, ELITE_WORTH, fieldStage, fieldProgress,
+  FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, fieldProgress,
 } from '../../../core/field-stages.js';
+import { fieldRate } from '../../../core/engine.js';
 import { uiIcon, mobIcon } from '../../shared/sprite-canvas.js';
 import { esc } from '../ui.js';
 
@@ -39,18 +40,18 @@ function ui(ctx) {
 function fieldStatus(ctx) {
   const fp = fieldProgress(ctx.state);
   const st = fp.stage;
-  const ratio = fp.kills / FIELD_KILL_TARGET;
+  const ratio = fp.kills / st.target;
   if (fp.bossReady) {
     const nm = st.boss.name;
     const after = st.n < FIELD_MAX_STAGE ? `쓰러뜨리면 ${st.n + 1}단계로 넘어가요` : '쓰러뜨리면 보상 상자를 받고 다시 도전해요';
     return { ratio, ready: true, html: `<b class="hot">필드 보스 등장!</b> ${fieldWhere(ctx)}에 「${esc(nm)}」${josaIGa(nm)} 나타나요 · ${after}` };
   }
-  const left = FIELD_KILL_TARGET - fp.kills;
-  // 평균 사냥 속도 (필드가 보이는 동안 잰 값). 화면에 안 보일 때도 이 속도로 사냥한 것으로 쳐요
-  const r = ctx.state.field && ctx.state.field.rate;
-  const eta = r && r.kpm > 0 ? `지금 속도로 약 ${span((left / r.kpm) * 60)}` : `1방컷 기준 약 ${span(left * ONE_SHOT_SEC)}`;
-  const pace = r && r.kpm > 0 ? `<br><span class="muted small">평균 1분에 ${r.kpm.toFixed(1)}마리 · ${fmt(r.gpm)}G — 화면에 안 보일 때도 이 속도로 사냥해요 (한 번에 최대 12시간)</span>` : '';
-  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(FIELD_KILL_TARGET)}마리 · 남은 ${fmt(left)}마리 (${eta})${pace}` };
+  const left = st.target - fp.kills;
+  // 사냥 속도 = 1분 피해(평타 + 스킬) ÷ 몬스터 체력. 화면에 안 보일 때도(24시간) 이 속도로 사냥해요
+  const r = fieldRate(ctx.state);
+  const eta = r.kpm > 0 ? `지금 속도로 약 ${span((left / r.kpm) * 60)}` : '';
+  const pace = `<br><span class="muted small">1분 피해 ${fmt(r.dpm)} · 1분에 ${r.kpm.toFixed(1)}마리 · ${fmt(r.gpm)}G — 앱을 꺼 둬도 이 속도로 사냥해요. 용사가 화면에서 더 많이 잡으면 그만큼 더 쳐 줘요</span>`;
+  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(st.target)}마리 · 남은 ${fmt(left)}마리${eta ? ` (${eta})` : ''}${pace}` };
 }
 
 function fieldCard(ctx) {
@@ -86,7 +87,7 @@ function fieldCard(ctx) {
       <div class="dg-head"><span class="dg-name">${st.n}단계 「${esc(st.name)}」</span>
         <span class="dg-tag">몬스터 Lv.${st.level}${isCur ? ' · 지금 사냥 중' : ' · 미리보기'}</span></div>
       <div class="fs-track">${chips}</div>
-      <div class="dg-desc">${esc(st.desc)} 1방컷 기준 1주일(${fmt(FIELD_KILL_TARGET)}마리)을 잡으면 필드 보스가 나타나요.</div>
+      <div class="dg-desc">${esc(st.desc)} ${fmt(st.target)}마리를 잡으면 필드 보스가 나타나요.</div>
       ${where}
       <div class="fs-mons">${mons}</div>
       <div class="fs-boss">

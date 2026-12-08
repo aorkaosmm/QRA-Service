@@ -570,10 +570,12 @@ textarea { resize: vertical; min-height: 54px; }
 .pity b { color: var(--text); font-family: var(--font); font-size: 11px; }
 
 .rc-common { --rc: var(--r-common); }
+.rc-uncommon { --rc: var(--r-uncommon); }
 .rc-rare { --rc: var(--r-rare); }
 .rc-epic { --rc: var(--r-epic); }
 .rc-legendary { --rc: var(--r-legendary); }
 .t-common { color: var(--r-common); }
+.t-uncommon { color: var(--r-uncommon); }
 .t-rare { color: var(--r-rare); }
 .t-epic { color: var(--r-epic); }
 .t-legendary { color: var(--r-legendary); }

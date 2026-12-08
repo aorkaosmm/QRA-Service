@@ -1487,7 +1487,7 @@ function jobWeaponLook(jwId) {
 
 /* ── 등급 · 속성 ─────────────────────────────── */
 
-const RARITY_GEM = { rare: '#4a9dff', epic: '#b45cff', legendary: '#ff9a2a' };
+const RARITY_GEM = { uncommon: '#5cd65c', rare: '#4a9dff', epic: '#b65cff', legendary: '#ffe03a' };
 const ELEMENTS = { fire: { color: '#ff6a2a', motif: 'flames' }, cold: { color: '#7fd8ff', motif: 'icicles' }, lightning: { color: '#ffe14d', motif: 'sparks' } };
 /** 장비에 붙은 속성 옵션 (가장 높은 것) */
 function elementOf(item) {

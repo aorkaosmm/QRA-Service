@@ -22,15 +22,16 @@ export const DIFFICULTIES = {
 
 /** 장비 등급. weight = 드롭 시 등급 가중치(%) */
 export const RARITIES = {
-  common:    { key: 'common',    label: '일반', rank: 0, weight: 64, color: '#c3c8d2', mult: 1.0, sell: 5 },
-  rare:      { key: 'rare',      label: '희귀', rank: 1, weight: 25, color: '#4aa8ff', mult: 1.6, sell: 20 },
-  epic:      { key: 'epic',      label: '영웅', rank: 2, weight: 9,  color: '#c07bff', mult: 2.4, sell: 60 },
-  legendary: { key: 'legendary', label: '전설', rank: 3, weight: 2,  color: '#ffb52e', mult: 3.6, sell: 200 },
+  common:    { key: 'common',    label: '일반', rank: 0, weight: 70,  color: '#f4f6fa', mult: 1.0, sell: 5 },
+  uncommon:  { key: 'uncommon',  label: '고급', rank: 1, weight: 22,  color: '#5cd65c', mult: 1.3, sell: 10 },
+  rare:      { key: 'rare',      label: '희귀', rank: 2, weight: 6.5, color: '#4a9dff', mult: 1.6, sell: 20 },
+  epic:      { key: 'epic',      label: '영웅', rank: 3, weight: 1.3, color: '#b65cff', mult: 2.4, sell: 60 },
+  legendary: { key: 'legendary', label: '전설', rank: 4, weight: 0.2, color: '#ffe03a', mult: 3.6, sell: 200 },
 };
-export const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary'];
+export const RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 
 /** 천장(보장) — 장비 드롭 N회 동안 해당 등급 이상이 안 나오면 다음 드롭에서 보장 */
-export const PITY = { epic: 30, legendary: 90 };
+export const PITY = { epic: 80, legendary: 300 };
 
 /** 장비 부위 */
 export const SLOTS = {
@@ -44,11 +45,10 @@ export const SLOT_ORDER = ['weapon', 'helmet', 'armor', 'cape'];
 /** 상점 상품 */
 export const SHOP = {
   potion:     { key: 'potion',     label: '체력 물약',      price: 30,  desc: '작업표시줄 용사의 체력을 모두 회복합니다.', icon: 'potion' },
-  chest:      { key: 'chest',      label: '보물 상자',      price: 120, desc: '무작위 장비 1개 (기본 확률).', icon: 'chest' },
-  goldChest:  { key: 'goldChest',  label: '황금 보물 상자', price: 450, desc: '희귀 등급 이상 장비 1개 보장.', icon: 'chest_gold' },
 };
-export const GOLD_CHEST_WEIGHTS = { common: 0, rare: 70, epic: 24, legendary: 6 };
-export const PERFECT_DAY_WEIGHTS = { common: 40, rare: 40, epic: 16, legendary: 4 };
+/** 레벨업 상자 (5레벨마다) · 레이드 덤 장비 */
+export const GOLD_CHEST_WEIGHTS = { common: 45, uncommon: 40, rare: 13, epic: 1.8, legendary: 0.2 };
+export const PERFECT_DAY_WEIGHTS = { common: 35, uncommon: 45, rare: 17, epic: 2.7, legendary: 0.3 };
 
 /** 전투(작업표시줄) 관련 */
 export const BATTLE = {
@@ -64,7 +64,7 @@ export const BATTLE = {
 export const DEFAULT_GROUP_ID = 'g_default';
 export const DEFAULT_GROUPS = [
   { id: 'g_default', name: '기본', color: null },
-  { id: 'g_personal', name: '개인', color: '#4aa8ff' },
+  { id: 'g_personal', name: '개인', color: '#4a9dff' },
   { id: 'g_company', name: '회사', color: '#b46cff' },
   { id: 'g_family', name: '가족', color: '#ff8a5c' },
 ];
@@ -100,7 +100,7 @@ export const GEMS = {
   amber:    { key: 'amber',    label: '호박석',   color: '#ff9f43', shade: '#c2621a', light: '#ffd9b0' },
   topaz:    { key: 'topaz',    label: '토파즈',   color: '#ffd447', shade: '#c28a14', light: '#fff3a8' },
   emerald:  { key: 'emerald',  label: '에메랄드', color: '#4cd98a', shade: '#21875a', light: '#b8f5d2' },
-  sapphire: { key: 'sapphire', label: '사파이어', color: '#4aa8ff', shade: '#2763c4', light: '#bfe0ff' },
+  sapphire: { key: 'sapphire', label: '사파이어', color: '#4a9dff', shade: '#2763c4', light: '#bfe0ff' },
   amethyst: { key: 'amethyst', label: '자수정',   color: '#b46cff', shade: '#6c3fc1', light: '#e1ccff' },
 };
 export const GEM_ORDER = ['ruby', 'amber', 'topaz', 'emerald', 'sapphire', 'amethyst'];
@@ -132,10 +132,10 @@ export const FIELD_BOSS = {
 };
 /** 필드 보스 딜 순위별 보상 (gold 는 전투력 단계마다 +15%) */
 export const FIELD_BOSS_REWARDS = [
-  { maxRank: 1,  label: '1위',     gold: 600, gems: 30, item: 1,   weights: { common: 0, rare: 0, epic: 70, legendary: 30 } },
-  { maxRank: 3,  label: '2~3위',   gold: 400, gems: 20, item: 1,   weights: { common: 0, rare: 40, epic: 48, legendary: 12 } },
-  { maxRank: 10, label: '4~10위',  gold: 250, gems: 12, item: 0.6, weights: { common: 0, rare: 70, epic: 25, legendary: 5 } },
-  { maxRank: 20, label: '11~20위', gold: 120, gems: 6,  item: 0,   weights: null },
+  { maxRank: 1,  label: '1위',     gold: 600, gems: 30, item: 0.8, weights: { uncommon: 30, rare: 52, epic: 16, legendary: 2 } },
+  { maxRank: 3,  label: '2~3위',   gold: 400, gems: 20, item: 0.6, weights: { uncommon: 50, rare: 41, epic: 8.5, legendary: 0.5 } },
+  { maxRank: 10, label: '4~10위',  gold: 250, gems: 12, item: 0.4, weights: { common: 25, uncommon: 50, rare: 22, epic: 3 } },
+  { maxRank: 20, label: '11~20위', gold: 120, gems: 6,  item: 0.2, weights: { common: 60, uncommon: 35, rare: 5 } },
 ];
 
 /** 전투력 단계(밴드) 1~10의 시작 전투력 */

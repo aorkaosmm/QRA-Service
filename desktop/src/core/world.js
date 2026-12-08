@@ -30,10 +30,10 @@ let cache = null;
 function rarityFor(rng, cp) {
   // 전투력이 높을수록 좋은 장비를 두르고 있다 (그림용)
   const w = cp > 5000 ? { epic: 30, legendary: 70 }
-    : cp > 2500 ? { rare: 15, epic: 50, legendary: 35 }
-      : cp > 1000 ? { common: 10, rare: 45, epic: 38, legendary: 7 }
-        : cp > 400 ? { common: 45, rare: 45, epic: 10 }
-          : { common: 80, rare: 20 };
+    : cp > 2500 ? { uncommon: 10, rare: 35, epic: 45, legendary: 10 }
+      : cp > 1000 ? { common: 10, uncommon: 35, rare: 40, epic: 14, legendary: 1 }
+        : cp > 400 ? { common: 40, uncommon: 40, rare: 18, epic: 2 }
+          : { common: 75, uncommon: 22, rare: 3 };
   return rng.weighted(w);
 }
 

@@ -34,6 +34,14 @@ export function createWebBackend({ storage = safeStorage() } = {}) {
     }
   };
 
+  // 방치 사냥은 엔진이 1분 단위로 시간만큼 정산한다: 1분마다 + 다시 보일 때 깨운다
+  if (typeof setInterval === 'function') {
+    const t1 = setTimeout(() => run('system/tick'), 800);
+    const t2 = setInterval(() => run('system/tick'), 60000);
+    for (const t of [t1, t2]) if (t && t.unref) t.unref();
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) run('system/tick'); });
+  }
+
   const sub = (ch) => (cb) => {
     subs[ch].add(cb);
     return () => subs[ch].delete(cb);

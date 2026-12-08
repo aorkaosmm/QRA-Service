@@ -220,10 +220,11 @@ export function simulateRaid(boss, members, { seed, reportSec = RAID.durationSec
   };
 }
 
-/** 레이드 상자 장비 등급 가중치: 1단계 희귀 위주 → 10단계 전설 40% */
+/** 레이드 상자 장비 등급 가중치: 1단계 고급 위주 → 10단계 영웅 20% · 전설 4% */
 export function raidWeights(tier) {
   const f = (Math.max(1, Math.min(10, tier)) - 1) / 9;
-  return { common: 0, rare: Math.round(60 - 50 * f), epic: Math.round(32 + 18 * f), legendary: Math.round(8 + 32 * f) };
+  const r1 = (v) => Math.round(v * 10) / 10;
+  return { common: 0, uncommon: r1(60 - 30 * f), rare: r1(33 + 13 * f), epic: r1(6.5 + 13.5 * f), legendary: r1(0.5 + 3.5 * f) };
 }
 
 export const RAID_SLOT_NAMES = { weapon: '대검', helmet: '투구', armor: '갑주', cape: '망토' };

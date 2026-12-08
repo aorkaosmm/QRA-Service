@@ -24,7 +24,7 @@ const RATES = [
 ];
 
 /** 등급별 비용 배율 */
-const RARITY_COST = { common: 0.6, rare: 1, epic: 1.6, legendary: 2.5 };
+const RARITY_COST = { common: 0.6, uncommon: 0.8, rare: 1, epic: 1.6, legendary: 2.5 };
 /** 부위별 강화 보석 (+10부터) */
 export const SLOT_GEM = { weapon: 'ruby', helmet: 'topaz', armor: 'emerald', cape: 'sapphire' };
 

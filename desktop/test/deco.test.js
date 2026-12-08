@@ -17,7 +17,9 @@ import {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const NOW = new Date(2026, 11, 4, 14, 0, 0).getTime();
 const DAY = 24 * 3600 * 1000;
-const fresh = () => createInitialState(NOW, { seed: 'deco-seed' });
+// 방치 사냥(시간으로 정산)은 field-stages 테스트에서 따로 본다: 여기서는 끈다 (정산 시각을 먼 미래로)
+const noIdle = (s) => { s.field.at = 9e14; return s; };
+const fresh = () => noIdle(createInitialState(NOW, { seed: 'deco-seed' }));
 const act = (s, type, payload = {}, now = NOW) => applyAction(s, { type, payload }, { now });
 const HEX = /^#[0-9a-f]{6}$/;
 const rich = () => {

@@ -275,13 +275,13 @@ export function startFieldSync({ api, bridge, getState, strip }) {
       const r = await call('fieldTake');
       if (!r) return;
       const rep = r.report || {};
-      if (rep.kills || rep.kings || rep.coins || rep.faints || rep.dgKills || rep.boss || rep.idle) {
+      if (rep.kills || rep.kings || rep.coins || rep.faints || rep.dgKills || rep.boss) {
         await api.battleReport({
           kills: rep.kills || 0, kings: rep.kings || 0, coins: rep.coins || 0, faints: rep.faints || 0, dgKills: rep.dgKills || 0,
           // 사냥터: 지금 단계에서 잡은 수 · 그 단계 · 쓰러뜨린 단계 보스
           fieldKills: rep.fieldKills || 0, stage: rep.stage || undefined, boss: rep.boss || 0,
-          // 평균 사냥 속도(분당 처치 · 골드)와 화면에 안 보이던 동안 그 속도로 사냥한 몫 (idle-hunt.js)
-          rate: rep.rate || undefined, idle: rep.idle || undefined,
+          // 용사가 화면에서 사냥한 시간: 그동안은 실제 처치 수와 계산값 중 큰 쪽 (안 보이는 동안은 엔진 계산값)
+          visSec: rep.visSec || 0,
         });
       }
       const st = r.status;

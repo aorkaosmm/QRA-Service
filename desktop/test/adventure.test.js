@@ -19,7 +19,9 @@ setBotSchedules(true);
 // 2026-11-27(금)
 const at = (h, m = 0, s = 0, d = 27) => new Date(2026, 10, d, h, m, s).getTime();
 const NOW = at(10);
-const fresh = () => createInitialState(NOW, { seed: 'adv-seed' });
+// 방치 사냥(시간으로 정산)은 field-stages 테스트에서 따로 본다: 여기서는 끈다 (정산 시각을 먼 미래로)
+const noIdle = (s) => { s.field.at = 9e14; return s; };
+const fresh = () => noIdle(createInitialState(NOW, { seed: 'adv-seed' }));
 const act = (s, type, payload, now = NOW) => applyAction(s, { type, payload }, { now });
 const sumGems = (g) => Object.values(g).reduce((a, b) => a + b, 0);
 
@@ -327,12 +329,14 @@ test('레이드: 단계 제한, 실패하면 입장권 유지, 성공하면 레�
   assert.equal(ev.win, true);
   assert.equal(s.raid.tickets, 2);
   assert.equal(s.raid.clears, 1);
-  assert.ok(ev.chest.items.length >= 1);
-  const raidGear = ev.chest.items[0];
-  assert.equal(raidGear.raid, 1);
-  assert.ok(raidGear.name.startsWith('끈적이의 '));
-  assert.notEqual(raidGear.rarity, 'common');
-  assert.ok(s.inventory.some((it) => it.id === raidGear.id));
+  // 장비는 확률로 (1단계 약 48%): 나왔으면 레이드 장비
+  for (const raidGear of ev.chest.items) {
+    if (!raidGear.raid) continue;
+    assert.equal(raidGear.raid, 1);
+    assert.ok(raidGear.name.startsWith('끈적이의 '));
+    assert.notEqual(raidGear.rarity, 'common');
+    assert.ok(s.inventory.some((it) => it.id === raidGear.id));
+  }
   assert.ok(ev.chest.gold > 0 && sumGems(ev.chest.gems) > 0);
   assert.equal(sumGems(s.gems), sumGems(ev.chest.gems));
   // 포기는 결과 없이 끝

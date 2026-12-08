@@ -15,7 +15,9 @@ import { xpToNext, PITY, BATTLE } from '../src/core/constants.js';
 // 2026-11-27(금) 10:00 로컬
 const NOW = new Date(2026, 10, 27, 10, 0, 0).getTime();
 const DAY = 86400000;
-const fresh = () => createInitialState(NOW, { seed: 'test-seed' });
+// 방치 사냥(시간으로 정산)은 field-stages 테스트에서 따로 본다: 여기서는 끈다 (정산 시각을 먼 미래로)
+const noIdle = (s) => { s.field.at = 9e14; return s; };
+const fresh = () => noIdle(createInitialState(NOW, { seed: 'test-seed' }));
 const act = (s, type, payload, now = NOW) => applyAction(s, { type, payload }, { now });
 
 /* ── 공휴일 ─────────────────────────────── */
@@ -160,17 +162,18 @@ test('퍼펙트 데이 보너스는 하루 한 번', () => {
 
 test('등급 확률 분포가 가중치에 근접', () => {
   const rng = createRng(12345);
-  const counts = { common: 0, rare: 0, epic: 0, legendary: 0 };
+  const counts = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 };
   const N = 40000;
   for (let i = 0; i < N; i++) {
     const pity = { sinceEpic: 0, sinceLegendary: 0 }; // 천장 영향 배제
     counts[rollRarity(rng, pity)]++;
   }
   const pct = (k) => (counts[k] / N) * 100;
-  assert.ok(Math.abs(pct('common') - 64) < 1.5, `common ${pct('common')}`);
-  assert.ok(Math.abs(pct('rare') - 25) < 1.5, `rare ${pct('rare')}`);
-  assert.ok(Math.abs(pct('epic') - 9) < 1, `epic ${pct('epic')}`);
-  assert.ok(Math.abs(pct('legendary') - 2) < 0.5, `legendary ${pct('legendary')}`);
+  assert.ok(Math.abs(pct('common') - 70) < 1.5, `common ${pct('common')}`);
+  assert.ok(Math.abs(pct('uncommon') - 22) < 1.5, `uncommon ${pct('uncommon')}`);
+  assert.ok(Math.abs(pct('rare') - 6.5) < 0.8, `rare ${pct('rare')}`);
+  assert.ok(Math.abs(pct('epic') - 1.3) < 0.4, `epic ${pct('epic')}`);
+  assert.ok(Math.abs(pct('legendary') - 0.2) < 0.15, `legendary ${pct('legendary')}`);
 });
 
 test('천장: 영웅 30회, 전설 90회 보장', () => {
@@ -265,16 +268,13 @@ test('장비 능력치가 최종 능력치에 반영', () => {
 
 /* ── 상점·전투 ─────────────────────────── */
 
-test('상점: 골드 부족 오류, 보물 상자 개봉', () => {
+test('상점: 장비 상자는 팔지 않고, 물약만 (골드 부족 오류)', () => {
   let s = fresh();
-  assert.throws(() => act(s, 'shop/buy', { key: 'chest' }), /골드가 부족/);
+  s.hero.gold = 0;
+  assert.throws(() => act(s, 'shop/buy', { key: 'chest' }), /없는 상품/);
+  assert.throws(() => act(s, 'shop/buy', { key: 'potion' }), /골드가 부족/);
   s.hero.gold = 1000;
-  const r = act(s, 'shop/buy', { key: 'goldChest' });
-  const ev = r.events.find((e) => e.type === 'reward');
-  assert.ok(ev.item);
-  assert.notEqual(ev.item.rarity, 'common');
-  assert.equal(r.state.hero.gold, 1000 - 450);
-  const p = act(r.state, 'shop/buy', { key: 'potion' });
+  const p = act(s, 'shop/buy', { key: 'potion' });
   assert.equal(p.events[0].type, 'potion');
 });
 
@@ -287,16 +287,13 @@ test('나만의 보상 구매', () => {
   assert.equal(out.events[0].type, 'customReward');
 });
 
-test('슬라임 동전은 하루 상한까지만', () => {
+test('화면 필드가 보낸 동전 · 처치는 골드로 바로 들어가지 않는다 (사냥터 몫은 엔진이 시간으로)', () => {
   let s = fresh();
   s = act(s, 'battle/report', { kills: 10, coins: 40 }).state;
-  s = act(s, 'battle/report', { kills: 10, coins: 40 }).state;
-  assert.equal(s.daily.coins, BATTLE.coinDailyCap);
-  assert.equal(s.hero.gold, 30 + BATTLE.coinDailyCap);
-  assert.equal(s.stats.slimesDefeated, 20);
-  // 다음 날 초기화
+  assert.equal(s.daily.coins, 0);
+  assert.equal(s.hero.gold, 30);
+  assert.ok(BATTLE.coinDailyCap > 0);
   const r = act(s, 'battle/report', { coins: 5 }, NOW + DAY);
-  assert.equal(r.state.daily.coins, 5);
   assert.ok(r.events.some((e) => e.type === 'dayChanged'));
 });
 

@@ -7,7 +7,7 @@ export const WEAPON_TYPES = ['sword', 'bow', 'gun', 'staff'];
 export const WEAPON_LABELS = { sword: '검', bow: '활', gun: '총', staff: '지팡이' };
 
 /** 전직 레벨 (1차, 2차, 3차) */
-export const JOB_LEVELS = [10, 30, 60];
+export const JOB_LEVELS = [10, 30, 90];
 /** 차수 이름 (0 = 초보자) */
 export const TIER_NAMES = ['초보자', '1차', '2차', '3차'];
 /** 전직 비용: 골드 + 직업 보석(classGem) + 다른 색 보석 각각(otherGems) */

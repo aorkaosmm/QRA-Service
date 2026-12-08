@@ -560,7 +560,7 @@ async function main() {
           if (ev.sold) toast(`가방이 가득 차서 자동 판매 (+${ev.sold}G)`);
           break;
         case 'fieldIdle': {
-          // 필드가 안 보이던 동안 평균 속도로 사냥한 몫
+          // 앱을 안 보던 동안 계산된 속도(1분 피해 ÷ 몬스터 체력)로 사냥한 몫
           const m = Math.round(ev.sec / 60);
           const t = m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`;
           toast(`${uiIcon('slime', 1)} 안 보는 ${t} 동안 <b>${ev.kills.toLocaleString('ko-KR')}마리</b> 사냥 · +${ev.coins.toLocaleString('ko-KR')}G`, { life: 3600 });
