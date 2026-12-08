@@ -72,3 +72,31 @@ export function idleGain(r, sec, { coinValue = 1, killsLeft = Infinity, coinsLef
   };
   return { sec: s, kills, kings, coins, carry: next };
 }
+
+/**
+ * 1분 동안 평타 + 자동 시전 스킬로 넣는 피해로 잡을 수 있는 몬스터 수.
+ * stats = heroStats() 결과, mons = 그 단계 몬스터 능력치(monsterStats) 목록, spawnSec = 몬스터가 나오는 평균 간격.
+ *  평타 1분 피해 = (60 / 공격 간격) × max(1, 공격력 × 무기 배율 × 치명 기대값 − 방어 × 0.5)
+ *  스킬 1분 피해 = Σ (60 / 재사용 대기) × max(1, 공격력 × 스킬 배율 × (1 + 연속 시전) × 치명 기대값 − 방어 × 0.5)
+ *  1분 처치 = 1분 피해 ÷ 몬스터 체력 (단계 몬스터 평균). 나오는 수(60 / spawnSec × 동시에 있을 수 있는 수 고려)보다 많이 잡을 수는 없다
+ */
+export function killsPerMinuteByDamage(stats, mons, spawnSec = 0) {
+  const crit = 1 + (stats.critChance || 0) * ((stats.critMult || 1.8) - 1);
+  const cd = (stats.attack ? stats.attack.cd : 0.75) / (1 + (stats.aspd || 0));
+  const mult = stats.attack ? stats.attack.mult : 1;
+  const per = (m) => {
+    const basic = (60 / cd) * Math.max(1, stats.atk * mult * crit - m.def * 0.5);
+    const skills = (stats.autos || []).reduce((a, x) => a + (60 / Math.max(1, x.cd)) * Math.max(1, stats.atk * x.mult * (1 + (stats.multicast || 0)) * crit - m.def * 0.5), 0);
+    return { basic, skills, dmg: basic + skills, kills: (basic + skills) / m.hp };
+  };
+  const rows = mons.map(per);
+  const n = rows.length || 1;
+  const dmg = rows.reduce((a, r) => a + r.dmg, 0) / n;
+  const basic = rows.reduce((a, r) => a + r.basic, 0) / n;
+  const skills = rows.reduce((a, r) => a + r.skills, 0) / n;
+  // 몬스터마다 같은 수씩 나온다고 보고, 1분 피해를 평균 체력으로 나눈다
+  const avgHp = mons.reduce((a, m) => a + m.hp, 0) / n;
+  const byDamage = dmg / avgHp;
+  const spawnCap = spawnSec > 0 ? 60 / spawnSec : Infinity;
+  return { dmg, basic, skills, avgHp, byDamage, spawnCap, kills: Math.min(byDamage, spawnCap) };
+}
