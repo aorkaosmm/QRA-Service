@@ -21,6 +21,8 @@ const { SLOT_ORDER } = await import(`${R}/constants.js`);
 const { killsPerMinuteByDamage } = await import(`${R}/idle-hunt.js`);
 const SK = await import(`${R}/sockets.js`);
 const SOCKETS = process.env.SOCKETS !== '0';
+const SOCK_SHARE = Number(process.env.SOCK_SHARE ?? 0.4);
+let sockFund = 0, lastGold = 0;
 const ENHANCE = process.env.ENHANCE !== '0';
 
 const ADS = process.env.ADS !== '0';
@@ -109,9 +111,9 @@ function tryJob(now) {
 }
 
 /** 남는 골드: 다음 전직 비용은 남기고 장착 장비 강화 */
-function spendGold(now) {
+function spendGold(now, keep = 0) {
   const tier = s.job.path.length;
-  const reserve = tier < 3 ? jobCost(Object.values(JOBS).find((j) => j.tier === tier + 1)).gold : 0;
+  const reserve = (tier < 3 ? jobCost(Object.values(JOBS).find((j) => j.tier === tier + 1)).gold : 0) + keep;
   for (let guard = 0; guard < 200; guard++) {
     const free = s.hero.gold - reserve;
     if (free < 200) break;
@@ -133,15 +135,6 @@ function spendGold(now) {
 function useSockets(now, reserve) {
   if (!SOCKETS) return;
   const free = () => s.hero.gold - reserve;
-  // 보석 만들기 (조각 10 → 보석, 보석 10 → 상급, 상급 10 → 완벽한)
-  for (const g of GEM_ORDER) for (let t = 1; t <= 3; t++) {
-    for (let guard = 0; guard < 50; guard++) {
-      const T = SK.GEM_TIERS[t - 1];
-      const have = t === 1 ? s.gems[g] || 0 : s.gemStones[g][t - 2];
-      if (have < T.need || free() < T.gold) break;
-      if (!tryAct('gem/craft', { color: g, tier: t }, now)) break;
-    }
-  }
   // 룬워드: 가진 룬으로 만들 수 있는 것 중 요구 레벨이 가장 높은 것
   for (const slot of ['weapon', 'armor', 'cape']) {
     const need = slot === 'weapon' ? classWeapon(s.job.path) : null;
@@ -161,34 +154,51 @@ function useSockets(now, reserve) {
     for (let n = n0; n < rw.runes.length; n++) act('socket/add', { id: base.id }, now);
     for (const id of rw.runes) act('socket/insert', { id: base.id, kind: 'rune', rune: id }, now);
   }
-  // 룬 합성: 4개 이상이면 3개를 다음 룬으로 (하나는 룬워드용으로 남긴다)
-  for (const id of SK.RUNE_IDS) {
-    for (let guard = 0; guard < 20 && (s.runes[id] || 0) >= 4; guard++) {
-      if (free() < SK.runeUpgradeCost(id).gold) break;
-      if (!tryAct('rune/upgrade', { rune: id }, now)) break;
+  // 장착 장비: 홈 뚫기 (무기 → 갑옷 → 망토 → 투구)
+  const eq = () => ['weapon', 'armor', 'cape', 'helmet'].map((sl) => s.inventory.find((x) => x.id === s.hero.equipment[sl])).filter((it) => it && !it.rw);
+  for (const it of eq()) {
+    if (!SK.cantAddSocket(it) && free() >= SK.socketCost(it)) act('socket/add', { id: it.id }, now);
+  }
+  // 보석: 빈 홈 수만큼만 만든다 (조각이 가장 많은 색), 남는 골드로 윗 등급
+  const empty = eq().reduce((n, it) => n + (it.sockets || []).filter((x) => !x).length, 0);
+  const stock = () => GEM_ORDER.reduce((n, g) => n + s.gemStones[g].reduce((a, b) => a + b, 0), 0);
+  for (let guard = 0; guard < empty && stock() < empty; guard++) {
+    const g = [...GEM_ORDER].sort((a, b) => (s.gems[b] || 0) - (s.gems[a] || 0))[0];
+    if ((s.gems[g] || 0) < 10 || free() < SK.GEM_TIERS[0].gold) break;
+    tryAct('gem/craft', { color: g, tier: 1 }, now);
+  }
+  for (let t = 2; t <= 3; t++) for (const g of GEM_ORDER) {
+    for (let guard = 0; guard < 3; guard++) {
+      const T = SK.GEM_TIERS[t - 1];
+      if (s.gemStones[g][t - 2] < T.need + 2 || free() < T.gold * 2) break;
+      if (!tryAct('gem/craft', { color: g, tier: t }, now)) break;
     }
   }
-  // 장착 장비: 홈 뚫기 · 빈 홈에 전투력이 가장 오르는 보석
-  for (const slot of SLOT_ORDER) {
-    const it = s.inventory.find((x) => x.id === s.hero.equipment[slot]);
-    if (!it || it.rw) continue;
-    while (!SK.cantAddSocket(it) && free() >= SK.socketCost(it)) act('socket/add', { id: it.id }, now);
+  // 빈 홈에 가장 높은 등급 보석 (같은 등급이면 전투력이 더 오르는 색)
+  for (const it0 of eq()) {
     for (let guard = 0; guard < 4; guard++) {
-      const cur = s.inventory.find((x) => x.id === it.id);
+      const cur = s.inventory.find((x) => x.id === it0.id);
       const idx = (cur.sockets || []).indexOf(null);
       if (idx < 0) break;
-      let best = null, bestCp = -1;
+      let best = null, bestKey = -1;
       for (const g of GEM_ORDER) for (let t = 3; t >= 1; t--) {
         if (!(s.gemStones[g][t - 1] > 0)) continue;
         const keep = cur.sockets;
         cur.sockets = keep.map((x, i) => (i === idx ? { t: 'gem', color: g, tier: t } : x));
-        const cp = combatPower(s);
+        const key = t * 1e7 + combatPower(s);
         cur.sockets = keep;
-        if (cp > bestCp) { bestCp = cp; best = { color: g, tier: t }; }
+        if (key > bestKey) { bestKey = key; best = { color: g, tier: t }; }
         break;
       }
       if (!best) break;
-      act('socket/insert', { id: it.id, kind: 'gem', ...best }, now);
+      act('socket/insert', { id: cur.id, kind: 'gem', ...best }, now);
+    }
+  }
+  // 룬 합성: 4개 이상이면 3개를 다음 룬으로 (하나는 룬워드용으로 남긴다)
+  for (const id of SK.RUNE_IDS) {
+    for (let guard = 0; guard < 20 && (s.runes[id] || 0) >= 4; guard++) {
+      if (free() - sockFund < SK.runeUpgradeCost(id).gold) break; // 룬 합성은 홈 저금을 건드리지 않는다
+      if (!tryAct('rune/upgrade', { rune: id }, now)) break;
     }
   }
 }
@@ -224,8 +234,12 @@ for (let day = 0; day < DAYS; day++) {
       equipBest(now);
       const job = tryJob(now);
       if (job) { milestones[`job${job.tier}`] = day + 1; equipBest(now); }
-      if (ENHANCE) spendGold(now);
-      useSockets(now, s.job.path.length < 3 ? jobCost(Object.values(JOBS).find((j) => j.tier === s.job.path.length + 1)).gold : 0);
+      // 골드 나누기: 번 골드의 SOCK_SHARE는 홈·보석·룬 저금, 나머지는 강화 (한쪽이 다 가져가지 않게)
+      const jobRes = s.job.path.length < 3 ? jobCost(Object.values(JOBS).find((j) => j.tier === s.job.path.length + 1)).gold : 0;
+      if (SOCKETS) { sockFund += SOCK_SHARE * Math.max(0, s.hero.gold - lastGold); sockFund = Math.min(sockFund, s.hero.gold); }
+      if (ENHANCE) spendGold(now, sockFund);
+      if (SOCKETS) { const g0 = s.hero.gold; useSockets(now, jobRes); sockFund = Math.max(0, sockFund - (g0 - s.hero.gold)); }
+      lastGold = s.hero.gold;
       equipBest(now);
     }
   }
