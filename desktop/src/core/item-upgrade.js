@@ -7,7 +7,7 @@
 import { RAID_GEAR_MULT } from './constants.js';
 import { MOD_DEFS } from './mods.js';
 import {
-  KEY_RANGE, tierRange, bestTier, itemPower, roundVal, uniqueById, SET_PIECES, jobWeaponOf, itemLevelOf,
+  ITEM_POWER, KEY_RANGE, tierRange, bestTier, itemPower, roundVal, uniqueById, SET_PIECES, jobWeaponOf, itemLevelOf,
 } from './item-db.js';
 
 /** 저장 버전 1의 옵션 표 */
@@ -145,5 +145,30 @@ export function upgradeLegacyItems(s) {
   for (const it of s.inventory || []) upgradeLegacyItem(it);
   for (const l of (s.auction && s.auction.listings) || []) if (l && l.item) upgradeLegacyItem(l.item);
   for (const m of (s.auction && s.auction.mailbox) || []) if (m && m.item) upgradeLegacyItem(m.item);
+  return s;
+}
+
+/**
+ * 저장 버전 2 → 3: 홈(룬 · 보석 · 룬워드)이 들어오면서 장비 자체 능력치 · 옵션을 장비 힘 배율(ITEM_POWER)만큼 낮춘다.
+ * 관리자가 손으로 만든 장비는 그대로 둔다.
+ */
+export function nerfItemForSockets(it) {
+  if (!it || it.source === 'admin' || it.nerfed) return it;
+  for (const k of ['atk', 'def', 'hp', 'luck']) {
+    const v = Number(it[k]) || 0;
+    if (v > 0) it[k] = Math.max(1, Math.round(v * ITEM_POWER));
+  }
+  for (const m of it.mods || []) {
+    if (!Number.isFinite(m.v) || !MOD_DEFS[m.k]) continue;
+    const v = m.v * ITEM_POWER;
+    m.v = Number.isInteger(m.v) ? Math.max(1, Math.round(v)) : Math.max(0.1, Math.round(v * 10) / 10);
+  }
+  it.nerfed = 1;
+  return it;
+}
+export function nerfItemsForSockets(s) {
+  for (const it of s.inventory || []) nerfItemForSockets(it);
+  for (const l of (s.auction && s.auction.listings) || []) if (l && l.item) nerfItemForSockets(l.item);
+  for (const m of (s.auction && s.auction.mailbox) || []) if (m && m.item) nerfItemForSockets(m.item);
   return s;
 }

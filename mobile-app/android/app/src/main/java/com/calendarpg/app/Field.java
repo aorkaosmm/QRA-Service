@@ -196,6 +196,8 @@ final class Field {
     /** 지금 사냥터 단계 (field-sync.js 의 stageForField): 몬스터 3종 · 보스 · 처치 수 · 동전 값 · 배경 색 */
     static final class StageInfo {
         int n = 1, level = 1, kills, target = 67200, coin = 1, coinCap = 60;
+        /** 장비 성장 점수가 모자라 보스가 잠겨 있나 */
+        boolean locked;
         String name = "";
         MonDef[] monsters = new MonDef[0];
         MonDef boss, summon;
@@ -211,6 +213,7 @@ final class Field {
             st.level = Math.max(1, o.optInt("level", 1));
             st.kills = Math.max(0, o.optInt("kills", 0));
             st.target = Math.max(1, o.optInt("target", st.target));
+            st.locked = o.optBoolean("locked", false);
             st.coin = Math.max(1, o.optInt("coin", 1));
             st.coinCap = Math.max(0, o.optInt("coinCap", st.coinCap));
             JSONArray ms = o.optJSONArray("monsters");
@@ -2062,7 +2065,7 @@ final class Field {
 
     /** 보스가 나올 때: 처치 수를 채웠고, 이 단계 보스를 아직 쓰러뜨리지 않았을 때 */
     boolean bossDue() {
-        return stage != null && stage.boss != null && bossDown != stageN && stageKills() >= stage.target;
+        return stage != null && stage.boss != null && !stage.locked && bossDown != stageN && stageKills() >= stage.target;
     }
 
     /** 처치 수를 채우면 경고 뒤 보스가 용사 반대편에서 들어온다. 보스가 있는 동안 다른 몬스터는 쉰다 */

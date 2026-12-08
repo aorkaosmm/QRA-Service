@@ -109,7 +109,7 @@ test('교환: 골드 · 6색 보석 → 달력조각, 하루 한도는 날이 �
   poor.hero.gold = 99999;
   poor.gems.amethyst = 4;
   for (const g of GEM_ORDER.slice(0, 5)) poor.gems[g] = 50;
-  assert.throws(() => act(poor, 'deco/exchange', { via: 'gems' }), /자수정이\(가\) 1개 더 필요해요/);
+  assert.throws(() => act(poor, 'deco/exchange', { via: 'gems' }), /자수정 조각이\(가\) 1개 더 필요해요/);
   assert.throws(() => act(poor, 'deco/exchange', { via: 'diamond' }), /교환 방법/);
 });
 

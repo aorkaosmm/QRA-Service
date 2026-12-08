@@ -148,6 +148,7 @@
 - 스토어 등록정보 · 이미지: [`docs/store/`](docs/store/) — `listing.md`(한국어 · 영어 설명), 아이콘 512, 그래픽 이미지 1024×500, 스크린샷 7장
 - 공개 페이지 (GitHub Pages, `Calendar-RPG` 브랜치의 `docs` 폴더): [개인정보처리방침](https://aorkaosmm.github.io/QRA-Service/privacy/) · [이용약관 · 운영정책](https://aorkaosmm.github.io/QRA-Service/terms/) · [계정 삭제](https://aorkaosmm.github.io/QRA-Service/delete-account/)
 - 채팅 신고 · 차단: 서버에 [`server/supabase/migrations/20261210000000_safety.sql`](server/supabase/migrations/20261210000000_safety.sql) 실행
+- 용사 이름 중복 금지: 서버에 [`server/supabase/migrations/20261211000000_unique_names.sql`](server/supabase/migrations/20261211000000_unique_names.sql) 실행 (이미 겹친 이름은 두 번째 계정부터 `이름#xxxx` 로 바뀜)
 - Play 업로드 키: GitHub Secrets `ANDROID_UPLOAD_KEYSTORE_B64` · `ANDROID_UPLOAD_STORE_PASSWORD` · `ANDROID_UPLOAD_KEY_ALIAS` · `ANDROID_UPLOAD_KEY_PASSWORD` 가 있으면 AAB 를 그 키로 서명 (APK 는 늘 공개 테스트 키)
 - 버전: 출시 기준 1.0.0 고정, Play 버전 코드는 CI 실행 번호로 자동 증가
 - 카카오 앱 로그인(안드로이드): 저장소 변수 `KAKAO_NATIVE_APP_KEY`(네이티브 앱 키, 공개 키)를 넣으면 카카오톡 앱으로 로그인. Supabase Kakao 의 REST API Key 칸은 `REST키,네이티브키`. 키 해시는 CI 로그의 '카카오 키 해시' 줄

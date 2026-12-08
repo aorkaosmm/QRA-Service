@@ -3,10 +3,11 @@
 
 import { xpToNext, SLOT_ORDER, POWER_BANDS } from './constants.js';
 import { jobBonus, currentJob, jobSkill, classWeapon } from './jobs.js';
-import { effectiveStats, potPercents } from './forge.js';
-import { gearMods, activeSets, weaponTypeOf } from './items.js';
+import { effectiveStats, potPercents, enhOf } from './forge.js';
+import { gearMods, activeSets, weaponTypeOf, itemScore } from './items.js';
 import { jobKit, attackOf, tunedAutos, fightKit } from './skills.js';
 import { sumMods, capped } from './mods.js';
+import { fieldStage } from './field-stages.js';
 
 export function equippedItems(state) {
   const byId = new Map(state.inventory.map((it) => [it.id, it]));
@@ -120,6 +121,41 @@ export function powerFromStats(st) {
 
 export function combatPower(state) {
   return powerFromStats(heroStats(state));
+}
+
+/** 장비 점수: 장착 장비 점수(강화 · 돌파 · 각성 · 옵션 · 홈 · 보석 · 룬워드 포함)의 합 */
+export function gearScore(state) {
+  let sum = 0;
+  for (const slot of SLOT_ORDER) {
+    const id = state.hero.equipment[slot];
+    const it = id ? state.inventory.find((x) => x.id === id) : null;
+    if (it) sum += itemScore(it);
+  }
+  return Math.round(sum);
+}
+
+/**
+ * 장비 성장 점수: 장착 장비를 얼마나 키웠나 (단계 보스 조건)
+ * 강화 1단계 = 1 · 돌파 1번 = 3 · 각성 1단계 = 5 · 채운 홈 1개 = 2 (상급 보석 +1 · 완벽한 보석 +2) · 룬워드 = 룬 수 × 3
+ */
+export function growthScore(state) {
+  let sum = 0;
+  for (const slot of SLOT_ORDER) {
+    const id = state.hero.equipment[slot];
+    const it = id ? state.inventory.find((x) => x.id === id) : null;
+    if (!it) continue;
+    const e = enhOf(it);
+    sum += e.lv + 3 * e.breaks + 5 * e.awaken;
+    for (const x of it.sockets || []) if (x) sum += 2 + (x.t === 'gem' ? x.tier - 1 : 0);
+    if (it.rw) sum += 3 * (it.sockets || []).length;
+  }
+  return sum;
+}
+
+/** 단계 보스가 아직 잠겨 있나: 장비 성장 점수가 그 단계 추천 점수보다 낮으면 보스가 나오지 않는다 */
+export function fieldBossLocked(state) {
+  const st = fieldStage(state.field && state.field.stage);
+  return Boolean(st.bossGrowth) && growthScore(state) < st.bossGrowth;
 }
 
 /** 전투력 단계 1~10 */

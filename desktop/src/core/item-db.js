@@ -19,7 +19,12 @@ export const CAT_LABELS = { sword: '검', bow: '활', gun: '총', staff: '지팡
 export const catOf = (slot, weaponType) => (slot === 'weapon' ? weaponType || 'sword' : slot);
 export const slotOfCat = (cat) => (WEAPON_CATS.includes(cat) ? 'weapon' : cat);
 /** 아이템 레벨 L 의 기준 힘 */
-export const itemPower = (L) => 3 + Math.max(1, L) * 1.2;
+/**
+ * 장비 힘 배율: 홈(룬 · 보석 · 룬워드)이 들어온 만큼 장비 자체 능력치 · 옵션을 낮춘 값 (성장 일정은 시뮬레이터로 맞춘다).
+ * 시뮬레이터는 globalThis.__ITEM_POWER__ 로 바꿔 볼 수 있다.
+ */
+export const ITEM_POWER = typeof globalThis !== 'undefined' && Number(globalThis.__ITEM_POWER__) > 0 ? Number(globalThis.__ITEM_POWER__) : 0.6;
+export const itemPower = (L) => (3 + Math.max(1, L) * 1.2) * ITEM_POWER;
 
 /* ── 숨은 아이템 레벨 ─────────────────────────────── */
 
@@ -141,7 +146,9 @@ export function tierRange(k, tier) {
     return [Math.max(1, Math.round(p * r.flat[0])), Math.max(1, Math.round(p * r.flat[1]))];
   }
   const u = (7 - i) / 7; // T8 = 0, T1 = 1
-  return [roundVal(k, r.t8[0] + (r.t1[0] - r.t8[0]) * u), roundVal(k, r.t8[1] + (r.t1[1] - r.t8[1]) * u)];
+  const lo = (r.t8[0] + (r.t1[0] - r.t8[0]) * u) * ITEM_POWER;
+  const hi = (r.t8[1] + (r.t1[1] - r.t8[1]) * u) * ITEM_POWER;
+  return [roundVal(k, Math.max(0.1, lo)), roundVal(k, Math.max(0.1, hi))];
 }
 
 /** 아이템 레벨 L 에서 붙을 수 있는 가장 높은 티어 */

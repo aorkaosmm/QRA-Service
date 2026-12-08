@@ -105,7 +105,7 @@ function detailHtml(state, job) {
   const kids = job.children.map((id) => JOBS[id]);
   const ready = canAfford(state, job);
   const need = JOB_LEVELS[job.tier - 1];
-  const why = state.hero.level < need ? `Lv ${need}부터 선택할 수 있어요 (지금 Lv.${state.hero.level})` : ready ? '' : '골드 · 보석이 모자라요';
+  const why = state.hero.level < need ? `Lv ${need}부터 선택할 수 있어요 (지금 Lv.${state.hero.level})` : ready ? '' : '골드 · 보석 조각이 모자라요';
   let future = '';
   if (job.tier === 1) {
     future = `<div class="section-title">${uiIcon('star', 1)} 2차 전직 <span class="muted">Lv ${JOB_LEVELS[1]}</span> · 3차 전직 <span class="muted">Lv ${JOB_LEVELS[2]}</span></div>
@@ -230,7 +230,7 @@ export function openJobs(ctx, pickId = null) {
         <p class="muted small">버튼을 누르면 그 직업과 앞으로 갈 수 있는 전직을 보여 줘요.</p>`
         : '<div class="job-max">최종 3차 전직을 마쳤어요!</div>'}
       <details class="job-all"><summary>${uiIcon('crown', 1)} 전체 직업 (84개)</summary>${treeHtml(path)}</details>
-      <p class="muted small">전직 비용: 1차 300G · 2차 2,000G + 직업 보석 30 · 3차 10,000G + 직업 보석 100 + 다른 보석 각 20. 직업 보석 = 전사 루비 · 궁수 에메랄드 · 거너 호박석 · 마법사 자수정 (요일 던전·경매장에서 모아요)</p>`;
+      <p class="muted small">전직 비용: 1차 300G · 2차 2,000G + 직업 보석 조각 30 · 3차 10,000G + 직업 보석 조각 100 + 다른 조각 각 20. 직업 보석 조각 = 전사 루비 · 궁수 에메랄드 · 거너 호박석 · 마법사 자수정 (요일 던전·경매장에서 모아요)</p>`;
     reset.style.display = tier ? '' : 'none';
     reset.textContent = `직업 초기화 (${fmt(JOB_RESET_GOLD * tier)}G)`;
     bindPreviews(body);

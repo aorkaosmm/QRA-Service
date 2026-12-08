@@ -4,6 +4,7 @@ import {
   FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, fieldProgress,
 } from '../../../core/field-stages.js';
 import { fieldRate } from '../../../core/engine.js';
+import { growthScore } from '../../../core/progression.js';
 import { uiIcon, mobIcon } from '../../shared/sprite-canvas.js';
 import { esc } from '../ui.js';
 
@@ -41,6 +42,11 @@ function fieldStatus(ctx) {
   const fp = fieldProgress(ctx.state);
   const st = fp.stage;
   const ratio = fp.kills / st.target;
+  const gs = growthScore(ctx.state);
+  const cpNote = st.bossGrowth ? ` · 보스 조건 장비 성장 <b class="${gs >= st.bossGrowth ? 'ok' : 'no'}">${fmt(gs)} / ${fmt(st.bossGrowth)}</b>` : '';
+  if (fp.bossReady && st.bossGrowth && gs < st.bossGrowth) {
+    return { ratio, ready: false, html: `<b class="hot">보스가 기다려요</b> · 처치 수는 채웠지만 장비가 약해요 (기다리는 동안 사냥 경험치 10%, 다음 사냥터 권장 레벨부터는 0)${cpNote}<br><span class="muted small">장비 성장 = 강화 단계 + 돌파 ×3 + 각성 ×5 + 채운 홈 ×2(+보석 등급) + 룬워드. 대장간에서 장비를 키우면 「${esc(st.boss.name)}」${josaIGa(st.boss.name)} 나타나요</span>` };
+  }
   if (fp.bossReady) {
     const nm = st.boss.name;
     const after = st.n < FIELD_MAX_STAGE ? `쓰러뜨리면 ${st.n + 1}단계로 넘어가요` : '쓰러뜨리면 보상 상자를 받고 다시 도전해요';
@@ -51,7 +57,7 @@ function fieldStatus(ctx) {
   const r = fieldRate(ctx.state);
   const eta = r.kpm > 0 ? `지금 속도로 약 ${span((left / r.kpm) * 60)}` : '';
   const pace = `<br><span class="muted small">1분 피해 ${fmt(r.dpm)} · 1분에 ${r.kpm.toFixed(1)}마리 · ${fmt(r.gpm)}G — 앱을 꺼 둬도 이 속도로 사냥해요. 용사가 화면에서 더 많이 잡으면 그만큼 더 쳐 줘요</span>`;
-  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(st.target)}마리 · 남은 ${fmt(left)}마리${eta ? ` (${eta})` : ''}${pace}` };
+  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(st.target)}마리 · 남은 ${fmt(left)}마리${eta ? ` (${eta})` : ''}${cpNote}${pace}` };
 }
 
 function fieldCard(ctx) {
@@ -114,7 +120,7 @@ let timer = null;
 export const fieldView = {
   signature(ctx) {
     const fp = fieldProgress(ctx.state);
-    return JSON.stringify([fp.stage.n, fp.bossReady, fp.best, fp.clears, ui(ctx).view || 0]);
+    return JSON.stringify([fp.stage.n, fp.bossReady, fp.best, fp.clears, ui(ctx).view || 0, fp.stage.bossGrowth && growthScore(ctx.state) >= fp.stage.bossGrowth]);
   },
   render(ctx) {
     clearInterval(timer);

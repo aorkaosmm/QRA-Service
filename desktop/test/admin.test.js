@@ -209,8 +209,8 @@ test('장비 만들기: 능력치를 직접 주면 그 값, 가방이 가득 차
 });
 
 test('기준 능력치는 드롭 장비 능력치 범위의 가운데 값', () => {
-  assert.deepEqual(baseItemStats({ slot: 'weapon', rarity: 'legendary', level: 10 }), { atk: 54, def: 0, hp: 0, luck: 8 });
-  assert.deepEqual(baseItemStats({ slot: 'armor', rarity: 'common', level: 1 }), { atk: 0, def: 3, hp: 12, luck: 0 });
+  assert.deepEqual(baseItemStats({ slot: 'weapon', rarity: 'legendary', level: 10 }), { atk: 32, def: 0, hp: 0, luck: 5 });
+  assert.deepEqual(baseItemStats({ slot: 'armor', rarity: 'common', level: 1 }), { atk: 0, def: 2, hp: 9, luck: 0 });
   // 무작위 장비(바탕 · 옵션에 따라 흔들림)의 평균이 기준 근처
   const b = baseItemStats({ slot: 'helmet', rarity: 'epic', level: 40 });
   let def = 0;

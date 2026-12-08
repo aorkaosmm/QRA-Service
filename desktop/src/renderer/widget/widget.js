@@ -637,11 +637,22 @@ async function main() {
           e.preventDefault();
           const name = input.value.trim();
           if (name.length < 2) { err.textContent = tr('nick.short'); return; }
-          const r = await ctx.act('hero/rename', { name });
-          if (!r || !r.ok) { err.textContent = (r && r.error) || tr('nick.short'); return; }
+          // 이름은 서버 전체에서 하나뿐: 서버가 먼저 이름을 잡아 준 뒤에 기기 저장에 쓴다
           const auth = getAuth();
           const se = auth.session && auth.session();
-          if (auth.cloud && se && se.uid) auth.rest(`/rest/v1/profiles?id=eq.${encodeURIComponent(se.uid)}`, { method: 'PATCH', body: { hero_name: name } }).catch(() => {});
+          if (auth.cloud && se && se.uid) {
+            const btn = el.querySelector('button[type=submit]');
+            btn.disabled = true;
+            let res = null;
+            try { res = await auth.rest('/rest/v1/rpc/claim_hero_name', { method: 'POST', body: { p_name: name } }); } catch { res = null; }
+            btn.disabled = false;
+            if (!res || !res.ok) {
+              err.textContent = !res ? tr('nick.offline') : res.reason === 'taken' ? tr('nick.taken') : res.reason === 'reserved' ? tr('nick.reserved') : tr('nick.short');
+              return;
+            }
+          }
+          const r = await ctx.act('hero/rename', { name });
+          if (!r || !r.ok) { err.textContent = (r && r.error) || tr('nick.short'); return; }
           close();
           resolve(name);
         });
@@ -673,7 +684,18 @@ async function main() {
         if (box) box.textContent = syncStatusText(ctx);
       },
     });
-    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => testGrant()).then(() => { if (ctx.live) ctx.live.start(); maybeTutorial(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
+    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => syncHeroName()).then(() => testGrant()).then(() => { if (ctx.live) ctx.live.start(); maybeTutorial(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
+  }
+  /** 서버에 정해진 용사 이름(겹치지 않게 정리된 이름)을 기기 저장에 맞춘다 */
+  async function syncHeroName() {
+    const auth = getAuth();
+    const se = auth.session && auth.session();
+    if (!auth.cloud || !se || !se.uid) return;
+    try {
+      const rows = await auth.rest(`/rest/v1/profiles?select=hero_name&id=eq.${encodeURIComponent(se.uid)}`);
+      const nm = rows && rows[0] && rows[0].hero_name;
+      if (nm && nm !== '용사' && nm !== ctx.state.profile.name) await ctx.act('hero/rename', { name: nm });
+    } catch { /* 오프라인: 다음 접속 때 */ }
   }
   /** 처음 입장 튜토리얼 (한 번만: 계정 저장의 profile.tutorialDone). 설정 › 계정에서 다시 보기 */
   function startTutorial() {
@@ -696,7 +718,7 @@ async function main() {
     if (!r || !r.ok) return;
     await new Promise((done) => openModal(`<div class="test-grant"><div class="tg-badge">TEST</div><h3>현재 TEST 기간입니다.</h3>
       <p>재화를 지급합니다.</p>
-      <ul class="tg-list"><li>골드 · 보석 · 달력조각 무제한</li><li>레벨 ${TEST_GRANT.level} (만렙)</li><li>레이드 입장권 ${TEST_GRANT.raidTickets}장</li></ul>
+      <ul class="tg-list"><li>골드 · 보석 조각 · 달력조각 무제한</li><li>레벨 ${TEST_GRANT.level} (만렙)</li><li>레이드 입장권 ${TEST_GRANT.raidTickets}장</li></ul>
       <p class="muted small">전직 · 대장간 · 달력 꾸미기 · 경매장 · 던전 무엇이든 마음껏 해 보세요. 전직은 직업 창의 '직업 초기화'로 몇 번이든 다시 고를 수 있어요.</p>
       <button type="button" class="btn primary block" data-a="ok">확인</button></div>`, (el, close) => {
       el.querySelector('[data-a=ok]').addEventListener('click', () => close());

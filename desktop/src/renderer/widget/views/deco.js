@@ -30,7 +30,7 @@ function wallet(ctx) {
       <div class="dw-row">
         ${uiIcon('piece', 3)}
         <div class="dw-num"><div class="lbl">달력조각</div><div class="num">${fmt(d.pieces)}</div></div>
-        <div class="dw-hint">골드 · 보석을 하루에 조금씩 바꿔<br>달력을 꾸며요. 아주 천천히 모여요</div>
+        <div class="dw-hint">골드 · 보석 조각을 하루에 조금씩 바꿔<br>달력을 꾸며요. 아주 천천히 모여요</div>
       </div>
       <div class="bar gold" title="모은 꾸미기 (조각 값 기준)"><i style="width:${pct}%"></i><span>모은 꾸미기 ${fmt(got)} / ${fmt(DECO_TOTAL_PRICE)} 조각어치 (${pct}%)</span></div>
     </div>`;
@@ -57,7 +57,7 @@ function exchange(ctx) {
     <div class="shop-item deco-ex">
       <div class="ico gems6">${GEM_ORDER.map((k) => gemIcon(k, 1)).join('')}</div>
       <div class="info">
-        <div class="nm">6색 보석 ${m.each}개씩 → ${uiIcon('piece', 1)} 1개</div>
+        <div class="nm">6색 보석 조각 ${m.each}개씩 → ${uiIcon('piece', 1)} 1개</div>
         <div class="ds">오늘 남은 교환 <b class="${ml ? '' : 'no'}">${ml} / ${m.perDay}</b>번</div>
         <div class="ds fg-cost">${have}</div>
       </div>

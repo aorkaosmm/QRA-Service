@@ -9,7 +9,7 @@ import { openItemDetail } from '../forms.js';
 import { sfx } from '../../shared/sfx.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
-const CATS = [['all', '전체'], ...SLOT_ORDER.map((s) => [s, SLOTS[s].label]), ['gem', '보석']];
+const CATS = [['all', '전체'], ...SLOT_ORDER.map((s) => [s, SLOTS[s].label]), ['gem', '보석 조각']];
 const SORTS = { price: '낮은 가격', '-price': '높은 가격', level: '높은 레벨' };
 
 function au(ctx) {
@@ -124,8 +124,8 @@ function sellTab(ctx) {
     <div class="muted small au-note">등록비 ${Math.round(AUCTION.feeRate * 100)}%(최소 ${AUCTION.minFee}G) · 팔리면 수수료 ${Math.round(AUCTION.commission * 100)}%를 뺀 금액이 정산함으로 · 등록 ${s.auction.listings.length}/${AUCTION.maxListings}</div>
     <div class="section-title">${uiIcon('bag', 1)} 장비 (장착·잠금 제외)</div>
     ${grid ? `<div class="inv-grid">${grid}</div>` : '<div class="empty">올릴 수 있는 장비가 없어요.</div>'}
-    <div class="section-title">${gemIcon('ruby', 1)} 보석</div>
-    ${gems ? `<ul class="au-list">${gems}</ul>` : '<div class="empty">보석이 없어요. 요일 던전에서 모아요.</div>'}`;
+    <div class="section-title">${gemIcon('ruby', 1)} 보석 조각</div>
+    ${gems ? `<ul class="au-list">${gems}</ul>` : '<div class="empty">보석 조각이 없어요. 요일 던전에서 모아요.</div>'}`;
 }
 
 function openSellModal(ctx, { item = null, gem = null }) {
@@ -307,7 +307,7 @@ export const auctionActions = {
     const ev = res.ok && res.events.find((x) => x.type === 'auctionClaim');
     if (ev) {
       sfx('coin');
-      toast(`정산함: ${ev.gold ? `+${fmt(ev.gold)}G ` : ''}${ev.items ? `장비 ${ev.items}개 ` : ''}${ev.gems ? `보석 ${ev.gems}개` : ''}${ev.left ? ` (가방이 가득 차서 ${ev.left}개 남음)` : ''}`);
+      toast(`정산함: ${ev.gold ? `+${fmt(ev.gold)}G ` : ''}${ev.items ? `장비 ${ev.items}개 ` : ''}${ev.gems ? `보석 조각 ${ev.gems}개` : ''}${ev.left ? ` (가방이 가득 차서 ${ev.left}개 남음)` : ''}`);
     }
   },
 };

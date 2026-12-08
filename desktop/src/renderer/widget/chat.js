@@ -336,7 +336,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
           push('system', null, `필드 보스 딜 ${ev.rank}위! (${ev.reward.label} 보상)`);
           break;
         case 'dungeonResult':
-          if (ev.count) push('system', null, `${ev.name}에서 보석 ${ev.count}개를 모았어요`);
+          if (ev.count) push('system', null, `${ev.name}에서 보석 조각 ${ev.count}개를 모았어요`);
           break;
         case 'party':
           if (ev.action === 'join') {

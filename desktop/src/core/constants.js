@@ -1,6 +1,6 @@
 // 게임 밸런스·분류 상수. 메인 프로세스, 렌더러, (향후) 모바일·서버가 함께 쓰는 순수 데이터.
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** 임무 분류 */
 export const CATEGORIES = {
@@ -94,14 +94,14 @@ export function xpToNext(level) {
 
 /* ── 던전 · 레이드 · 랭킹 ─────────────────────────────── */
 
-/** 보석 6색 (요일 던전 재화) */
+/** 보석 6색. label = 보상으로 받는 보석 조각 이름, name = 홈에 박는 보석 이름 (sockets.js) */
 export const GEMS = {
-  ruby:     { key: 'ruby',     label: '루비',     color: '#ff4d6d', shade: '#b82a48', light: '#ffc2cf' },
-  amber:    { key: 'amber',    label: '호박석',   color: '#ff9f43', shade: '#c2621a', light: '#ffd9b0' },
-  topaz:    { key: 'topaz',    label: '토파즈',   color: '#ffd447', shade: '#c28a14', light: '#fff3a8' },
-  emerald:  { key: 'emerald',  label: '에메랄드', color: '#4cd98a', shade: '#21875a', light: '#b8f5d2' },
-  sapphire: { key: 'sapphire', label: '사파이어', color: '#4a9dff', shade: '#2763c4', light: '#bfe0ff' },
-  amethyst: { key: 'amethyst', label: '자수정',   color: '#b46cff', shade: '#6c3fc1', light: '#e1ccff' },
+  ruby:     { key: 'ruby',     label: '루비 조각', name: '루비',     color: '#ff4d6d', shade: '#b82a48', light: '#ffc2cf' },
+  amber:    { key: 'amber',    label: '호박석 조각', name: '호박석',   color: '#ff9f43', shade: '#c2621a', light: '#ffd9b0' },
+  topaz:    { key: 'topaz',    label: '토파즈 조각', name: '토파즈',   color: '#ffd447', shade: '#c28a14', light: '#fff3a8' },
+  emerald:  { key: 'emerald',  label: '에메랄드 조각', name: '에메랄드', color: '#4cd98a', shade: '#21875a', light: '#b8f5d2' },
+  sapphire: { key: 'sapphire', label: '사파이어 조각', name: '사파이어', color: '#4a9dff', shade: '#2763c4', light: '#bfe0ff' },
+  amethyst: { key: 'amethyst', label: '자수정 조각', name: '자수정',   color: '#b46cff', shade: '#6c3fc1', light: '#e1ccff' },
 };
 export const GEM_ORDER = ['ruby', 'amber', 'topaz', 'emerald', 'sapphire', 'amethyst'];
 

@@ -11,7 +11,7 @@ export const PIECE_LABEL = '달력조각';
  */
 export const DECO_EXCHANGE = {
   gold: { key: 'gold', label: '골드', gold: 2500, perDay: 3 },
-  gems: { key: 'gems', label: '6색 보석', each: 5, perDay: 2 },
+  gems: { key: 'gems', label: '6색 보석 조각', each: 5, perDay: 2 },
 };
 /** 퍼펙트 데이(그날 일일임무 모두 완료)마다 받는 조각 */
 export const PERFECT_DAY_PIECES = 1;

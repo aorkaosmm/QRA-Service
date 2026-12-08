@@ -10,14 +10,18 @@ import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
 import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf, baseItemStats, raidItem as makeRaidItem, jobWeaponItem } from './items.js';
 import { botKit } from './skills.js';
-import { upgradeLegacyItems } from './item-upgrade.js';
+import { upgradeLegacyItems, nerfItemsForSockets } from './item-upgrade.js';
 import { ILVL_MAX } from './item-db.js';
+import {
+  SOCKET_MAX, socketsOf, socketCost, socketClearCost, cantAddSocket, RUNES, RUNE_IDS, runeUpgradeCost, nextRune,
+  stageRuneMax, RUNE_DROP_CHANCE, rollRune, GEM_TIERS, GEM_FAIL_LOSS, gemName, emptyGemStones, matchRuneword,
+} from './sockets.js';
 import { FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, xpPerKill } from './field-stages.js';
 import { killsPerMinuteByDamage } from './idle-hunt.js';
 import {
   JOBS, JOB_LEVELS, JOB_RESET_GOLD, WEAPON_LABELS, WEAPON_TYPES, currentJob, classWeapon, jobCost, jobSkill, jobPathName,
 } from './jobs.js';
-import { heroStats, addXp, removeXp, combatPower, powerBand } from './progression.js';
+import { heroStats, addXp, removeXp, combatPower, powerBand, fieldBossLocked } from './progression.js';
 import {
   fieldBossWindow, fieldBossRoom, simulateFieldBoss, raidBoss, simulateRaid, raidWeights,
   dayDungeonFor, dungeonGems, randomGems,
@@ -183,6 +187,8 @@ export function migrate(raw, now = Date.now()) {
     stats: { ...base.stats, ...(raw.stats || {}) },
     daily: { ...base.daily, ...(raw.daily || {}) },
     gems: { ...base.gems, ...(raw.gems || {}) },
+    runes: cleanRunes(raw.runes),
+    gemStones: cleanGemStones(raw.gemStones),
     raid: { ...base.raid, ...(raw.raid || {}) },
     dungeon: { ...base.dungeon, ...(raw.dungeon || {}) },
     fieldBoss: { ...base.fieldBoss, ...(raw.fieldBoss || {}) },
@@ -225,6 +231,12 @@ export function migrate(raw, now = Date.now()) {
     s.auction.listings = structuredClone(s.auction.listings);
     s.auction.mailbox = structuredClone(s.auction.mailbox);
     upgradeLegacyItems(s);
+  } else if (Number(raw.version) < 3) {
+    // 저장 버전 2 → 3: 홈 시스템이 들어오며 장비 자체 능력치 · 옵션을 낮춘다 (한 번만)
+    s.inventory = structuredClone(s.inventory);
+    s.auction.listings = structuredClone(s.auction.listings);
+    s.auction.mailbox = structuredClone(s.auction.mailbox);
+    nerfItemsForSockets(s);
   }
   s.field.stage = clampInt(s.field.stage, 1, FIELD_MAX_STAGE);
   s.field.kills = clampInt(s.field.kills, 0, fieldStage(s.field.stage).target);
@@ -484,6 +496,107 @@ const HANDLERS = {
     pushLog(s, c.now, { kind: 'shop', text: `${prod.label} 구매 (-${prod.price}G)` });
     c.events.push({ type: 'potion' });
   },
+  /* 홈: 골드로 뚫기 · 룬 / 보석 박기 · 비우기 */
+  'socket/add'(s, p, c) {
+    const it = findItem(s, p.id);
+    if (!SOCKET_MAX[it.slot]) throw new ActionError('이 부위에는 홈을 뚫을 수 없어요.');
+    const why = cantAddSocket(it);
+    if (why) throw new ActionError(why);
+    const cost = socketCost(it);
+    spendGold(s, cost);
+    it.sockets = [...socketsOf(it), null];
+    s.stats.socketsMade = (s.stats.socketsMade || 0) + 1;
+    pushLog(s, c.now, { kind: 'forge', text: `${it.name}에 홈 뚫기 (${it.sockets.length}홈, -${cost.toLocaleString('ko-KR')}G)` });
+    c.events.push({ type: 'socket', action: 'add', id: it.id, count: it.sockets.length, gold: cost });
+  },
+  'socket/insert'(s, p, c) {
+    const it = findItem(s, p.id);
+    const so = socketsOf(it);
+    const idx = so.indexOf(null);
+    if (idx < 0) throw new ActionError(so.length ? '빈 홈이 없어요.' : '먼저 홈을 뚫어 주세요.');
+    let put;
+    if (p.kind === 'rune') {
+      const r = RUNES[p.rune];
+      if (!r) throw new ActionError('어떤 룬인지 골라 주세요.');
+      if (!(s.runes[r.id] > 0)) throw new ActionError(`${r.name}이(가) 없어요.`);
+      if (s.hero.level < r.lv) throw new ActionError(`${r.name}은(는) 레벨 ${r.lv}부터 박을 수 있어요.`);
+      s.runes[r.id] -= 1;
+      if (!s.runes[r.id]) delete s.runes[r.id];
+      put = { t: 'rune', id: r.id };
+    } else if (p.kind === 'gem') {
+      const tier = clampInt(p.tier, 1, 3);
+      if (!GEM_ORDER.includes(p.color)) throw new ActionError('어떤 보석인지 골라 주세요.');
+      if (!(s.gemStones[p.color][tier - 1] > 0)) throw new ActionError(`${gemName(p.color, tier)}이(가) 없어요.`);
+      s.gemStones[p.color][tier - 1] -= 1;
+      put = { t: 'gem', color: p.color, tier };
+    } else throw new ActionError('룬이나 보석을 골라 주세요.');
+    const next = [...so];
+    next[idx] = put;
+    it.sockets = next;
+    let rw = null;
+    if (!next.includes(null)) {
+      rw = matchRuneword(it);
+      if (rw) {
+        it.rw = rw.id;
+        it.rwBase = it.name;
+        it.name = `${rw.name} · ${it.name}`;
+      }
+    }
+    pushLog(s, c.now, { kind: 'forge', text: rw ? `룬워드 「${rw.name}」 완성! (${it.rwBase})` : `${it.name}에 ${put.t === 'rune' ? RUNES[put.id].name : gemName(put.color, put.tier)} 박기` });
+    c.events.push({ type: 'socket', action: 'insert', id: it.id, put, runeword: rw ? rw.id : null });
+  },
+  'socket/clear'(s, p, c) {
+    const it = findItem(s, p.id);
+    const so = socketsOf(it);
+    if (!so.some(Boolean) && !it.rw) throw new ActionError('비울 것이 없어요.');
+    const cost = socketClearCost(it);
+    spendGold(s, cost);
+    it.sockets = so.map(() => null);
+    if (it.rw) {
+      it.name = it.rwBase || it.name;
+      delete it.rw;
+      delete it.rwBase;
+    }
+    pushLog(s, c.now, { kind: 'forge', text: `${it.name}의 홈 비우기 (안의 룬 · 보석은 사라짐, -${cost.toLocaleString('ko-KR')}G)` });
+    c.events.push({ type: 'socket', action: 'clear', id: it.id, gold: cost });
+  },
+  /* 룬 합성: 같은 룬 3개 + 골드 (N 이상은 보석도) → 다음 룬 */
+  'rune/upgrade'(s, p, c) {
+    const r = RUNES[p.rune];
+    if (!r) throw new ActionError('어떤 룬인지 골라 주세요.');
+    const to = nextRune(r.id);
+    if (!to) throw new ActionError('가장 높은 룬이에요.');
+    const cost = runeUpgradeCost(r.id);
+    if ((s.runes[r.id] || 0) < cost.runes) throw new ActionError(`${r.name}이(가) ${cost.runes - (s.runes[r.id] || 0)}개 더 필요해요.`);
+    if (cost.gem && s.gemStones[cost.gem.color][cost.gem.tier - 1] < 1) throw new ActionError(`${gemName(cost.gem.color, cost.gem.tier)}이(가) 1개 필요해요.`);
+    spendGold(s, cost.gold);
+    if (cost.gem) s.gemStones[cost.gem.color][cost.gem.tier - 1] -= 1;
+    s.runes[r.id] -= cost.runes;
+    if (!s.runes[r.id]) delete s.runes[r.id];
+    s.runes[to] = (s.runes[to] || 0) + 1;
+    pushLog(s, c.now, { kind: 'forge', text: `${r.name} ${cost.runes}개 → ${RUNES[to].name} (-${cost.gold.toLocaleString('ko-KR')}G)` });
+    c.events.push({ type: 'runeUpgrade', from: r.id, to, gold: cost.gold });
+  },
+  /* 보석 만들기: 조각 10 → 보석, 보석 10 → 상급(실패 10%), 상급 10 → 완벽한(실패 20%) */
+  'gem/craft'(s, p, c) {
+    if (!GEM_ORDER.includes(p.color)) throw new ActionError('어떤 보석인지 골라 주세요.');
+    const tier = clampInt(p.tier, 1, 3);
+    const t = GEM_TIERS[tier - 1];
+    const have = tier === 1 ? s.gems[p.color] || 0 : s.gemStones[p.color][tier - 2];
+    const from = tier === 1 ? GEMS[p.color].label : gemName(p.color, tier - 1);
+    if (have < t.need) throw new ActionError(`${from}이(가) ${t.need - have}개 더 필요해요.`);
+    spendGold(s, t.gold);
+    s.stats.gemCrafts = (s.stats.gemCrafts || 0) + 1;
+    const rng = createRng(`${s.profile.seed}|gemcraft|${s.stats.gemCrafts}`);
+    const ok = !(t.fail > 0 && rng.chance(t.fail));
+    const used = ok ? t.need : GEM_FAIL_LOSS;
+    if (tier === 1) s.gems[p.color] -= used;
+    else s.gemStones[p.color][tier - 2] -= used;
+    if (ok) s.gemStones[p.color][tier - 1] += 1;
+    const name = gemName(p.color, tier);
+    pushLog(s, c.now, { kind: 'forge', text: ok ? `${name} 만들기 성공 (-${t.gold.toLocaleString('ko-KR')}G)` : `${name} 만들기 실패… ${from} ${used}개를 잃었어요.` });
+    c.events.push({ type: 'gemCraft', color: p.color, tier, ok, lost: ok ? 0 : used, gold: t.gold });
+  },
   /* 달력 꾸미기: 골드 · 보석 → 달력조각 (하루 한도), 조각으로 꾸미기 사기 · 쓰기 */
   'deco/exchange'(s, p, c) {
     const via = p.via;
@@ -571,7 +684,7 @@ const HANDLERS = {
         fieldLootEvent(s, c, acc);
       }
     }
-    if (Number(p.boss) === f.stage && f.kills >= fieldStage(f.stage).target) clearFieldStage(s, c);
+    if (Number(p.boss) === f.stage && f.kills >= fieldStage(f.stage).target && !fieldBossLocked(s)) clearFieldStage(s, c);
   },
 
 
@@ -1412,6 +1525,37 @@ function cleanDeco(raw) {
   return out;
 }
 
+/* ── 홈 · 룬 · 보석 ─────────────────────────────── */
+
+function cleanRunes(raw) {
+  const out = {};
+  for (const id of RUNE_IDS) {
+    const n = Math.floor(Number(raw && raw[id]) || 0);
+    if (n > 0) out[id] = n;
+  }
+  return out;
+}
+function cleanGemStones(raw) {
+  const out = emptyGemStones();
+  for (const g of GEM_ORDER) for (let t = 0; t < 3; t++) out[g][t] = Math.max(0, Math.floor(Number(raw && raw[g] && raw[g][t]) || 0));
+  return out;
+}
+function addRunes(s, ids) {
+  for (const id of ids) s.runes[id] = (s.runes[id] || 0) + 1;
+  s.stats.runesFound = (s.stats.runesFound || 0) + ids.length;
+}
+/** 룬 n개 뽑기 (단계 최고 룬 기준, 아래로 span 단계까지) */
+function rollRunes(rng, n, maxRank, span) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(rollRune(rng, maxRank, maxRank - span));
+  return out;
+}
+const runeText = (ids) => {
+  const cnt = {};
+  for (const id of ids) cnt[id] = (cnt[id] || 0) + 1;
+  return Object.entries(cnt).map(([id, n]) => `${RUNES[id].name}${n > 1 ? ` ×${n}` : ''}`).join(', ');
+};
+
 function spendGold(s, amount) {
   if (s.hero.gold < amount) throw new ActionError(`골드가 부족해요. (${amount - s.hero.gold}G 더 필요)`);
   s.hero.gold -= amount;
@@ -1428,6 +1572,8 @@ function pushLog(s, at, entry) {
 function adventureDefaults(today) {
   return {
     gems: Object.fromEntries(GEM_ORDER.map((k) => [k, 0])),
+    runes: {},
+    gemStones: emptyGemStones(),
     raid: { tickets: RAID.startTickets, day: today, clears: 0, session: null },
     dungeon: { day: today, usedSec: 0, activeSince: null, frac: 0, count: 0, kills: 0, killMin: [] },
     fieldBoss: { day: null, enteredAt: null, enteredSec: 0, cp: 0, party: [], result: null },
@@ -1448,6 +1594,8 @@ function fieldItemLevel(s) {
 export const ACCRUE_MAX_MIN = 30 * 24 * 60;
 /** 단계 보스를 이 시간(분) 안에 쓰러뜨릴 수 있으면 자동으로 이긴다 (화면 보스전 제한 시간과 같은 몫) */
 export const FIELD_BOSS_AUTO_MIN = 5;
+/** 단계 보스가 기다리는 동안(처치 목표를 채운 뒤) 처치 경험치 배율 */
+export const WAITING_XP = 0.1;
 /** 처치 한 마리 동전 수 (화면 필드의 평균: 1~2닢 + 가끔 왕 · 금빛) */
 export const COINS_PER_KILL = 1.5;
 
@@ -1497,12 +1645,17 @@ function creditFieldKills(s, c, k, acc) {
   const f = s.field;
   const st = fieldStage(f.stage);
   acc.kills += k;
+  // 처치 목표를 넘긴 몫(단계 보스가 기다리는 동안)은 경험치를 10%만, 다음 단계 권장 레벨에 닿으면 0:
+  // 장비를 키우지 않고 낮은 단계에 머물며 레벨만 올리는 것을 막는다
+  const capLv = st.n < FIELD_MAX_STAGE ? fieldStage(st.n + 1).level : st.level + 20;
+  const waitXp = s.hero.level < capLv ? WAITING_XP : 0;
+  const over = Math.max(0, f.kills + k - st.target) - Math.max(0, f.kills - st.target);
   f.kills = Math.min(st.target, f.kills + k);
   const totalBefore = f.total || 0;
   f.total = totalBefore + k;
   s.stats.slimesDefeated += k;
   // 경험치 (소수는 모아 두었다가 정수만)
-  const gain = k * xpPerKill(st) + (f.xpAcc || 0);
+  const gain = (k - over + over * waitXp) * xpPerKill(st) + (f.xpAcc || 0);
   const xpWhole = Math.floor(gain + 1e-9);
   f.xpAcc = Math.round((gain - xpWhole) * 1000) / 1000;
   if (xpWhole > 0) {
@@ -1529,12 +1682,25 @@ function creditFieldKills(s, c, k, acc) {
     acc.sold += addItem(s, c, item);
     acc.loot.push(item);
   }
+  // 룬: 처치 수 × 룬 확률 (단계 최고 룬부터 10단계 아래까지, 높을수록 드물게)
+  const runeRaw = k * RUNE_DROP_CHANCE + (f.runeFrac || 0);
+  const runeN = Math.floor(runeRaw);
+  f.runeFrac = runeRaw - runeN;
+  if (runeN > 0) {
+    const got = rollRunes(createRng(`${s.profile.seed}|frune|${totalBefore}`), Math.min(30, runeN), stageRuneMax(f.stage), 10);
+    addRunes(s, got);
+    acc.runes = (acc.runes || []).concat(got);
+  }
   // 단계 보스: 처치 목표를 채웠고 이길 수 있으면 자동으로
-  if (f.kills >= st.target && bossMinutes(s, st) <= FIELD_BOSS_AUTO_MIN) clearFieldStage(s, c);
+  if (f.kills >= st.target && !fieldBossLocked(s) && bossMinutes(s, st) <= FIELD_BOSS_AUTO_MIN) clearFieldStage(s, c);
 }
 
 function fieldLootEvent(s, c, acc) {
   if (acc.loot.length) c.events.push({ type: 'fieldLoot', items: acc.loot.slice(-3), sold: acc.sold, stage: s.field.stage, count: acc.loot.length });
+  if (acc.runes && acc.runes.length) {
+    c.events.push({ type: 'runeLoot', runes: acc.runes.slice(-10), count: acc.runes.length });
+    pushLog(s, c.now, { kind: 'rune', text: `사냥터에서 룬 획득: ${runeText(acc.runes)}` });
+  }
 }
 
 /** 단계 보스 처치: 보상 상자와 함께 다음 단계로 */
@@ -1552,7 +1718,11 @@ function clearFieldStage(s, c) {
   f.best = Math.max(f.best || 1, f.stage);
   const next = fieldStage(f.stage);
   pushLog(s, c.now, { kind: 'fieldStage', text: `사냥터 ${from}단계 보스 「${boss.name}」 처치!${f.stage !== from ? ` → ${f.stage}단계 「${next.name}」` : ''}` });
-  grant(s, c, { xp: st.bossXp, gold: st.bossGold, item, source: 'fieldStage', title: `${from}단계 보스 「${boss.name}」 처치 보상`, key: `fstage:${from}:${f.clears}` });
+  // 단계 보스 룬: 1~2개, 단계 최고 룬부터 4단계 아래까지
+  const runes = rollRunes(rng, rng.chance(0.5) ? 2 : 1, stageRuneMax(from), 4);
+  addRunes(s, runes);
+  pushLog(s, c.now, { kind: 'rune', text: `단계 보스 룬: ${runeText(runes)}` });
+  grant(s, c, { xp: st.bossXp, gold: st.bossGold, item, source: 'fieldStage', runes, title: `${from}단계 보스 「${boss.name}」 처치 보상`, key: `fstage:${from}:${f.clears}` });
   c.events.push({ type: 'fieldStage', from, to: f.stage, boss: boss.name, name: next.name, final: from === FIELD_MAX_STAGE });
 }
 
@@ -1680,8 +1850,11 @@ function grantRaidChest(s, c, tier) {
   const xp = 30 * tier;
   for (const it of items) addItem(s, c, it);
   addGems(s, gems);
-  grant(s, c, { xp, gold, source: 'raid', title: `레이드 ${tier}단계` });
-  return { items, gold, gems, xp };
+  // 룬: 40% + 단계마다 5% (사냥터 최고 단계보다 한 단계 높은 룬까지)
+  const runes = rng.chance(0.4 + 0.05 * tier) ? rollRunes(rng, 1, stageRuneMax(s.field.best || 1) + 1, 6) : [];
+  if (runes.length) addRunes(s, runes);
+  grant(s, c, { xp, gold, source: 'raid', title: `레이드 ${tier}단계`, ...(runes.length ? { runes } : {}) });
+  return { items, gold, gems, xp, runes };
 }
 
 

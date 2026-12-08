@@ -1,7 +1,7 @@
 // 작업표시줄 전투: 용사가 작업표시줄 위를 걸으며 슬라임과 싸운다.
 // 피격 시 뒤로 튕겨 나가고(넉백) 머리 위로 데미지 숫자가 떠오른다. 임무 보상은 하늘에서 상자로 떨어진다.
 import { resolveApi } from '../shared/api.js';
-import { heroStats } from '../../core/progression.js';
+import { heroStats, fieldBossLocked } from '../../core/progression.js';
 import { BATTLE, GEMS } from '../../core/constants.js';
 import { dayKey } from '../../core/dates.js';
 import {
@@ -1552,7 +1552,7 @@ function stageKills() {
 }
 
 /** 보스가 나올 때: 처치 수를 채웠고, 이 단계 보스를 아직 쓰러뜨리지 않았을 때 */
-const bossDue = () => Boolean(game.stage) && game.bossDown !== game.stageN && stageKills() >= game.stage.target;
+const bossDue = () => Boolean(game.stage) && !game.bossLocked && game.bossDown !== game.stageN && stageKills() >= game.stage.target;
 
 /** 처치 수를 채우면 경고 뒤 보스가 용사 반대편에서 들어온다. 보스가 있는 동안 다른 몬스터는 쉰다 */
 function stageBossLogic(dt) {
@@ -2455,6 +2455,8 @@ function applyState(s) {
   if (!s.settings.battleInteractive) setIgnore(true);
   // 사냥터 단계: 바뀌면(보스 처치 · 관리자) 남은 몬스터는 사라지고 새 단계 몬스터가 나온다
   const prog = fieldProgress(s);
+  // 장비 성장 점수가 모자라면 처치 수를 채워도 단계 보스가 나오지 않는다 (엔진 · 안드로이드 필드와 같은 규칙)
+  game.bossLocked = fieldBossLocked(s);
   if (!game.stage || prog.stage.n !== game.stageN) {
     const changed = Boolean(game.stage);
     game.stage = prog.stage;
@@ -3259,7 +3261,7 @@ function startReturn(prev) {
   let win = false;
   if (prev.kind === 'raid') { win = Boolean(res && res.win); text = !res ? '레이드 끝!' : res.win ? '토벌 성공!' : res.giveUp ? '후퇴…' : '토벌 실패…'; }
   if (prev.kind === 'fieldBoss') { win = Boolean(res && res.killed); text = res ? `딜 ${res.rank}위!` : '필드 보스 끝!'; }
-  if (prev.kind === 'day') text = res && res.count ? `보석 ${res.count}개 획득!` : '사냥 끝!';
+  if (prev.kind === 'day') text = res && res.count ? `보석 조각 ${res.count}개 획득!` : '사냥 끝!';
   const p = game.place;
   if (win && p && p.boss && !p.dead) {
     const bx = bossNow(p).x;

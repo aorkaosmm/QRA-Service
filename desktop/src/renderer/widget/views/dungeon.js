@@ -209,21 +209,21 @@ function hub(ctx) {
       theme: FB_THEME, art: bossImg('gold', { crown: true, flip: true, scale: 3 }),
       how: '매일 밤 9시, 5분 동안 20명이 함께 공격',
       need: '누구나 · 파티 4명까지',
-      reward: '딜 순위별 골드 · 보석 · 장비',
+      reward: '딜 순위별 골드 · 보석 조각 · 장비',
     },
     {
       key: 'day', cls: 'day', hot: day.active, badge: dayBadge(day),
       theme: dg, art: slimeImg(dg.monster, 3), extra: `<span class="gems">${dg.gems.map((k) => gemIcon(k, oneGem ? 2 : 1)).join('')}</span>`,
       how: '입장하면 용사가 자동 사냥',
       need: '하루 1시간',
-      reward: oneGem ? `오늘은 ${GEMS[dg.gems[0]].label}` : '오늘은 보석 6가지 모두',
+      reward: oneGem ? `오늘은 ${GEMS[dg.gems[0]].label}` : '오늘은 보석 조각 6가지 모두',
     },
     {
       key: 'raid', cls: 'raid', hot: Boolean(s.raid.session), badge: raidBadge(s),
       theme: RAID_THEMES[rb.color] || RAID_THEMES.green, art: bossImg(rb.color, { crown: rb.crown, horns: rb.horns, flip: true, scale: 3 }),
       how: '파티로 60초 안에 보스 토벌',
       need: '입장권 1장 (성공할 때만)',
-      reward: '레이드 장비 · 골드 · 보석',
+      reward: '레이드 장비 · 골드 · 보석 조각 · 룬',
     },
   ];
   const picks = cards.map((c) => `
@@ -300,8 +300,8 @@ function partyLine(ctx) {
 }
 
 function rewardTable() {
-  const rows = FIELD_BOSS_REWARDS.map((r) => `<tr><td>${r.label}</td><td>${r.gold}G~</td><td>보석 ${r.gems}</td><td>${r.weights ? `${r.item >= 1 ? '장비 1개' : `장비 ${Math.round(r.item * 100)}%`}${r.weights.legendary ? ` (전설 ${r.weights.legendary}%)` : ''}` : '-'}</td></tr>`).join('');
-  return `<div class="table-wrap"><table class="reward-table"><tr><th>순위</th><th>골드</th><th>보석</th><th>장비</th></tr>${rows}</table></div>`;
+  const rows = FIELD_BOSS_REWARDS.map((r) => `<tr><td>${r.label}</td><td>${r.gold}G~</td><td>조각 ${r.gems}</td><td>${r.weights ? `${r.item >= 1 ? '장비 1개' : `장비 ${Math.round(r.item * 100)}%`}${r.weights.legendary ? ` (전설 ${r.weights.legendary}%)` : ''}` : '-'}</td></tr>`).join('');
+  return `<div class="table-wrap"><table class="reward-table"><tr><th>순위</th><th>골드</th><th>보석 조각</th><th>장비</th></tr>${rows}</table></div>`;
 }
 
 function fbPage(ctx) {
@@ -320,7 +320,7 @@ function fbPage(ctx) {
       ${infoList([
         ['수행 방법', `매일 오후 9시에 나타나는 「${esc(FIELD_BOSS.name)}」를 최대 ${FIELD_BOSS.mapSize}명이 함께 ${FIELD_BOSS.durationSec / 60}분 동안 공격해요. 입장하면 용사가 자동으로 싸우고, 공격 패드를 누르거나 필살기를 쓰면 피해가 커져요.`],
         ['요구 사항', `누구나 입장할 수 있어요. 파티원은 ${FIELD_BOSS.partyMax}명까지 함께 들어가요.`],
-        ['보상', '딜 누적 순위대로 골드 · 보석 · 장비 상자를 받아요. 골드는 전투력 단계마다 15%씩 늘어요.'],
+        ['보상', '딜 누적 순위대로 골드 · 보석 조각 · 장비 상자를 받아요. 골드는 전투력 단계마다 15%씩 늘어요.'],
       ])}
       ${partyLine(ctx)}
       <div class="section-title">${uiIcon('flame', 1)} 보스 스킬</div>
@@ -338,7 +338,7 @@ function dayPage(ctx) {
   const oneGem = dg.gems.length === 1;
   const week = DAY_DUNGEONS.map((x, i) => `<li class="${x.key === dg.key ? 'on' : ''}">
       <span class="wd">${WEEKDAYS_KO[i]}</span><span class="nm">${esc(x.name)}</span>
-      <span class="gm">${x.gems.map((k) => gemIcon(k, 1)).join('')}</span><span class="lb">${x.gems.length > 1 ? '보석 6가지' : GEMS[x.gems[0]].label}</span>
+      <span class="gm">${x.gems.map((k) => gemIcon(k, 1)).join('')}</span><span class="lb">${x.gems.length > 1 ? '보석 조각 6가지' : GEMS[x.gems[0]].label}</span>
     </li>`).join('');
   return `
     <div class="dg-page day">
@@ -350,9 +350,9 @@ function dayPage(ctx) {
         <div class="dg-btns">${day.active ? '<button class="btn primary" data-act="day-view">사냥 보기</button>' : `<button class="btn primary" data-act="day-enter" ${day.left <= 0 ? 'disabled' : ''}>입장</button>`}</div>
       </div>
       ${infoList([
-        ['수행 방법', '입장하면 용사가 던전으로 걸어가 자동으로 사냥해요. 앱을 닫아도 계속되고, 나오면 그동안 모은 보석을 받아요.'],
+        ['수행 방법', '입장하면 용사가 던전으로 걸어가 자동으로 사냥해요. 앱을 닫아도 계속되고, 나오면 그동안 모은 보석 조각을 받아요.'],
         ['요구 사항', `하루 ${DAY_DUNGEON.dailySec / 3600}시간까지 · 매일 새로 열려요`],
-        ['보상', `1분마다 보석 ${gemRate(band).toFixed(1)}개 (전투력 ${band}단계 · 단계마다 10%씩 늘어요). 오늘은 ${oneGem ? `${GEMS[dg.gems[0]].label}가` : '6가지 보석이 모두'} 나와요.`],
+        ['보상', `1분마다 보석 조각 ${gemRate(band).toFixed(1)}개 (전투력 ${band}단계 · 단계마다 10%씩 늘어요). 오늘은 ${oneGem ? `${GEMS[dg.gems[0]].label}가` : '6가지 보석 조각이 모두'} 나와요.`],
       ])}
       <div class="section-title">${uiIcon('calendar', 1)} 요일별 던전</div>
       <ul class="dg-weeklist">${week}</ul>
@@ -385,7 +385,7 @@ function raidPage(ctx) {
       ${infoList([
         ['수행 방법', `파티(최대 ${RAID.partyMax}명)가 ${RAID.durationSec}초 안에 레이드 보스를 쓰러뜨리면 성공이에요. 용사와 파티원이 자동으로 공격하고, 전직 스킬이 쿨다운마다 저절로 나가요.`],
         ['요구 사항', `입장권 1장 (성공할 때만 써요, 매일 1장 · 최대 ${RAID.ticketMax}장) · 전투력 ${band}단계라 ${band}단계까지 도전할 수 있어요`],
-        ['보상', '레이드 보물상자: 레이드 전용 장비(일반 장비보다 35% 강함) · 골드 · 경험치 · 보석'],
+        ['보상', '레이드 보물상자: 레이드 전용 장비(일반 장비보다 35% 강함) · 골드 · 경험치 · 보석 조각 · 룬'],
       ])}
       <div class="section-title">${uiIcon('flame', 1)} ${tier}단계 보스 스킬</div>
       ${skillRows(bossSkills(tier))}
@@ -793,10 +793,10 @@ function dayBattle(el, ctx) {
       set('#dd-kills', fmt(d.kills || 0));
       set('#dd-kills-l', '지난 사냥 처치');
       set('#dd-count', `${d.count}`);
-      set('#dd-count-l', '오늘 받은 보석');
+      set('#dd-count-l', '오늘 받은 보석 조각');
       set('#dd-time', clock(d.usedSec));
       set('#dd-time-l', '오늘 사냥');
-      rows.push({ t: null, cls: 'wait', html: st.left > 0 ? '입장하면 용사가 던전으로 걸어가 사냥을 시작해요. 잡은 수와 얻은 보석이 시간별로 쌓여요.' : '오늘 사냥 시간을 모두 썼어요. 내일 다시 열려요.' });
+      rows.push({ t: null, cls: 'wait', html: st.left > 0 ? '입장하면 용사가 던전으로 걸어가 사냥을 시작해요. 잡은 수와 얻은 보석 조각이 시간별로 쌓여요.' : '오늘 사냥 시간을 모두 썼어요. 내일 다시 열려요.' });
     } else {
       const elapsed = Math.max(0, (Date.now() - d.activeSince) / 1000);
       const leftSec = Math.max(0, DAY_DUNGEON.dailySec - d.usedSec);
@@ -807,7 +807,7 @@ function dayBattle(el, ctx) {
       set('#dd-kills', fmt(kills));
       set('#dd-kills-l', '처치');
       set('#dd-count', `+${got.length}`);
-      set('#dd-count-l', '얻은 보석');
+      set('#dd-count-l', '얻은 보석 조각');
       // 기록 시각 · 보석 계산과 같은 기준 (입장한 때부터, 걸어가는 4초 포함)
       set('#dd-time', clock(e));
       set('#dd-time-l', '사냥 시간');
@@ -815,7 +815,7 @@ function dayBattle(el, ctx) {
       const mins = Math.floor(e / 60);
       if (e < leftSec) {
         const next = drops.find((x) => x.sec > e);
-        rows.push({ t: null, cls: 'now', html: elapsed < 4 ? `${esc(dg.name)}${josaRo(dg.name)} 걸어가는 중… <b>${Math.ceil(4 - elapsed)}초</b>` : `처치 <b>${km[mins] || 0}</b>마리${next ? ` · 다음 보석까지 ${clock(next.sec - e)}` : ''}` });
+        rows.push({ t: null, cls: 'now', html: elapsed < 4 ? `${esc(dg.name)}${josaRo(dg.name)} 걸어가는 중… <b>${Math.ceil(4 - elapsed)}초</b>` : `처치 <b>${km[mins] || 0}</b>마리${next ? ` · 다음 조각까지 ${clock(next.sec - e)}` : ''}` });
       }
       for (let m = mins - 1; m >= 0; m--) {
         const gs = got.filter((x) => x.sec > m * 60 && x.sec <= (m + 1) * 60);
@@ -856,7 +856,7 @@ async function leave(ctx) {
   if (ev) {
     if (ev.count) sfx('coin');
     const kills = ev.kills ? ` · 처치 ${fmt(ev.kills)}마리` : '';
-    toast(ev.count ? `${esc(ev.name)}: ${gemList(ev.gems)}${kills} (${Math.max(1, Math.floor(ev.sec / 60))}분 사냥)` : `${esc(ev.name)}: 1분 이상 사냥하면 보석이 나와요${kills}`, { life: 3600 });
+    toast(ev.count ? `${esc(ev.name)}: ${gemList(ev.gems)}${kills} (${Math.max(1, Math.floor(ev.sec / 60))}분 사냥)` : `${esc(ev.name)}: 1분 이상 사냥하면 보석 조각이 나와요${kills}`, { life: 3600 });
   }
 }
 
@@ -875,14 +875,14 @@ function dayShell(ctx) {
       <div class="time-bar"><i id="dd-bar"></i></div>
       <div class="dd-stats">
         <div class="st"><b id="dd-kills">0</b><span id="dd-kills-l">처치</span></div>
-        <div class="st gems"><b><span class="ic">${dg.gems.slice(0, 3).map((k) => gemIcon(k, 1)).join('')}</span><span id="dd-count">+0</span></b><span id="dd-count-l">얻은 보석</span></div>
+        <div class="st gems"><b><span class="ic">${dg.gems.slice(0, 3).map((k) => gemIcon(k, 1)).join('')}</span><span id="dd-count">+0</span></b><span id="dd-count-l">얻은 보석 조각</span></div>
         <div class="st"><b id="dd-time">0:00</b><span id="dd-time-l">사냥 시간</span></div>
       </div>
       <div class="dg-log-title">시간별 기록${active ? `<span>사냥 모습은 ${fieldWhere(ctx)}에서 보여요</span>` : ''}</div>
       <ol class="dg-log" id="dd-log"></ol>
       <div class="dd-info">
-        <div class="muted small">1분마다 보석 ${gemRate(band).toFixed(1)}개 (전투력 ${band}단계) · 앱을 닫아도 사냥은 계속돼요 · 하루 최대 1시간</div>
-        <div class="dg-btns">${active ? '<button class="btn primary block" data-act="day-leave">나가서 보석 받기</button>' : '<button class="btn primary block" data-act="day-enter">입장</button>'}</div>
+        <div class="muted small">1분마다 보석 조각 ${gemRate(band).toFixed(1)}개 (전투력 ${band}단계) · 앱을 닫아도 사냥은 계속돼요 · 하루 최대 1시간</div>
+        <div class="dg-btns">${active ? '<button class="btn primary block" data-act="day-leave">나가서 보석 조각 받기</button>' : '<button class="btn primary block" data-act="day-enter">입장</button>'}</div>
       </div>
     </div>`;
 }

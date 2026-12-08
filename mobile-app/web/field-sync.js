@@ -1,7 +1,7 @@
 // 안드로이드: 하나뿐인 필드(네이티브 Field)와 앱을 잇는다.
 // 앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯은 모두 네이티브가 움직이는 같은 필드를 그린다.
 // 앱은 용사 능력치 · 지금 활동(던전 · 레이드 · 필드 보스) · 보상 같은 일을 알려 주고, 사냥 기록과 체력을 받아 온다.
-import { heroStats } from '../../desktop/src/core/progression.js';
+import { heroStats, fieldBossLocked } from '../../desktop/src/core/progression.js';
 import { BATTLE, DAY_DUNGEON } from '../../desktop/src/core/constants.js';
 import { dayKey } from '../../desktop/src/core/dates.js';
 import { activityNow, buildPlace, chatterText } from '../../desktop/src/renderer/battle/activity.js';
@@ -92,6 +92,8 @@ export function stageForField(s) {
   const b = stage.boss;
   return {
     n: stage.n, name: stage.name, level: stage.level, kills, target, coin: stage.coin, coinCap: stage.coinCap,
+    // 장비 성장 점수가 모자라면 처치 수를 채워도 보스가 나오지 않는다
+    locked: fieldBossLocked(s),
     theme: stage.theme,
     monsters: stage.monsters.map(monForField),
     boss: { ...monForField({ ...b, role: 'boss', speed: 1 }), crown: Boolean(b.crown), horns: Boolean(b.horns), skill: { ...b.skill } },

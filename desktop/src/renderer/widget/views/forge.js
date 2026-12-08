@@ -1,5 +1,10 @@
-// 대장간 (용사 › 대장간): 강화 · 돌파 · 각성 · 잠재능력(큐브)
-import { RARITIES, SLOTS, SLOT_ORDER } from '../../../core/constants.js';
+// 대장간 (용사 › 대장간): 강화 · 돌파 · 각성 · 잠재능력(큐브) · 홈 · 룬·보석
+import { RARITIES, SLOTS, SLOT_ORDER, GEMS, GEM_ORDER } from '../../../core/constants.js';
+import {
+  SOCKET_MAX, socketsOf, socketCost, socketClearCost, cantAddSocket, RUNES, RUNE_IDS, runeUpgradeCost, nextRune,
+  GEM_TIERS, GEM_FAIL_LOSS, gemName, gemMods, RUNEWORDS, runewordLevel, runewordsFor, socketMods, socketLabel,
+} from '../../../core/sockets.js';
+import { modText } from '../../../core/mods.js';
 import {
   ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
   canAwakenRarity, awakenCost, potUnlockCost, cubeCost, effectiveStats, potLineText, enhLabel, potLineCount,
@@ -19,7 +24,7 @@ let busy = false;
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const STAT_LABELS = { atk: '공격', def: '방어', hp: '체력', luck: '행운' };
-const TABS = [['enhance', '강화'], ['break', '돌파'], ['awaken', '각성'], ['pot', '잠재능력']];
+const TABS = [['enhance', '강화'], ['break', '돌파'], ['awaken', '각성'], ['pot', '잠재능력'], ['socket', '홈'], ['rune', '룬·보석']];
 
 function fg(ctx) {
   if (!ctx.ui.fg) ctx.ui.fg = { id: null, tab: 'enhance', mat: null, last: null };
@@ -178,12 +183,80 @@ function potTab(ctx, it) {
   </div>`;
 }
 
+const modsLine = (mods) => Object.entries(mods).map(([k, v]) => modText(k, v)).join(' · ');
+const runeChip = (id, extra = '') => `<span class="rune-chip r${Math.ceil(RUNES[id].rank / 6.5)}"${extra}>${id}</span>`;
+const sockBox = (x) => (x
+  ? x.t === 'rune' ? `<span class="sock full" title="${esc(socketLabel(x))}">${runeChip(x.id)}</span>` : `<span class="sock full" title="${esc(socketLabel(x))}">${gemIcon(x.color, 1)}<i>${x.tier}</i></span>`
+  : '<span class="sock" title="빈 홈"></span>');
+
+function socketTab(ctx, it) {
+  const s = ctx.state;
+  const max = SOCKET_MAX[it.slot] || 0;
+  if (!max) return '<div class="fg-panel"><div class="fg-big">홈 없음</div><div class="muted small">이 부위에는 홈을 뚫을 수 없어요.</div></div>';
+  const so = socketsOf(it);
+  const why = cantAddSocket(it);
+  const addCost = why ? null : { gold: socketCost(it) };
+  const empty = so.indexOf(null) >= 0;
+  const sm = socketMods(it);
+  const runes = RUNE_IDS.filter((id) => s.runes[id] > 0);
+  const gems = [];
+  for (const g of GEM_ORDER) for (let t = 3; t >= 1; t--) if (s.gemStones[g][t - 1] > 0) gems.push([g, t, s.gemStones[g][t - 1]]);
+  const rws = runewordsFor(it);
+  const filled = so.filter(Boolean);
+  return `<div class="fg-panel">
+    <div class="fg-big">홈 ${so.length} / ${max}${it.rw ? ` <span class="rw-name">룬워드 「${esc(RUNEWORDS.find((r) => r.id === it.rw).name)}」</span>` : ''}</div>
+    <div class="sock-row">${so.map(sockBox).join('')}${'<span class="sock locked"></span>'.repeat(max - so.length)}</div>
+    ${Object.keys(sm).length ? `<div class="small sock-mods">${esc(modsLine(sm))}</div>` : ''}
+    ${addCost ? `<div class="fg-act"><span class="small muted">${so.length + 1}번째 홈</span>${costHtml(s, addCost)}<button class="btn gold" data-act="fg-sock-add" ${affordable(s, addCost) ? '' : 'disabled'}>홈 뚫기</button></div>` : `<div class="small muted">${esc(why)}</div>`}
+    ${empty ? `<div class="section-title small">빈 홈에 박기 (앞에서부터)</div>
+      <div class="sock-pick">${runes.map((id) => `<button class="sock-opt" data-act="fg-sock-put" data-kind="rune" data-rune="${id}" ${s.hero.level >= RUNES[id].lv ? '' : 'disabled'} title="${esc(modsLine(it.slot === 'weapon' ? RUNES[id].w : RUNES[id].a))} · Lv ${RUNES[id].lv}">${runeChip(id)}<small>×${s.runes[id]}</small></button>`).join('')}
+      ${gems.map(([g, t, n]) => `<button class="sock-opt" data-act="fg-sock-put" data-kind="gem" data-color="${g}" data-tier="${t}" title="${esc(gemName(g, t))} · ${esc(modsLine(gemMods(g, t, it.slot)))}">${gemIcon(g, 1)}<i>${t}</i><small>×${n}</small></button>`).join('')}
+      ${runes.length || gems.length ? '' : '<span class="muted small">룬이나 보석이 없어요. 사냥터 · 단계 보스 · 레이드에서 룬을, [룬·보석] 탭에서 보석을 만들 수 있어요.</span>'}</div>` : ''}
+    ${filled.length || it.rw ? `<div class="fg-act"><span class="small muted">홈 비우기 (안의 룬 · 보석은 사라져요)</span>${costHtml(s, { gold: socketClearCost(it) })}<button class="btn ghost" data-act="fg-sock-clear" ${s.hero.gold >= socketClearCost(it) ? '' : 'disabled'}>비우기</button></div>` : ''}
+    ${it.rarity === 'common' && !it.rw && rws.length ? `<details class="rw-list"><summary class="small">이 장비로 만들 수 있는 룬워드 ${rws.length}개 (홈 수 = 룬 수, 순서대로)</summary>
+      ${rws.map((r) => `<div class="rw-row"><b>${esc(r.name)}</b> ${[...r.runes].map((id) => runeChip(id)).join('')} <small class="muted">Lv ${runewordLevel(r)}</small><div class="small">${esc(modsLine(r.mods))}</div></div>`).join('')}</details>`
+      : it.rarity !== 'common' ? '<div class="muted small">룬워드는 일반(흰색) 장비에만 만들 수 있어요. 이 장비에는 룬 · 보석 옵션만 붙어요.</div>' : ''}
+  </div>`;
+}
+
+function runeTab(ctx) {
+  const s = ctx.state;
+  const runes = RUNE_IDS.filter((id) => s.runes[id] > 0);
+  const gemRow = (g) => {
+    const st = s.gemStones[g];
+    const have = [s.gems[g] || 0, st[0], st[1], st[2]];
+    const btn = (t) => {
+      const T = GEM_TIERS[t - 1];
+      const ok = have[t - 1] >= T.need && s.hero.gold >= T.gold;
+      return `<button class="btn small" data-act="fg-gem" data-color="${g}" data-tier="${t}" ${ok ? '' : 'disabled'} title="${esc(gemName(g, t))}: 재료 ${T.need}개 + ${fmt(T.gold)}G${T.fail ? ` · 실패 ${T.fail * 100}% (재료 ${GEM_FAIL_LOSS}개 · 골드를 잃어요)` : ''}">→${t}</button>`;
+    };
+    const cell = (label, n) => `<span class="gem-n"><small>${label}</small><b>${fmt(n)}</b></span>`;
+    return `<div class="gem-row"><div class="gem-nm">${gemIcon(g, 1)}<b>${esc(GEMS[g].name)}</b></div>
+      <div class="gem-steps">${cell('조각', have[0])}${btn(1)}${cell('보석', have[1])}${btn(2)}${cell('상급', have[2])}${btn(3)}${cell('완벽', have[3])}</div></div>`;
+  };
+  return `<div class="fg-panel">
+    <div class="fg-big">룬 <span class="muted small">같은 룬 3개 + 골드 → 다음 룬 (N부터 보석도)</span></div>
+    <div class="rune-grid">${runes.length ? runes.map((id) => {
+      const c = runeUpgradeCost(id);
+      const to = nextRune(id);
+      const ok = to && s.runes[id] >= c.runes && s.hero.gold >= c.gold && (!c.gem || s.gemStones[c.gem.color][c.gem.tier - 1] > 0);
+      return `<div class="rune-cell">${runeChip(id)}<small>×${s.runes[id]} · Lv ${RUNES[id].lv}</small>
+        ${to ? `<button class="btn small" data-act="fg-rune-up" data-rune="${id}" ${ok ? '' : 'disabled'} title="${c.runes}개 + ${fmt(c.gold)}G${c.gem ? ` + ${esc(gemName(c.gem.color, c.gem.tier))}` : ''}">→${to}</button>` : ''}</div>`;
+    }).join('') : '<span class="muted small rune-empty">아직 룬이 없어요. 사냥터(처치 3000마리에 1개쯤) · 단계 보스 · 레이드에서 나와요.</span>'}</div>
+    <div class="fg-big">보석 <span class="muted small">조각 10 → 보석 · 10 → 상급(실패 ${GEM_TIERS[1].fail * 100}%) · 10 → 완벽한(실패 ${GEM_TIERS[2].fail * 100}%)</span></div>
+    ${GEM_ORDER.map(gemRow).join('')}
+    <details class="rw-list"><summary class="small">룬워드 도감 (${RUNEWORDS.length}개 · 일반 장비 + 홈 수 = 룬 수)</summary>
+      ${['weapon', 'armor', 'cape'].map((sl) => `<div class="section-title small">${SLOTS[sl].label}</div>${RUNEWORDS.filter((r) => r.slots.includes(sl)).map((r) => `<div class="rw-row"><b>${esc(r.name)}</b> ${[...r.runes].map((id) => runeChip(id)).join('')} <small class="muted">Lv ${runewordLevel(r)}</small><div class="small">${esc(modsLine(r.mods))}</div></div>`).join('')}`).join('')}
+    </details>
+  </div>`;
+}
+
 /* ── 공개 ─────────────────────────────── */
 
 export function forgeSignature(ctx) {
   const s = ctx.state;
   const f = fg(ctx);
-  return JSON.stringify([f.id, f.tab, f.mat, f.last && f.last.at, s.hero.gold, s.gems, s.inventory.map((i) => [i.id, i.enh, i.pot && i.pot.grade, Boolean(i.potNext), i.locked]), s.hero.equipment]);
+  return JSON.stringify([f.id, f.tab, f.mat, f.last && f.last.at, s.hero.gold, s.hero.level, s.gems, s.runes, s.gemStones, s.inventory.map((i) => [i.id, i.enh, i.pot && i.pot.grade, Boolean(i.potNext), i.locked, i.sockets, i.rw]), s.hero.equipment]);
 }
 
 export function forgeRender(ctx) {
@@ -191,9 +264,9 @@ export function forgeRender(ctx) {
   const f = fg(ctx);
   const it = selected(ctx);
   if (!it) return '<div class="empty">가방에 장비가 없어요.</div>';
-  const body = f.tab === 'break' ? breakTab(ctx, it) : f.tab === 'awaken' ? awakenTab(ctx, it) : f.tab === 'pot' ? potTab(ctx, it) : enhanceTab(ctx, it);
+  const body = f.tab === 'break' ? breakTab(ctx, it) : f.tab === 'awaken' ? awakenTab(ctx, it) : f.tab === 'pot' ? potTab(ctx, it) : f.tab === 'socket' ? socketTab(ctx, it) : f.tab === 'rune' ? runeTab(ctx) : enhanceTab(ctx, it);
   const equippedIds = SLOT_ORDER.map((sl) => s.hero.equipment[sl]).filter(Boolean);
-  const pick = (x) => `<button class="inv-item rc-${x.rarity} r-${x.rarity} ${x.id === it.id ? 'picked' : ''}" data-act="fg-pick" data-id="${x.id}" title="${esc(enhLabel(x) + x.name)}">${itemIcon(x, 3)}${enhOf(x).lv ? `<span class="enh-tag">+${enhOf(x).lv}</span>` : ''}${x.pot ? `<span class="pot-dot" style="background:${POT_GRADES[x.pot.grade].color}"></span>` : ''}</button>`;
+  const pick = (x) => `<button class="inv-item rc-${x.rarity} r-${x.rarity} ${x.id === it.id ? 'picked' : ''}" data-act="fg-pick" data-id="${x.id}" title="${esc(enhLabel(x) + x.name)}">${itemIcon(x, 3)}${enhOf(x).lv ? `<span class="enh-tag">+${enhOf(x).lv}</span>` : ''}${x.pot ? `<span class="pot-dot" style="background:${POT_GRADES[x.pot.grade].color}"></span>` : ''}${socketsOf(x).length ? `<span class="sock-tag">${x.rw ? 'RW' : `◇${socketsOf(x).length}`}</span>` : ''}</button>`;
   const equipped = s.inventory.filter((x) => equippedIds.includes(x.id));
   const others = s.inventory.filter((x) => !equippedIds.includes(x.id))
     .sort((a, b) => RARITIES[b.rarity].rank - RARITIES[a.rarity].rank || enhOf(b).lv - enhOf(a).lv || b.level - a.level);
@@ -206,7 +279,7 @@ export function forgeRender(ctx) {
     <div class="fg-pick">${equipped.map(pick).join('') || '<span class="muted small">없음</span>'}</div>
     <div class="section-title">${uiIcon('bag', 1)} 가방</div>
     <div class="fg-pick">${others.map(pick).join('')}</div>
-    <p class="muted small rank-note">강화 +10부터 부위 보석(무기 루비 · 투구 토파즈 · 갑옷 에메랄드 · 망토 사파이어)이 들어가요. 실패할 때마다 다음 확률이 5%p 올라요(장인의 기운).</p>`;
+    <p class="muted small rank-note">강화 +10부터 부위 보석 조각(무기 루비 · 투구 토파즈 · 갑옷 에메랄드 · 망토 사파이어)이 들어가요. 실패할 때마다 다음 확률이 5%p 올라요(장인의 기운). 홈은 무기 4 · 갑옷 4 · 망토 2 · 투구 1개까지 뚫을 수 있어요.</p>`;
 }
 
 export function forgeBind(root, ctx) {
@@ -241,6 +314,31 @@ async function run(ctx, type, payload, describe, anim = 'enhance') {
   }
 }
 
+/** 홈 · 룬 · 보석: 망치질 연출 → 엔진 → 결과 */
+async function simple(ctx, type, payload, describe, look = () => 'success') {
+  if (busy) return null;
+  busy = true;
+  try {
+    sfx('hit');
+    await stage.strike('enhance');
+    const res = await ctx.act(type, payload);
+    if (!res.ok) return null;
+    const ev = res.events.find((e) => e.type === 'socket' || e.type === 'runeUpgrade' || e.type === 'gemCraft');
+    if (ev) {
+      const f = fg(ctx);
+      const r = look(ev);
+      f.last = { id: f.id, result: r, text: describe(ev), at: Date.now() };
+      const it = ctx.state.inventory.find((x) => x.id === f.id);
+      stage.result(r, it ? glowOf(it) : '#ffd447');
+      sfx(r === 'up' ? 'legendary' : r === 'success' ? 'levelup' : 'uncheck');
+      ctx.rerender(true);
+    }
+    return ev;
+  } finally {
+    busy = false;
+  }
+}
+
 export const forgeActions = {
   'fg-tab': (el, ctx) => { fg(ctx).tab = el.dataset.v; ctx.rerender(true); },
   'fg-pick': (el, ctx) => { forgeSelect(ctx, el.dataset.id); ctx.rerender(true); },
@@ -263,6 +361,18 @@ export const forgeActions = {
     stage.cubeKind = el.dataset.kind;
     return run(ctx, 'item/cube', { id: fg(ctx).id, kind: el.dataset.kind }, (ev) => (ev.result === 'up' ? `${POT_GRADES[ev.grade].label} 등급 상승!` : ev.pending ? '결과를 골라 주세요' : '재설정'), 'cube');
   },
+  'fg-sock-add': (el, ctx) => simple(ctx, 'socket/add', { id: fg(ctx).id }, () => '홈 뚫기!'),
+  'fg-sock-put': (el, ctx) => {
+    const d = el.dataset;
+    const payload = d.kind === 'rune' ? { id: fg(ctx).id, kind: 'rune', rune: d.rune } : { id: fg(ctx).id, kind: 'gem', color: d.color, tier: Number(d.tier) };
+    return simple(ctx, 'socket/insert', payload, (ev) => (ev.runeword ? `룬워드 「${RUNEWORDS.find((r) => r.id === ev.runeword).name}」 완성!` : '박기 완료'), (ev) => (ev.runeword ? 'up' : 'success'));
+  },
+  'fg-sock-clear': async (el, ctx) => {
+    if (!(await confirmDialog('홈 안의 룬 · 보석이 모두 사라져요. 비울까요?', { ok: '비우기' }))) return;
+    return simple(ctx, 'socket/clear', { id: fg(ctx).id }, () => '홈을 비웠어요');
+  },
+  'fg-rune-up': (el, ctx) => simple(ctx, 'rune/upgrade', { rune: el.dataset.rune }, (ev) => `${ev.to} 룬 합성!`),
+  'fg-gem': (el, ctx) => simple(ctx, 'gem/craft', { color: el.dataset.color, tier: Number(el.dataset.tier) }, (ev) => (ev.ok ? `${gemName(ev.color, ev.tier)} 완성!` : `실패… 재료 ${ev.lost}개 잃음`), (ev) => (ev.ok ? 'success' : 'fail')),
   'fg-choose': (el, ctx) => run(ctx, 'item/cubeChoose', { id: fg(ctx).id, keep: el.dataset.keep }, (ev) => (ev.keep === 'after' ? '새 옵션 적용' : '이전 옵션 유지'), 'awaken'),
 };
 

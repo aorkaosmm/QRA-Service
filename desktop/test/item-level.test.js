@@ -7,7 +7,7 @@ setAdminEnabled(true);
 import { generateItem, raidItem, uniqueItem, jobWeaponItem, RARITY_BASE } from '../src/core/items.js';
 import {
   TIER_REQ, TIER_LV, KEY_RANGE, tierOdds, tierRange, bestTier, rollItemLevel, itemLevelOf,
-  RARITY_ILVL, SOURCE_ILVL, ILVL_JITTER, ILVL_MAX, UNIQUES, itemPower, roundVal,
+  RARITY_ILVL, SOURCE_ILVL, ILVL_JITTER, ILVL_MAX, UNIQUES, itemPower, ITEM_POWER, roundVal,
 } from '../src/core/item-db.js';
 import { upgradeLegacyItem, legacyTierRange, legacyBestTier } from '../src/core/item-upgrade.js';
 import { createRng } from '../src/core/rng.js';
@@ -118,8 +118,8 @@ test('티어 수치: 좋은 티어일수록 크고, 낮은 티어도 쓸 만하�
     const ratio = (lo + hi) / 2 / (itemPower(TIER_LV[t - 1]) * RARITY_BASE.epic);
     assert.ok(ratio > 0.15 && ratio < 0.35, `공격력 T${t} ${ratio}`);
   }
-  // 예전 표보다 크다 (같은 티어의 위쪽 끝)
-  for (const k of Object.keys(KEY_RANGE)) for (let t = 1; t <= 8; t++) assert.ok(tierRange(k, t)[1] >= legacyTierRange(k, t)[1], `${k} T${t}`);
+  // 예전 표 × 장비 힘 배율보다 크다 (같은 티어의 위쪽 끝, 반올림 여유)
+  for (const k of Object.keys(KEY_RANGE)) for (let t = 1; t <= 8; t++) assert.ok(tierRange(k, t)[1] >= legacyTierRange(k, t)[1] * ITEM_POWER - 0.51, `${k} T${t}`);
 });
 
 /* ── 예전 저장 ─────────────────────────────── */
@@ -171,11 +171,10 @@ test('예전 저장(버전 1) 장비: 티어 · 굴린 위치는 그대로, 수�
   assert.equal(sword.mods[2].v, roundVal('atkLocal', c6lo + (c6hi - c6lo) * ((20 - o6lo) / (o6hi - o6lo))));
   const [h7lo, h7hi] = tierRange('aspd', 7);
   assert.ok(sword.mods[3].v >= h7lo && sword.mods[3].v <= h7hi, `공격 속도 ${sword.mods[3].v}`);
-  assert.ok(sword.mods[3].v > 4.1);
   // 공격력 다시 녹이기: (62 / 1.2 - 1 + 새 고정) × (1 + 새 %)
   const expectAtk = Math.round((62 / 1.2 - 1 + sword.mods[1].v) * (1 + sword.mods[2].v / 100));
   assert.equal(sword.atk, expectAtk);
-  assert.ok(sword.atk > 62);
+  assert.ok(sword.atk > 62 * ITEM_POWER);
   // 유니크 퍼센트 옵션: 예전 맨 아래 값 → 새 정의 맨 아래 값
   const uniq = s.inventory.find((x) => x.id === 'it_old_unique');
   const d = u.mods[pctIdx - 1];

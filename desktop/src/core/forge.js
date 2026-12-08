@@ -2,6 +2,7 @@
 // 장비 객체에 enh = { lv, fails, breaks, awaken }, pot = { grade, lines }, potNext(검은 큐브 결과 대기)를 붙인다.
 
 import { RARITIES, GEM_ORDER } from './constants.js';
+import { socketMods } from './sockets.js';
 
 export const ENHANCE = {
   baseMax: 15,
@@ -180,6 +181,11 @@ export function effectiveStats(item) {
     luck: Math.round((item.luck || 0) * mult),
   };
   for (const l of (item.pot && item.pot.lines) || []) if (l.k in out) out[l.k] += l.v;
+  // 홈(룬 · 보석 · 룬워드)의 고정 능력치는 강화 배율 없이 더한다
+  if (item.sockets) {
+    const sm = socketMods(item);
+    for (const k of Object.keys(out)) if (sm[k]) out[k] += Math.round(sm[k]);
+  }
   return out;
 }
 

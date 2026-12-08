@@ -7,6 +7,7 @@ import {
   sellPrice, itemScore, weaponTypeOf, modLines, itemKindLabel, baseName, uniqueInfo, activeSets,
 } from '../../core/items.js';
 import { modText } from '../../core/mods.js';
+import { socketsOf, socketMods, socketLabel, runewordById } from '../../core/sockets.js';
 import { classWeapon, WEAPON_LABELS } from '../../core/jobs.js';
 import { effectiveStats, enhOf, enhLabel, enhanceCap } from '../../core/forge.js';
 import { CIRCLES, sharedCirclesOf } from '../../core/social.js';
@@ -379,6 +380,18 @@ function setHtml(ctx, item) {
 /**
  * 장비 카드 (상세 창 · 상자 개봉 결과가 같이 쓴다): 이름 · 종류 · 바탕 · 능력치(비교) · 옵션(등급) · 유니크 설명 · 세트 효과 · 잠재능력
  */
+/** 홈 · 룬워드 줄 */
+function socketHtml(item) {
+  const so = socketsOf(item);
+  if (!so.length) return '';
+  const rw = item.rw ? runewordById(item.rw) : null;
+  const mods = socketMods(item);
+  return `<div class="item-sockets">
+    <div class="sub">${rw ? `<b class="rw-name">룬워드 「${esc(rw.name)}」</b> · ` : ''}홈 ${so.length}개: ${so.map((x) => esc(socketLabel(x))).join(' · ')}</div>
+    ${Object.keys(mods).length ? `<div class="sub sock-mods">${esc(Object.entries(mods).map(([k, v]) => modText(k, v)).join(' · '))}</div>` : ''}
+  </div>`;
+}
+
 export function itemCardHtml(ctx, item, { compare = null, compact = false } = {}) {
   const kind = itemKindLabel(item);
   const base = baseName(item);
@@ -398,6 +411,7 @@ export function itemCardHtml(ctx, item, { compare = null, compact = false } = {}
       </div>
       <div class="item-stats">${statRows(item, compare)}</div>
       ${modsHtml(item)}
+      ${socketHtml(item)}
       ${u ? `<div class="flavor">“${esc(u.flavor)}”${u.theme ? ` <small>· ${esc(u.theme)}</small>` : ''}</div>` : ''}
       ${setHtml(ctx, item)}
       ${item.pot ? potHtml(item) : ''}

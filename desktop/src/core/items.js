@@ -9,6 +9,7 @@ import { newId } from './rng.js';
 import { WEAPON_TYPES } from './jobs.js';
 import { effectiveStats, growthValueMult } from './forge.js';
 import { MOD_DEFS, modText, sumMods } from './mods.js';
+import { socketMods } from './sockets.js';
 import {
   AFFIXES, BASES, RARE_NAME_A, RARE_NAME_B, catOf, itemPower, roundVal, baseById, basesFor, uniqueById, uniquesFor,
   SETS, setById, RAID_SETS, RAID_PIECE_NAMES, jobWeaponOf, KEY_RANGE, themeById, tierOdds, rollItemLevel, itemLevelOf, ILVL_MAX, affixById,
@@ -326,6 +327,7 @@ export function activeSets(items) {
 export function gearMods(items) {
   const lists = [];
   for (const it of items) if (it) lists.push(itemMods(it).filter((m) => !FOLDED.has(m.k)));
+  for (const it of items) if (it && it.sockets) lists.push(Object.entries(socketMods(it)).filter(([k]) => !FOLDED.has(k)).map(([k, v]) => ({ k, v })));
   for (const s of activeSets(items)) for (const b of s.bonus) if (b.on) lists.push(b.mods);
   return sumMods(...lists);
 }
@@ -395,6 +397,13 @@ export function itemScore(item) {
     if (FOLDED.has(m.k)) continue;
     if (KEY_RANGE[m.k] && KEY_RANGE[m.k].flat) s += m.v;
     else s += (MOD_SCORE[m.k] || 0.3) * m.v * scale;
+  }
+  if (item.sockets) {
+    for (const [k, v] of Object.entries(socketMods(item))) {
+      if (FOLDED.has(k)) continue;
+      if (KEY_RANGE[k] && KEY_RANGE[k].flat) s += v;
+      else s += (MOD_SCORE[k] || 0.3) * v * scale;
+    }
   }
   return s;
 }

@@ -9,7 +9,7 @@ import {
 } from '../src/core/field-stages.js';
 import { fieldRate, ACCRUE_MAX_MIN } from '../src/core/engine.js';
 import { killsPerMinuteByDamage, skillTargets } from '../src/core/idle-hunt.js';
-import { heroStats } from '../src/core/progression.js';
+import { heroStats, growthScore } from '../src/core/progression.js';
 import { BATTLE, RARITY_ORDER } from '../src/core/constants.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../src/shared/monsters.js';
 
@@ -22,13 +22,15 @@ const fresh = () => { const s = createInitialState(NOW, { seed: 'field-seed' });
 const shown = (s, n, stage = s.field.stage, extra = {}) => act(s, 'battle/report', { kills: n, fieldKills: n, visSec: 1, stage, ...extra });
 const act = (s, type, payload = {}, now = NOW) => applyAction(s, { type, payload }, { now });
 
-test('보스 출현 처치 수: 단계마다 정한 목표, 몬스터 체력 배율은 단계마다 곱으로 오른다', () => {
+test('보스 출현 처치 수: 단계마다 정한 목표, 몬스터 체력 배율은 성장 일정에 맞춘 값', () => {
   assert.equal(FIELD_KILL_TARGET, FIELD_TUNING.target[0]);
   FIELD_STAGES.forEach((st, i) => {
     assert.equal(st.target, FIELD_TUNING.target[i]);
     assert.ok(st.target >= 100000, '보스까지 10만 마리 이상 (방치 며칠 ~ 몇 달)');
   });
-  for (let i = 1; i < FIELD_TUNING.hpMult.length; i++) assert.ok(FIELD_TUNING.hpMult[i] / FIELD_TUNING.hpMult[i - 1] > 1.05, '체력 배율은 단계마다 곱으로');
+  // 배율 자체는 성장 일정에 맞춘 값 (몬스터 레벨 기본 체력과 곱해져 실제 체력은 단계마다 오른다: 아래 능력치 테스트)
+  for (const m of FIELD_TUNING.hpMult) assert.ok(m >= 1);
+  assert.ok(FIELD_TUNING.hpMult[9] / FIELD_TUNING.hpMult[0] > 10, '10단계 배율은 1단계의 10배 이상');
 });
 
 test('10단계 · 단계마다 근거리 2 · 원거리 1 몬스터와 고유 스킬 보스 1마리', () => {
@@ -226,6 +228,14 @@ test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상�
   assert.equal(r.state.field.stage, 1);
   assert.ok(!r.events.some((e) => e.type === 'fieldStage'));
   s.field.kills = FIELD_KILL_TARGET;
+  // 추천 전투력이 모자라면 처치 수를 채워도 보스 처치가 받아들여지지 않는다
+  assert.ok(fieldStage(1).bossGrowth > 0);
+  r = act(s, 'battle/report', { kills: 1, stage: 1, boss: 1 });
+  assert.equal(r.state.field.stage, 1);
+  // 장착 무기를 강화해 성장 점수를 채우면 풀린다
+  const wpn = s.inventory.find((x) => x.id === s.hero.equipment.weapon);
+  wpn.enh = { lv: 15, fails: 0, breaks: 3, awaken: 3 };
+  assert.ok(growthScore(s) >= fieldStage(1).bossGrowth);
   const before = { gold: s.hero.gold, inv: s.inventory.length };
   r = act(s, 'battle/report', { kills: 1, stage: 1, boss: 1 });
   const st = r.state;
@@ -248,6 +258,9 @@ test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상�
   assert.equal(act(st, 'battle/report', { boss: 1, stage: 2 }).state.field.stage, 2);
   // 10단계 보스: 단계는 10에 머물고 처치 수만 처음부터 (다시 잡을 수 있다)
   const t = fresh();
+  t.hero.level = 3000;
+  t.inventory.forEach((x) => { x.enh = { lv: 30, fails: 0, breaks: 3, awaken: 3 }; });
+  t.inventory[0].sockets = [{ t: 'gem', color: 'ruby', tier: 3 }, { t: 'gem', color: 'ruby', tier: 3 }, { t: 'gem', color: 'ruby', tier: 3 }, { t: 'gem', color: 'ruby', tier: 3 }];
   t.field.stage = 10;
   t.field.kills = fieldStage(10).target;
   r = act(t, 'battle/report', { boss: 10, stage: 10 });
@@ -256,6 +269,7 @@ test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상�
   assert.equal(r.events.find((e) => e.type === 'fieldStage').final, true);
   // 방치 중: 목표를 채웠고 보스를 2분 안에 잡을 만큼 세면 자동으로 다음 단계
   const u = fresh();
+  u.inventory.forEach((x) => { x.enh = { lv: 30, fails: 0, breaks: 3, awaken: 3 }; });
   u.field.kills = FIELD_KILL_TARGET - 1;
   u.hero.level = 3000; // 공격력 약 6,000
   const w = act(u, 'system/tick', {}, NOW + 2 * MIN);

@@ -12,13 +12,15 @@ export const FIELD_MAX_STAGE = 10;
 export const ONE_SHOT_SEC = (BATTLE.spawnRates.normal.interval[0] + BATTLE.spawnRates.normal.interval[1]) / 2;
 export const WEEK_SEC = 7 * 24 * 3600;
 /**
- * 단계별 조정값 (tools/sim-growth.mjs 로 맞춘 값: 24시간 방치 기준 Lv30 3주 · Lv90(3차) 26주 · 10단계 78주 무렵):
+ * 단계별 조정값 (tools/sim-growth.mjs 로 맞춘 값: 24시간 방치 기준 Lv30 3주 · Lv90(3차) 25주 · 10단계 78주 무렵, 홈·룬·보석 사용 포함):
  *  hpMult = 몬스터 체력 배율 (단계가 오를수록 지수적으로), target = 보스까지 처치 수, xpPer100 = 100마리당 경험치
  */
 export const FIELD_TUNING = {
-  hpMult: [1, 1.6, 2.5, 4, 6, 7.5, 9, 10.5, 11.5, 13],
-  target: [504000, 605000, 706000, 1386000, 1800000, 1700000, 1830000, 1850000, 1300000, 2000000],
-  xpPer100: [0.3, 0.6, 1, 1.3, 1.35, 1.4, 3, 4.2, 4.8, 5.4],
+  hpMult: [1.54, 1.7, 3.5, 12.2, 32.7, 36.7, 39.1, 52, 46, 42],
+  target: [504000, 605000, 706000, 1386000, 1800000, 1700000, 1830000, 1850000, 2000000, 2000000],
+  xpPer100: [0.3, 0.58, 0.92, 1.1, 1.12, 1.16, 2.48, 3.48, 3.98, 4.47],
+  /** 단계 보스 추천 성장 점수(progression.js growthScore): 장착 장비를 강화 · 돌파 · 각성 · 홈 · 보석 · 룬워드로 키워야 단계 보스가 나온다 */
+  bossGrowth: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50],
 };
 /** 1단계 보스까지 처치 수 (단계마다 다름: stage.target) */
 export const FIELD_KILL_TARGET = FIELD_TUNING.target[0];
@@ -237,6 +239,8 @@ function rewardsFor(n) {
     xpPer100: FIELD_TUNING.xpPer100[n - 1],
     /** 보스까지 처치 수 */
     target: FIELD_TUNING.target[n - 1],
+    /** 단계 보스 추천 성장 점수 */
+    bossGrowth: FIELD_TUNING.bossGrowth[n - 1],
     /** 동전 한 닢 값 · 하루 동전 상한 */
     coin: Math.ceil(n / 2),
     coinCap: BATTLE.coinDailyCap + 30 * (n - 1),
