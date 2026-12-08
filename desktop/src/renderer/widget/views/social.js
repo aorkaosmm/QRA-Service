@@ -8,7 +8,10 @@ import { tasksForDay, isTaskDone } from '../../../core/selectors.js';
 import { isOnlineCard } from '../../shared/social-live.js';
 import {
   circleLabel, FRIEND_MAX, BOARD_DAYS, circleBoard, boardItem, mySharedFor, sharedCirclesOf,
+  circleEntries, circleMonth, circleColor,
 } from '../../../core/social.js';
+import { taskColor } from '../../../core/selectors.js';
+import { holidayName } from '../../../core/holidays.js';
 import { linkLabel } from '../../../core/links.js';
 import { uiIcon, heroImg } from '../../shared/sprite-canvas.js';
 import { esc, toast, openModal, confirmDialog, jobLine, openLink } from '../ui.js';
@@ -39,6 +42,97 @@ const myFace = (s, scale) => {
 
 /** 서버에서 받은 모임원 일정 */
 const boardOpts = (ctx) => ({ others: ctx.live ? ctx.live.data.shared : null });
+
+/* ── 모임 공유 달력 (길드): 내 달력처럼 한 달을 보고, 날짜를 눌러 쓰고, 막대를 눌러 고친다 ── */
+const GCAL_LANES = 3;
+function onColor(hex) {
+  const n = parseInt(String(hex).slice(1), 16);
+  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.62 ? '#1a1423' : '#ffffff';
+}
+function gcalMonth(ctx) {
+  if (!ctx.ui.gcal) { const t = parseKey(ctx.today); ctx.ui.gcal = { y: t.getFullYear(), m: t.getMonth() }; }
+  return ctx.ui.gcal;
+}
+function barColor(ctx, it) {
+  if (!it.mine) return circleColor(it.owner);
+  const task = it.linked && ctx.state.tasks.find((t) => t.id === it.entry.taskId);
+  return task ? taskColor(ctx.state, task) : '#ffd166';
+}
+export function circleCalHtml(ctx, circle) {
+  const { y, m } = gcalMonth(ctx);
+  const weeks = circleMonth(ctx.state, circle, y, m, boardOpts(ctx));
+  const grid = weeks.map(({ days, segs }) => {
+    const hidden = new Array(7).fill(0);
+    for (const sg of segs) if (sg.lane >= GCAL_LANES) for (let c = sg.c1; c <= sg.c2; c++) hidden[c]++;
+    const cells = days.map((day, i) => {
+      const d = parseKey(day);
+      const wd = d.getDay();
+      const hol = holidayName(day);
+      const cls = ['cal-day', d.getMonth() !== m ? 'out' : '', day === ctx.today ? 'today' : '', wd === 0 ? 'sun' : wd === 6 ? 'sat' : '', hol ? 'hol' : ''].join(' ');
+      return `<div class="${cls}" style="grid-column:${i + 1}" data-act="gcal-day" data-circle="${circle}" data-day="${day}" title="${hol ? esc(hol) : ''}"><div class="cal-dhead"><span class="num">${d.getDate()}</span></div></div>`;
+    }).join('');
+    const bars = segs.filter((sg) => sg.lane < GCAL_LANES).map((sg) => {
+      const it = sg.item;
+      const color = barColor(ctx, it);
+      const multi = sg.end > sg.start;
+      const cls = ['cal-bar', multi ? 'multi' : 'single', it.mine ? 'gc-mine' : 'gc-other', sg.contLeft ? 'cont-l' : '', sg.contRight ? 'cont-r' : ''].join(' ');
+      const who = it.mine ? '나' : (it.by && it.by.name) || '';
+      return `<div class="${cls}" style="grid-column:${sg.c1 + 1} / ${sg.c2 + 2};grid-row:${sg.lane + 2};--c:${color};--on:${onColor(color)}" data-act="gcal-bar" data-circle="${circle}" data-key="${esc(it.key)}" data-start="${sg.start}" title="${esc(`${it.entry.title} · ${who}`)}">${esc(it.entry.title)}</div>`;
+    }).join('');
+    const more = hidden.map((n, i) => (n ? `<div class="cal-more" style="grid-column:${i + 1};grid-row:${GCAL_LANES + 2}" data-act="gcal-day" data-circle="${circle}" data-day="${days[i]}">+${n}</div>` : '')).join('');
+    return `<div class="cal-wk">${cells}${bars}${more}</div>`;
+  }).join('');
+  return `
+    <div class="gcal" data-circle="${circle}">
+      <div class="section-title">${uiIcon('calendar', 1)} ${circleLabel(circle)} 공유 달력</div>
+      <div class="cal-head">
+        <button class="icon-btn" data-act="gcal-month" data-d="-1" title="이전 달">◀</button>
+        <div class="title" data-act="gcal-month" data-d="0" title="이번 달로">${y}년 ${m + 1}월</div>
+        <button class="icon-btn" data-act="gcal-month" data-d="1" title="다음 달">▶</button>
+      </div>
+      <div class="cal-week">${WEEKDAYS_KO.map((w) => `<div>${w}</div>`).join('')}</div>
+      <div class="cal-grid gcal-grid">${grid}</div>
+      <div class="sh-btns">
+        <button type="button" class="btn primary small" data-act="sh-new" data-circle="${circle}">${uiIcon('plus', 1)} 일정 쓰기</button>
+        <button type="button" class="btn small" data-act="sh-pick" data-circle="${circle}">${uiIcon('calendar', 1)} 내 일정 붙이기</button>
+      </div>
+      <p class="muted small gcal-hint">날짜를 누르면 그날 일정 쓰기 · 막대를 누르면 고치기(내 것) / 내 일정에 담기(길드원 것)</p>
+    </div>`;
+}
+
+
+/** 공유 달력에서 누른 날의 모임 일정 */
+function circleDayItems(ctx, circle, day) {
+  return circleMonth(ctx.state, circle, parseKey(day).getFullYear(), parseKey(day).getMonth(), boardOpts(ctx))
+    .flatMap((w) => w.segs)
+    .filter((sg) => sg.start <= day && sg.end >= day)
+    .filter((sg, i, arr) => arr.findIndex((x) => x.item.key === sg.item.key) === i)
+    .map((sg) => ({ ...sg.item, day: sg.start }));
+}
+
+/** 공유 달력 날짜: 비었으면 바로 쓰기, 있으면 그날 목록 */
+function openCircleDay(ctx, circle, day) {
+  const items = circleDayItems(ctx, circle, day);
+  if (!items.length) { openSharedForm(ctx, { circle, date: day }); return; }
+  openModal(`
+    <h3>${uiIcon('calendar', 1)} ${dayLabel(ctx, day)} · ${circleLabel(circle)} 일정</h3>
+    <div class="sh-list">${items.map((it) => boardRow(ctx, circle, it)).join('')}</div>
+    <div class="modal-actions">
+      <button class="btn small" data-a="pick">${uiIcon('calendar', 1)} 내 일정 붙이기</button>
+      <span class="spacer"></span>
+      <button class="btn primary" data-a="new">${uiIcon('plus', 1)} 이 날 일정 쓰기</button>
+    </div>`, (el, close) => {
+    el.addEventListener('click', (ev) => {
+      const row = ev.target.closest('[data-act=sh-open]');
+      if (row) { ev.stopPropagation(); close(); openBoardItem(ctx, circle, row.dataset.key, items.find((x) => x.key === row.dataset.key)); return; }
+      const a = ev.target.closest('[data-a]');
+      if (!a) return;
+      close();
+      if (a.dataset.a === 'new') openSharedForm(ctx, { circle, date: day });
+      if (a.dataset.a === 'pick') openSharePicker(ctx, circle);
+    });
+  });
+}
 
 /** 링크 단추 (줄 오른쪽, 누르면 사이트) */
 const linkBtn = (url) => `<button type="button" class="sh-link" data-act="open-url" data-url="${esc(url)}" title="${esc(url)}">${uiIcon('link', 2)}<small>${esc(linkLabel(url))}</small></button>`;
@@ -73,7 +167,7 @@ function boardHtml(ctx, circle, { emptyHint = '' } = {}) {
       <div class="section-title">${uiIcon('calendar', 1)} ${circleLabel(circle)} 공용 스케쥴 <span class="muted">오늘부터 ${BOARD_DAYS / 7}주 · 내가 올린 일정 ${mine}개</span></div>
       <div class="sh-btns">
         <button type="button" class="btn primary small" data-act="sh-new" data-circle="${circle}">${uiIcon('plus', 1)} 일정 쓰기</button>
-        <button type="button" class="btn small" data-act="sh-pick" data-circle="${circle}">${uiIcon('calendar', 1)} 내 일정 공유</button>
+        <button type="button" class="btn small" data-act="sh-pick" data-circle="${circle}">${uiIcon('calendar', 1)} 내 일정 붙이기</button>
       </div>
       <div class="sh-list">${body}</div>
     </div>`;
@@ -87,7 +181,10 @@ export function openSharedForm(ctx, { circle, entry = null, date = null }) {
   openModal(`
     <h3>${uiIcon('calendar', 1)} ${circleLabel(circle)} 공용 스케쥴 · ${edit ? '일정 고치기' : '새 일정'}</h3>
     <div class="field"><label>제목</label><input type="text" id="sh-title" maxlength="60" value="${esc(e.title)}" placeholder="예: 레이드 같이 가요, 스터디 모임" autofocus></div>
-    <div class="field"><label>날짜</label><input type="date" id="sh-date" value="${esc(e.date)}"></div>
+    <div class="field-row">
+      <div class="field"><label>시작 날짜</label><input type="date" id="sh-date" value="${esc(e.date)}"></div>
+      <div class="field"><label>끝 날짜 (여러 날이면)</label><input type="date" id="sh-enddate" value="${esc(e.endDate && e.endDate !== e.date ? e.endDate : '')}"></div>
+    </div>
     <div class="field-row">
       <div class="field"><label>시작 시간 (선택)</label><input type="time" id="sh-time" value="${esc(e.time || '')}"></div>
       <div class="field"><label>끝 시간 (선택)</label><input type="time" id="sh-end" value="${esc(e.endTime || '')}"></div>
@@ -111,7 +208,7 @@ export function openSharedForm(ctx, { circle, entry = null, date = null }) {
       const fields = {
         title: val('sh-title'),
         date: val('sh-date') || ctx.today,
-        endDate: val('sh-date') || ctx.today,
+        endDate: (val('sh-enddate') && val('sh-enddate') > (val('sh-date') || ctx.today)) ? val('sh-enddate') : (val('sh-date') || ctx.today),
         time: val('sh-time') || null,
         endTime: val('sh-end') || null,
         repeat: (seg.querySelector('.on') || {}).dataset?.v || 'none',
@@ -144,8 +241,8 @@ export function openSharedForm(ctx, { circle, entry = null, date = null }) {
 }
 
 /** 공용 스케쥴 한 줄을 눌렀을 때: 내 것은 고치기, 내 일정에서 공유한 것은 원래 일정 · 공유 취소, 다른 사람 것은 자세히 + 내 일정에 담기 */
-function openBoardItem(ctx, circle, key) {
-  const it = boardItem(ctx.state, circle, ctx.today, key, boardOpts(ctx));
+function openBoardItem(ctx, circle, key, found = null) {
+  const it = found || boardItem(ctx.state, circle, ctx.today, key, boardOpts(ctx));
   if (!it) return;
   const e = it.entry;
   if (it.mine && !it.linked) {
@@ -349,7 +446,7 @@ function openGuildCreate(ctx) {
 
 /* ── 화면 ─────────────────────────────── */
 
-const sig = (ctx, extra) => JSON.stringify([ctx.state.social.shared, ctx.today, new Date().getHours(), ctx.state.tasks.length, combatPower(ctx.state),
+const sig = (ctx, extra) => JSON.stringify([ctx.state.social.shared, ctx.ui.gcal || null, ctx.today, new Date().getHours(), ctx.state.tasks.length, combatPower(ctx.state),
   ctx.live ? ctx.live.data.rev || 0 : -1, (ctx.ui.gd || {}).q || '', (ctx.ui.gd || {}).rev || 0, extra]);
 
 /** 소셜 화면 공용 동작 */
@@ -357,6 +454,19 @@ const actions = {
   'sh-new': (el, ctx) => openSharedForm(ctx, { circle: el.dataset.circle }),
   'sh-pick': (el, ctx) => openSharePicker(ctx, el.dataset.circle),
   'sh-open': (el, ctx) => openBoardItem(ctx, el.dataset.circle, el.dataset.key),
+  'gcal-month': (el, ctx) => {
+    const cur = gcalMonth(ctx);
+    const t = parseKey(ctx.today);
+    const d = Number(el.dataset.d) ? new Date(cur.y, cur.m + Number(el.dataset.d), 1) : t;
+    ctx.ui.gcal = { y: d.getFullYear(), m: d.getMonth() };
+    ctx.rerender(true);
+  },
+  'gcal-day': (el, ctx) => openCircleDay(ctx, el.dataset.circle, el.dataset.day),
+  'gcal-bar': (el, ctx) => {
+    const it = circleEntries(ctx.state, el.dataset.circle, boardOpts(ctx)).find((x) => x.key === el.dataset.key)
+      || circleDayItems(ctx, el.dataset.circle, el.dataset.start).find((x) => x.key === el.dataset.key);
+    if (it) openBoardItem(ctx, el.dataset.circle, it.key, { ...it, day: el.dataset.start });
+  },
   'live-refresh': (el, ctx) => { if (ctx.live) ctx.live.refresh(); },
   // 파티
   'party-invite': (el, ctx) => openPicker(ctx, {
@@ -498,9 +608,10 @@ export const guildView = {
         <button class="btn small primary" data-act="guild-chat">${uiIcon('chat', 1)} 길드 채팅</button>
         <button class="btn small ghost" data-act="guild-leave">탈퇴</button>
       </div>
+      ${circleCalHtml(ctx, 'guild')}
+      ${boardHtml(ctx, 'guild', { emptyHint: '길드원과 함께할 일정을 올려 보세요.' })}
       <div class="section-title">${uiIcon('party', 1)} 길드원</div>
-      <div class="pl-list">${members}</div>
-      ${boardHtml(ctx, 'guild', { emptyHint: '길드원과 함께할 일정을 올려 보세요.' })}`;
+      <div class="pl-list">${members}</div>`;
   },
   actions,
 };

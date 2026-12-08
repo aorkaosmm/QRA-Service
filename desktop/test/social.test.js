@@ -273,3 +273,28 @@ test('봇을 뺀 지금: 길드 · 파티 · 친구는 닫혀 있고, 예전 저
     assert.equal(board({ ...m, social: { ...m.social, friends: ['w002'] } }, 'friends', '2026-12-07').length, 0);
   } finally { open(true); bots(true); }
 });
+
+test('길드 공유 달력: 한 달 6주 격자에 내 일정 · 붙인 내 일정 · 길드원 일정(반복 · 여러 날)이 막대로', async () => {
+  const { circleMonth, circleEntries, circleColor } = await import('../src/core/social.js');
+  let s = createInitialState(Date.now(), { seed: 'gcal' });
+  s.social.guild = '33333333-3333-4333-8333-333333333333';
+  const A = (type, payload) => { s = applyAction(s, { type, payload }, { now: Date.now() }).state; };
+  A('shared/add', { circle: 'guild', title: '워크숍', date: '2026-12-09', endDate: '2026-12-11' });
+  A('task/add', { type: 'event', title: '치과', date: '2026-12-15', endDate: '2026-12-15' });
+  A('shared/share', { taskId: s.tasks[s.tasks.length - 1].id, circle: 'guild' });
+  const others = [
+    { owner: 'o1', circle: 'guild', by: { name: '밥' }, data: { id: 'a', title: '주간 회의', date: '2026-12-01', endDate: '2026-12-01', repeat: 'weekly' } },
+    { owner: 'o2', circle: 'party', by: { name: '파티' }, data: { id: 'p', title: '다른 모임', date: '2026-12-02', endDate: '2026-12-02' } },
+  ];
+  assert.equal(circleEntries(s, 'guild', { others }).length, 3);
+  const weeks = circleMonth(s, 'guild', 2026, 11, { others });
+  assert.equal(weeks.length, 6);
+  assert.equal(weeks[0].days[0], '2026-11-29');
+  const titles = weeks.flatMap((w) => w.segs.map((sg) => sg.item.entry.title));
+  assert.equal(titles.filter((t) => t === '주간 회의').length, 6);
+  assert.ok(!titles.includes('다른 모임'));
+  const ws = weeks[1].segs.find((sg) => sg.item.entry.title === '워크숍');
+  assert.deepEqual([ws.c1, ws.c2, ws.item.mine], [3, 5, true]);
+  assert.ok(weeks[2].segs.find((sg) => sg.item.entry.title === '치과').item.linked);
+  assert.equal(circleColor('o1'), circleColor('o1'));
+});
