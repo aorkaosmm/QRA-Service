@@ -496,6 +496,27 @@ final class Field {
     private long last;
     private long lastSave;
 
+    /* 화면에 안 보이는 동안의 사냥 (desktop/src/core/idle-hunt.js 와 같은 규칙):
+       보이는 동안 실제로 잡은 기록으로 분당 처치 · 골드 평균을 내고, 안 보이던 실제 시간만큼 그 평균으로 사냥한 것으로 친다 */
+    static final float IDLE_WINDOW_SEC = 30 * 60;
+    static final float IDLE_MIN_SAMPLE_SEC = 120;
+    static final float IDLE_CAP_SEC = 12 * 3600;
+    static final float IDLE_GAP_SEC = 3;
+    /** 기록이 없을 때: 1방컷 평균 간격(보통 생성 6~12초 → 9초)의 1.5배마다 1마리, 1마리당 동전 1.5닢 */
+    static final float IDLE_DEFAULT_KILL_SEC = 9f * 1.5f;
+    static final float IDLE_DEFAULT_COINS_PER_KILL = 1.5f;
+    /** 평균: 사냥한 시간 · 잡은 수 · 왕 · 주운 골드 */
+    float rateSec, rateKills, rateKings, rateCoins;
+    /** 소수 이월 */
+    float carryKills, carryKings, carryCoins;
+    /** 이번 프레임에 사냥터에서 잡은 수 · 왕 · 주운 골드 */
+    int seenKills, seenKings, seenCoins;
+    /** 마지막으로 흐른 실제 시각 · 그때 사냥 중이었나 */
+    long idleWall;
+    boolean idleHunting;
+    /** 아직 앱에 알리지 않은 안 보인 동안의 몫 */
+    int awaySec, awayKills, awayCoins;
+
     /** 지금 필드를 크게 보여 주는 화면. 화면 위 용사는 앱 · 라이브 배경화면이 안 보일 때만 나온다 (필드화면은 하나) */
     static volatile boolean appShowing;
     static final java.util.concurrent.atomic.AtomicInteger wallpaperShowing = new java.util.concurrent.atomic.AtomicInteger();
@@ -517,17 +538,28 @@ final class Field {
 
     /** 보이는 화면이 그리기 전에 부른다. 여러 화면이 불러도 같은 시각이면 한 번만 흐른다 */
     synchronized void advance(long nowMs) {
-        if (last == 0) { last = nowMs; return; }
+        // 안 보이던 시간은 실제 시각으로 잰다 (화면이 꺼져 기기가 잠들면 uptime 은 멈춘다).
+        // 프로세스가 새로 떠도 저장해 둔 마지막 시각부터 (첫 advance 에서도)
+        long wallNow = wall();
+        float wallGap = idleWall > 0 ? (wallNow - idleWall) / 1000f : 0;
+        if (idleHunting && wallGap > IDLE_GAP_SEC) creditIdle(wallGap);
+        if (last == 0) { last = nowMs; idleHunting = huntingNow(); idleWall = wallNow; return; }
         long gap = nowMs - last;
-        if (gap <= 0) return;
+        if (gap <= 0) { idleWall = wallNow; return; }
         last = nowMs;
         if (gap > 3000) catchUp(gap / 1000f);
         float rem = Math.min(gap / 1000f, 0.25f);
+        float ran = 0;
         while (rem > 0.0001f) {
             float dt = Math.min(0.05f, rem);
             step(dt);
             rem -= dt;
+            ran += dt;
         }
+        if (huntingNow()) sampleRate(ran, seenKills, seenKings, seenCoins);
+        seenKills = 0; seenKings = 0; seenCoins = 0;
+        idleHunting = huntingNow();
+        idleWall = wallNow;
         if (nowMs - lastSave > 5000) { lastSave = nowMs; save(); }
     }
 
@@ -536,6 +568,53 @@ final class Field {
         if ("inn".equals(scene)) return "inn:" + room + (food != null ? ":eat" : hero.state.equals("sleep") ? ":sleep" : "");
         if ("dungeon".equals(scene) && place != null) return "dungeon:" + place.kind + (place.dead ? ":down" : "");
         return scene;
+    }
+
+    /** 지금 사냥터에서 사냥 중인가 (여관 · 던전 · 이동 중 · 쓰러짐은 아니다) */
+    boolean huntingNow() {
+        return "field".equals(scene) && seq == null && !"faint".equals(hero.state);
+    }
+
+    void sampleRate(float dt, int k, int w, int g) {
+        if (dt <= 0) return;
+        rateSec += dt; rateKills += k; rateKings += w; rateCoins += g;
+        if (rateSec > IDLE_WINDOW_SEC) {
+            float f = IDLE_WINDOW_SEC / rateSec;
+            rateSec = IDLE_WINDOW_SEC; rateKills *= f; rateKings *= f; rateCoins *= f;
+        }
+    }
+
+    /** 분당 처치 · 골드 · 왕 (기록이 짧으면 기본값과 시간 비율로 섞는다) */
+    float[] perMinute() {
+        float sec = Math.max(0, rateSec);
+        float w = Math.min(1, sec / IDLE_MIN_SAMPLE_SEC);
+        float defK = 60f / IDLE_DEFAULT_KILL_SEC;
+        float defG = defK * IDLE_DEFAULT_COINS_PER_KILL * Math.max(1, stage != null ? stage.coin : 1);
+        float obsK = sec > 0 ? rateKills / sec * 60 : 0;
+        float obsG = sec > 0 ? rateCoins / sec * 60 : 0;
+        float obsW = sec > 0 ? rateKings / sec * 60 : 0;
+        return new float[]{w * obsK + (1 - w) * defK, w * obsG + (1 - w) * defG, w * obsW};
+    }
+
+    /** 안 보인 sec 초 동안 평균 속도로 사냥한 몫을 기록에 더한다 */
+    void creditIdle(float sec) {
+        float s = Math.min(IDLE_CAP_SEC, sec);
+        if (s < IDLE_GAP_SEC) return;
+        float[] pm = perMinute();
+        float m = s / 60f;
+        float rawK = pm[0] * m + carryKills, rawW = pm[2] * m + carryKings, rawG = pm[1] * m + carryCoins;
+        int k = (int) Math.floor(rawK);
+        int w = Math.min((int) Math.floor(rawW), k);
+        int fg = (int) Math.floor(rawG);
+        int g = Math.max(0, Math.min(fg, coinsLeft));
+        carryKills = rawK - k;
+        carryKings = rawW - (float) Math.floor(rawW);
+        carryCoins = g < fg ? 0 : rawG - g;
+        kills += k;
+        rKills += k; rFieldKills += k; rKings += w; rCoins += g;
+        coinsLeft -= g;
+        awaySec += Math.round(s); awayKills += k; awayCoins += g;
+        if (s >= 60 && (k > 0 || g > 0)) say("안 보는 사이 " + String.format(java.util.Locale.KOREA, "%,d", k) + "마리 잡고 " + String.format(java.util.Locale.KOREA, "%,d", g) + "G 주웠어요!", 5);
     }
 
     /** 아무도 안 보는 동안 지난 시간: 여관 회복은 시간만큼, 사냥터는 정리 */
@@ -922,8 +1001,10 @@ final class Field {
         }
         rKills += 1;
         rFieldKills += 1;
+        seenKills += 1;
         if ("king".equals(s.kind)) {
             rKings += 1;
+            seenKings += 1;
             shake = Math.max(shake, 5);
             addText("KING DOWN!", s.x, s.y + 30, 0xffffd447, 2, 22, 1.6f, 0);
         }
@@ -2421,6 +2502,7 @@ final class Field {
                     if (gain > 0) {
                         coinsLeft -= gain;
                         rCoins += gain;
+                        seenCoins += gain;
                         addText("+" + gain + "G", hero.x + rand(-4, 4), hero.y + 22, 0xffffd447, 1, 18, 0.8f, 0);
                     }
                 }
@@ -3902,10 +3984,23 @@ final class Field {
             rep.put("fieldKills", rFieldKills);
             if (stage != null) rep.put("stage", stageN);
             rep.put("boss", rBoss);
+            float[] pm = perMinute();
+            JSONObject rate = new JSONObject();
+            rate.put("kpm", Math.round(pm[0] * 100) / 100.0);
+            rate.put("gpm", Math.round(pm[1] * 100) / 100.0);
+            rep.put("rate", rate);
+            if (awaySec > 0) {
+                JSONObject away = new JSONObject();
+                away.put("sec", awaySec);
+                away.put("kills", awayKills);
+                away.put("coins", awayCoins);
+                rep.put("idle", away);
+            }
             out.put("report", rep);
             // 가져간 처치 수는 앱이 단계 처치 수(stage.kills)에 더해서 다시 보내 준다
             if (stage != null) stage.kills = Math.min(stage.target, stage.kills + rFieldKills);
             rKills = 0; rKings = 0; rCoins = 0; rFaints = 0; rDgKills = 0; rFieldKills = 0; rBoss = 0;
+            awaySec = 0; awayKills = 0; awayCoins = 0;
             out.put("status", status());
         } catch (Exception ignored) { }
         save();
@@ -3946,6 +4041,10 @@ final class Field {
             o.put("stageN", stageN);
             o.put("bossDown", bossDown);
             o.put("savedAt", wall());
+            o.put("rateSec", rateSec); o.put("rateKills", rateKills); o.put("rateKings", rateKings); o.put("rateCoins", rateCoins);
+            o.put("carryKills", carryKills); o.put("carryKings", carryKings); o.put("carryCoins", carryCoins);
+            o.put("idleWall", idleWall); o.put("idleHunting", idleHunting);
+            o.put("awaySec", awaySec); o.put("awayKills", awayKills); o.put("awayCoins", awayCoins);
             Store.prefs(ctx).edit().putString(PREF_STATE, o.toString()).apply();
         } catch (Exception ignored) { }
     }
@@ -3966,6 +4065,12 @@ final class Field {
             coinsLeft = o.optInt("coinsLeft", coinsLeft);
             rFieldKills = o.optInt("rFieldKills");
             rBoss = o.optInt("rBoss");
+            rateSec = (float) o.optDouble("rateSec", 0); rateKills = (float) o.optDouble("rateKills", 0);
+            rateKings = (float) o.optDouble("rateKings", 0); rateCoins = (float) o.optDouble("rateCoins", 0);
+            carryKills = (float) o.optDouble("carryKills", 0); carryKings = (float) o.optDouble("carryKings", 0); carryCoins = (float) o.optDouble("carryCoins", 0);
+            // 앱 프로세스가 내려갔다 다시 떠도 마지막 시각부터 이어서 센다 (첫 advance 가 그 사이를 평균으로 채운다)
+            idleWall = o.optLong("idleWall", 0); idleHunting = o.optBoolean("idleHunting", false);
+            awaySec = o.optInt("awaySec"); awayKills = o.optInt("awayKills"); awayCoins = o.optInt("awayCoins");
             // 쓰러뜨린 보스: 아직 같은 단계면 기억 (앱이 기록을 가져가 단계가 오를 때까지 다시 안 나온다)
             if (stage != null && o.optInt("stageN", -1) == stage.n) bossDown = o.optInt("bossDown", 0);
             if (o.optBoolean("inn") || hero.hp <= 0) {

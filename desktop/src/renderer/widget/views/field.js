@@ -46,7 +46,11 @@ function fieldStatus(ctx) {
     return { ratio, ready: true, html: `<b class="hot">필드 보스 등장!</b> ${fieldWhere(ctx)}에 「${esc(nm)}」${josaIGa(nm)} 나타나요 · ${after}` };
   }
   const left = FIELD_KILL_TARGET - fp.kills;
-  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(FIELD_KILL_TARGET)}마리 · 남은 ${fmt(left)}마리 (1방컷 기준 약 ${span(left * ONE_SHOT_SEC)})` };
+  // 평균 사냥 속도 (필드가 보이는 동안 잰 값). 화면에 안 보일 때도 이 속도로 사냥한 것으로 쳐요
+  const r = ctx.state.field && ctx.state.field.rate;
+  const eta = r && r.kpm > 0 ? `지금 속도로 약 ${span((left / r.kpm) * 60)}` : `1방컷 기준 약 ${span(left * ONE_SHOT_SEC)}`;
+  const pace = r && r.kpm > 0 ? `<br><span class="muted small">평균 1분에 ${r.kpm.toFixed(1)}마리 · ${fmt(r.gpm)}G — 화면에 안 보일 때도 이 속도로 사냥해요 (한 번에 최대 12시간)</span>` : '';
+  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(FIELD_KILL_TARGET)}마리 · 남은 ${fmt(left)}마리 (${eta})${pace}` };
 }
 
 function fieldCard(ctx) {

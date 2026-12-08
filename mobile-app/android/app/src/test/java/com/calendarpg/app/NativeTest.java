@@ -2190,4 +2190,39 @@ public class NativeTest {
         Shadows.shadowOf(app).checkActivities(true);
         assertFalse(WebLinks.open(ctx, "https://example.com/none"));
     }
+
+    /** 화면에 안 보이는 동안: 보이는 동안 잰 분당 처치 · 골드 평균으로, 안 보인 실제 시간만큼 사냥한 것으로 친다 */
+    @Test
+    public void idleHuntCreditsAverageWhileHidden() throws Exception {
+        Field f = field();
+        f.take();
+        // 보이는 동안 분당 10마리 · 30G 로 잰 것처럼
+        f.rateSec = 600; f.rateKills = 100; f.rateKings = 0; f.rateCoins = 300;
+        f.coinsLeft = 100000;
+        assertTrue(f.huntingNow());
+        // 1시간 동안 아무 화면도 안 그림 (기기가 잠들면 uptime 도 멈춘다 → 실제 시각만 흐른다)
+        Field.wallOffset += 3600_000L;
+        up += 50;
+        f.advance(up);
+        JSONObject rep = f.take().getJSONObject("report");
+        assertTrue("kills " + rep, rep.getInt("fieldKills") >= 600 && rep.getInt("fieldKills") <= 602);
+        assertTrue("coins " + rep, rep.getInt("coins") >= 1800 && rep.getInt("coins") <= 1810);
+        JSONObject idle = rep.getJSONObject("idle");
+        assertEquals(3600, idle.getInt("sec"));
+        assertEquals(600, idle.getInt("kills"));
+        assertTrue(rep.getJSONObject("rate").getDouble("kpm") > 0);
+        // 12시간 넘게 안 봐도 12시간까지만
+        f.rateSec = 600; f.rateKills = 100; f.rateCoins = 300;
+        Field.wallOffset += 48 * 3600_000L;
+        up += 50;
+        f.advance(up);
+        assertEquals(12 * 3600, f.take().getJSONObject("report").getJSONObject("idle").getInt("sec"));
+        // 여관에 있으면 (사냥 중 아님) 세지 않는다
+        f.startInn();
+        run(f, 200);
+        Field.wallOffset += 3600_000L;
+        up += 50;
+        f.advance(up);
+        assertFalse(f.take().getJSONObject("report").has("idle"));
+    }
 }

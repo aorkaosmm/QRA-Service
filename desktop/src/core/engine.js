@@ -231,6 +231,10 @@ export function migrate(raw, now = Date.now()) {
   s.field.clears = clampInt(s.field.clears, 0, 1e9);
   s.field.total = clampInt(s.field.total, 0, 1e12);
   s.field.xpAcc = Math.max(0, Math.min(1, Number(s.field.xpAcc) || 0));
+  if (s.field.rate && typeof s.field.rate === 'object') {
+    const r = s.field.rate;
+    s.field.rate = { kpm: clampNum(r.kpm, 0, 600), gpm: clampNum(r.gpm, 0, 60000), at: clampInt(r.at, 0, 1e15) };
+  } else delete s.field.rate;
   if (s.social.guild && !isLiveId(s.social.guild) && !(socialGate.open && guildById(s.social.guild))) s.social.guild = null;
   if (typeof s.social.guildName !== 'string' || !s.social.guild) s.social.guildName = s.social.guild ? String(s.social.guildName || '') : '';
   // 친구 · 공용 스케쥴 (예전 저장에는 없다)
@@ -571,6 +575,17 @@ const HANDLERS = {
     if (here && fk) f.kills = Math.min(FIELD_KILL_TARGET, f.kills + fk);
     const totalBefore = f.total || 0;
     f.total = totalBefore + fk;
+
+    // 사냥 평균(보이는 동안 잰 분당 처치 · 골드)과 화면에 안 보이던 동안 그 평균으로 사냥한 몫 (idle-hunt.js)
+    if (p.rate && typeof p.rate === 'object') {
+      f.rate = { kpm: clampNum(p.rate.kpm, 0, 600), gpm: clampNum(p.rate.gpm, 0, 60000), at: c.now };
+    }
+    if (p.idle && typeof p.idle === 'object' && Number(p.idle.sec) >= 60) {
+      c.events.push({
+        type: 'fieldIdle', stage: st.n,
+        sec: clampInt(p.idle.sec, 0, 12 * 3600), kills: clampInt(p.idle.kills, 0, 20000), coins: clampInt(p.idle.coins, 0, 50000),
+      });
+    }
 
     // 처치 경험치: 단계마다 100마리당 정해진 만큼 (정예는 ELITE_WORTH 마리 몫). 소수는 모아 두었다가 정수만
     const gain = (fk + Math.min(kings, fk) * (ELITE_WORTH - 1)) * xpPerKill(st) + (f.xpAcc || 0);
@@ -1837,6 +1852,10 @@ function cleanCost(v) {
   const n = Math.round(Number(v));
   if (!Number.isFinite(n) || n < 1 || n > 99999) throw new ActionError('가격은 1~99999G 사이로 정해 주세요.');
   return n;
+}
+function clampNum(v, min, max) {
+  const n = Number(v) || 0;
+  return Math.round(Math.min(max, Math.max(min, n)) * 100) / 100;
 }
 function clampInt(v, min, max) {
   const n = Math.floor(Number(v) || 0);

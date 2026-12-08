@@ -559,6 +559,13 @@ async function main() {
           for (const it of ev.items || []) toast(`${uiIcon('bag', 1)} 사냥터에서 <span class="t-${it.rarity}">${esc(it.name)}</span> 획득`, { life: 2600 });
           if (ev.sold) toast(`가방이 가득 차서 자동 판매 (+${ev.sold}G)`);
           break;
+        case 'fieldIdle': {
+          // 필드가 안 보이던 동안 평균 속도로 사냥한 몫
+          const m = Math.round(ev.sec / 60);
+          const t = m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`;
+          toast(`${uiIcon('slime', 1)} 안 보는 ${t} 동안 <b>${ev.kills.toLocaleString('ko-KR')}마리</b> 사냥 · +${ev.coins.toLocaleString('ko-KR')}G`, { life: 3600 });
+          break;
+        }
         case 'dayChanged':
           ctx.today = ev.day;
           toast('새로운 하루가 시작됐어요. 오늘의 임무를 확인하세요!', { life: 3000 });
