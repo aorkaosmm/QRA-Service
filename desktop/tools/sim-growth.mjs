@@ -23,6 +23,7 @@ const SK = await import(`${R}/sockets.js`);
 const SOCKETS = process.env.SOCKETS !== '0';
 const SOCK_SHARE = Number(process.env.SOCK_SHARE ?? 0.4);
 let sockFund = 0, lastGold = 0;
+const RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
 const ENHANCE = process.env.ENHANCE !== '0';
 
 const ADS = process.env.ADS !== '0';
@@ -76,6 +77,13 @@ function equipBest(now) {
     const b = s.inventory.filter((it) => it.slot === slot && it.rarity === 'common' && !worn.has(it.id) && (!need || weaponTypeOf(it) === need)).sort((a, b) => (b.level || 0) - (a.level || 0))[0];
     if (b) worn.add(b.id);
   }
+  // 돌파 재료: 부위마다 장착 장비와 같거나 높은 등급 하나
+  for (const slot of SLOT_ORDER) {
+    const cur = s.inventory.find((x) => x.id === s.hero.equipment[slot]);
+    if (!cur) continue;
+    const m = s.inventory.filter((it) => it.slot === slot && !worn.has(it.id) && RANK[it.rarity] >= RANK[cur.rarity]).sort((a, b) => RANK[a.rarity] - RANK[b.rarity])[0];
+    if (m) worn.add(m.id);
+  }
   // 남길 것(룬워드 바탕)은 잠그고 등급별 일괄 판매 → 다시 풀기
   const keep = s.inventory.filter((it) => worn.has(it.id) && !Object.values(s.hero.equipment).includes(it.id) && !it.locked).map((it) => it.id);
   for (const id of keep) act('item/lock', { id }, now);
@@ -90,12 +98,8 @@ function kpm() {
 
 function adRewards(now) {
   if (!ADS) return;
-  const n = s.field.stage;
-  // 광고 7회: 골드 5번 · 보석 1번 · 달력조각 1번 (상점 장비 상자는 없다)
-  for (let i = 0; i < 5; i++) s.hero.gold += 25 + 25 * n;
-  void now;
-  const g = GEM_ORDER[Math.floor(rnd() * 6)];
-  s.gems[g] = (s.gems[g] || 0) + 15;
+  // 보상형 광고 하루 7번 (엔진 ad/reward: 골드 5번 · 보석 조각 1번 · 달력조각 1번 + 모두 보면 일반 보물 상자)
+  for (let i = 0; i < 7; i++) tryAct('ad/reward', {}, now + i * 60e3);
 }
 
 function tryJob(now) {
@@ -122,7 +126,15 @@ function spendGold(now, keep = 0) {
       const id = s.hero.equipment[slot];
       if (!id) continue;
       const before = s.hero.gold;
-      const r = tryAct('item/enhance', { id }, now);
+      let r = tryAct('item/enhance', { id }, now);
+      if (!r) {
+        // 강화가 막혔으면 돌파(같은 부위 · 같거나 높은 등급 재료) → 각성
+        const it = s.inventory.find((x) => x.id === id);
+        const eqIds = new Set(Object.values(s.hero.equipment));
+        const mat = s.inventory.find((m) => m.id !== id && m.slot === slot && !m.locked && !eqIds.has(m.id) && RANK[m.rarity] >= RANK[it.rarity] && !(m.sockets || []).some(Boolean));
+        if (mat) r = tryAct('item/breakthrough', { id, materialId: mat.id }, now);
+        if (!r) r = tryAct('item/awaken', { id }, now);
+      }
       if (r && s.hero.gold >= reserve) { did = true; } else if (r) { break; }
       if (s.hero.gold - reserve < 200) break;
       void before;

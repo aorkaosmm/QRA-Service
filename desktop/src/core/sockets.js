@@ -2,7 +2,7 @@
 // - 홈 뚫기: 골드로 장비에 홈을 하나씩 (무기 4 · 갑옷 4 · 망토 2 · 투구 1). 무언가 박힌 뒤에는 더 뚫을 수 없다.
 // - 박기: 빈 홈에 앞에서부터 룬 또는 보석을 하나씩. 홈 수와 룬 순서가 룬워드와 같고 일반 등급 장비면 룬워드 장비가 된다.
 // - 룬: A ~ Z (26종, 뒤로 갈수록 귀하고 강하다). 같은 룬 3개 + 골드 → 다음 룬 (N부터는 보석도 1개).
-// - 보석: 보상으로 받는 것은 보석 조각(s.gems). 조각 10 → 보석, 보석 10 → 상급(실패 10%), 상급 10 → 완벽한 보석(실패 20%). 모두 골드가 든다.
+// - 보석: 보상으로 받는 것은 보석 조각(s.gems). 조각 10 → 보석, 보석 10 → 상급(실패 10%), 상급 100 → 완벽한 보석(실패 20%). 모두 골드가 든다.
 // 홈 안의 룬 · 보석 · 룬워드 옵션은 장비 옵션과 같은 열쇠(mods.js)를 쓴다.
 
 import { GEMS, GEM_ORDER, RARITIES } from './constants.js';
@@ -21,7 +21,7 @@ export const socketFilled = (item) => socketsOf(item).some(Boolean);
 
 /** n번째(0부터) 홈을 뚫는 골드: 장비 레벨이 높을수록 · 홈이 늘수록 크게 오른다 */
 export function socketCost(item, n = socketsOf(item).length) {
-  const base = 3000 + 150 * Math.max(1, item.level || 1);
+  const base = 1500 + 75 * Math.max(1, item.level || 1);
   const rare = 1 + 0.25 * RARITIES[item.rarity].rank;
   return Math.round((base * 2 ** n * rare) / 100) * 100;
 }
@@ -100,12 +100,10 @@ export function rollRune(rng, maxRank, minRank = 1) {
 
 /** 보석 단계: 1 보석 · 2 상급 · 3 완벽한 (0 = 보석 조각, 보상으로 받는 것) */
 export const GEM_TIERS = [
-  { tier: 1, prefix: '', need: 10, gold: 1000, fail: 0 },
-  { tier: 2, prefix: '상급 ', need: 10, gold: 10000, fail: 0.1 },
-  { tier: 3, prefix: '완벽한 ', need: 10, gold: 50000, fail: 0.2 },
+  { tier: 1, prefix: '', need: 10, gold: 1000, fail: 0, lose: 0 }, // lose = 실패하면 잃는 재료 수 (골드는 모두)
+  { tier: 2, prefix: '상급 ', need: 10, gold: 10000, fail: 0.1, lose: 5 },
+  { tier: 3, prefix: '완벽한 ', need: 100, gold: 50000, fail: 0.2, lose: 50 },
 ];
-/** 실패하면 잃는 재료 수 (골드는 모두) */
-export const GEM_FAIL_LOSS = 5;
 export const gemName = (color, tier) => `${GEM_TIERS[tier - 1].prefix}${GEMS[color].name}`;
 /** 보석 옵션 (무기 / 투구 · 갑옷 · 망토), 단계별 값 */
 const GEM_MODS = {

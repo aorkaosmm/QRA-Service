@@ -48,7 +48,13 @@ export const SHOP = {
 };
 /** 레벨업 상자 (5레벨마다) · 레이드 덤 장비 */
 export const GOLD_CHEST_WEIGHTS = { common: 45, uncommon: 40, rare: 13, epic: 1.8, legendary: 0.2 };
-export const PERFECT_DAY_WEIGHTS = { common: 35, uncommon: 45, rare: 17, epic: 2.7, legendary: 0.3 };
+/** 일반 보물 상자 (광고를 하루 모두 보면) */
+export const AD_CHEST_WEIGHTS = { common: 35, uncommon: 45, rare: 17, epic: 2.7, legendary: 0.3 };
+/**
+ * 보상형 광고: 하루 7번. 1~5번째 골드(사냥터 단계마다 늘어남) · 6번째 보석 조각 · 7번째 달력조각,
+ * 7번을 모두 보면 일반 보물 상자 1개를 더 준다.
+ */
+export const AD_REWARD = { perDay: 7, goldBase: 25, goldPerStage: 25, gems: 2, pieces: 1 };
 
 /** 전투(작업표시줄) 관련 */
 export const BATTLE = {
@@ -116,7 +122,9 @@ export const DAY_DUNGEONS = [
   { day: 6, key: 'shadow',  name: '그림자 성',     gems: ['amethyst'], monster: 'purple', sky: ['#160f24', '#3a2458'], ground: '#4d3a6e' },
 ];
 /** 요일 던전: 하루 1시간, 1분마다 보석 1개(전투력 단계마다 +10%) */
-export const DAY_DUNGEON = { dailySec: 3600, gemsPerMin: 1, bandBonus: 0.1 };
+/** 보석 조각이 나오는 양 배율 (요일 던전 · 필드 보스 · 레이드 상자 모두) */
+export const GEM_DROP_RATE = 0.1;
+export const DAY_DUNGEON = { dailySec: 3600, gemsPerMin: 1 * GEM_DROP_RATE, bandBonus: 0.1 };
 
 /** 필드 보스: 매일 21:00에 나타나 5분 동안 싸운다. 한 맵 20명, 파티는 4명까지 함께 입장 */
 export const FIELD_BOSS = {
@@ -132,10 +140,10 @@ export const FIELD_BOSS = {
 };
 /** 필드 보스 딜 순위별 보상 (gold 는 전투력 단계마다 +15%) */
 export const FIELD_BOSS_REWARDS = [
-  { maxRank: 1,  label: '1위',     gold: 600, gems: 30, item: 0.8, weights: { uncommon: 30, rare: 52, epic: 16, legendary: 2 } },
-  { maxRank: 3,  label: '2~3위',   gold: 400, gems: 20, item: 0.6, weights: { uncommon: 50, rare: 41, epic: 8.5, legendary: 0.5 } },
-  { maxRank: 10, label: '4~10위',  gold: 250, gems: 12, item: 0.4, weights: { common: 25, uncommon: 50, rare: 22, epic: 3 } },
-  { maxRank: 20, label: '11~20위', gold: 120, gems: 6,  item: 0.2, weights: { common: 60, uncommon: 35, rare: 5 } },
+  { maxRank: 1,  label: '1위',     gold: 600, gems: 3,  item: 0.8, weights: { uncommon: 30, rare: 52, epic: 16, legendary: 2 } },
+  { maxRank: 3,  label: '2~3위',   gold: 400, gems: 2,  item: 0.6, weights: { uncommon: 50, rare: 41, epic: 8.5, legendary: 0.5 } },
+  { maxRank: 10, label: '4~10위',  gold: 250, gems: 1,  item: 0.4, weights: { common: 25, uncommon: 50, rare: 22, epic: 3 } },
+  { maxRank: 20, label: '11~20위', gold: 120, gems: 1,  item: 0.2, weights: { common: 60, uncommon: 35, rare: 5 } },
 ];
 
 /** 전투력 단계(밴드) 1~10의 시작 전투력 */

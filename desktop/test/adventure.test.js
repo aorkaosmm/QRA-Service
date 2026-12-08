@@ -117,28 +117,28 @@ test('요일 던전: 요일마다 다른 보석, 일요일은 6색 모두', () =
   const sunday = dayDungeonFor('2026-11-29');
   assert.deepEqual(sunday.gems, GEM_ORDER);
   const got = dungeonGems('2026-11-29', 3600, 1);
-  assert.equal(got.whole, 60);
-  assert.ok(Object.keys(got.gems).length >= 5, '일요일 1시간이면 여러 색이 나와야 함');
+  assert.equal(got.whole, 6); // 1분 0.1개 (GEM_DROP_RATE)
+  assert.ok(Object.keys(got.gems).length >= 3, '일요일 1시간이면 여러 색이 나와야 함');
   // 전투력 단계가 높으면 더 많이
-  assert.equal(dungeonGems('2026-11-27', 3600, 6).whole, 90);
+  assert.equal(dungeonGems('2026-11-27', 3600, 6).whole, 9);
 });
 
-test('요일 던전: 하루 1시간까지, 30분 사냥하면 보석 30개', () => {
+test('요일 던전: 하루 1시간까지, 30분 사냥하면 보석 조각 3개', () => {
   let s = fresh();
   s = act(s, 'dungeon/enter', {}).state;
   assert.throws(() => act(s, 'dungeon/enter', {}), /이미 던전/);
   const r = act(s, 'dungeon/leave', {}, NOW + 30 * 60 * 1000);
   s = r.state;
   assert.equal(s.dungeon.usedSec, 1800);
-  assert.equal(s.gems.sapphire, 30); // 금요일 = 사파이어
+  assert.equal(s.gems.sapphire, 3); // 금요일 = 사파이어
   const ev = r.events.find((e) => e.type === 'dungeonResult');
-  assert.equal(ev.count, 30);
+  assert.equal(ev.count, 3);
   assert.equal(ev.left, 1800);
   // 다시 들어가서 2시간 있어도 남은 30분만 인정
   s = act(s, 'dungeon/enter', {}, NOW + 31 * 60 * 1000).state;
   s = act(s, 'dungeon/leave', {}, NOW + 3 * 3600 * 1000).state;
   assert.equal(s.dungeon.usedSec, DAY_DUNGEON.dailySec);
-  assert.equal(s.gems.sapphire, 60);
+  assert.equal(s.gems.sapphire, 6);
   assert.throws(() => act(s, 'dungeon/enter', {}, NOW + 4 * 3600 * 1000), /모두 썼어요/);
   // 다음 날이면 다시 1시간
   s = act(s, 'dungeon/enter', {}, at(10, 0, 0, 28)).state;
@@ -153,7 +153,7 @@ test('요일 던전: 켜 둔 채 날이 바뀌면 어제 몫을 정산', () => {
   s = r.state;
   assert.equal(s.dungeon.day, '2026-11-28');
   assert.equal(s.dungeon.activeSince, null);
-  assert.equal(s.gems.sapphire, 60, '어제 남은 1시간 몫');
+  assert.equal(s.gems.sapphire, 6, '어제 남은 1시간 몫');
   assert.ok(r.events.some((e) => e.type === 'dungeonResult'));
 });
 

@@ -2,7 +2,7 @@
 import { RARITIES, SLOTS, SLOT_ORDER, GEMS, GEM_ORDER } from '../../../core/constants.js';
 import {
   SOCKET_MAX, socketsOf, socketCost, socketClearCost, cantAddSocket, RUNES, RUNE_IDS, runeUpgradeCost, nextRune,
-  GEM_TIERS, GEM_FAIL_LOSS, gemName, gemMods, RUNEWORDS, runewordLevel, runewordsFor, socketMods, socketLabel,
+  GEM_TIERS, gemName, gemMods, RUNEWORDS, runewordLevel, runewordsFor, socketMods, socketLabel,
 } from '../../../core/sockets.js';
 import { modText } from '../../../core/mods.js';
 import {
@@ -228,7 +228,7 @@ function runeTab(ctx) {
     const btn = (t) => {
       const T = GEM_TIERS[t - 1];
       const ok = have[t - 1] >= T.need && s.hero.gold >= T.gold;
-      return `<button class="btn small" data-act="fg-gem" data-color="${g}" data-tier="${t}" ${ok ? '' : 'disabled'} title="${esc(gemName(g, t))}: 재료 ${T.need}개 + ${fmt(T.gold)}G${T.fail ? ` · 실패 ${T.fail * 100}% (재료 ${GEM_FAIL_LOSS}개 · 골드를 잃어요)` : ''}">→${t}</button>`;
+      return `<button class="btn small" data-act="fg-gem" data-color="${g}" data-tier="${t}" ${ok ? '' : 'disabled'} title="${esc(gemName(g, t))}: 재료 ${T.need}개 + ${fmt(T.gold)}G${T.fail ? ` · 실패 ${T.fail * 100}% (재료 ${T.lose}개 · 골드를 잃어요)` : ''}">→${t}</button>`;
     };
     const cell = (label, n) => `<span class="gem-n"><small>${label}</small><b>${fmt(n)}</b></span>`;
     return `<div class="gem-row"><div class="gem-nm">${gemIcon(g, 1)}<b>${esc(GEMS[g].name)}</b></div>

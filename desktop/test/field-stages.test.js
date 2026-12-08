@@ -261,6 +261,10 @@ test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상�
   t.hero.level = 3000;
   t.inventory.forEach((x) => { x.enh = { lv: 30, fails: 0, breaks: 3, awaken: 3 }; });
   t.inventory[0].sockets = [{ t: 'gem', color: 'ruby', tier: 3 }, { t: 'gem', color: 'ruby', tier: 3 }, { t: 'gem', color: 'ruby', tier: 3 }, { t: 'gem', color: 'ruby', tier: 3 }];
+  // 10단계 보스 기준(80)을 넘기려면 갑옷도 키운다
+  const arm = { ...structuredClone(t.inventory[0]), id: 'it_test_armor', slot: 'armor' };
+  t.inventory.push(arm);
+  t.hero.equipment.armor = arm.id;
   t.field.stage = 10;
   t.field.kills = fieldStage(10).target;
   r = act(t, 'battle/report', { boss: 10, stage: 10 });

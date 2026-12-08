@@ -2488,7 +2488,7 @@ function onEvents(events) {
       }
       if (ev.item) spawnChest(ev.item);
       if ((ev.xp || ev.item) && (h.state === 'idle' || h.state === 'cheer')) { setState(h, 'cheer'); h.vy = 100; }
-      if (ev.source === 'perfect') say('퍼펙트 데이! 보너스 상자다!', 4);
+      if (ev.source === 'perfect') say('퍼펙트 데이!', 4);
     } else if (ev.type === 'levelUp') {
       h.hp = game.stats.maxHp;
       if (h.state === 'faint') revive();

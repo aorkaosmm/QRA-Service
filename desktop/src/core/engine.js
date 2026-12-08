@@ -3,8 +3,9 @@
 
 import {
   SAVE_VERSION, CATEGORIES, DIFFICULTIES, RARITIES, SLOTS, SHOP, BATTLE,
-  GOLD_CHEST_WEIGHTS, PERFECT_DAY_WEIGHTS, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
+  GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
+  GEM_DROP_RATE,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
@@ -14,7 +15,7 @@ import { upgradeLegacyItems, nerfItemsForSockets } from './item-upgrade.js';
 import { ILVL_MAX } from './item-db.js';
 import {
   SOCKET_MAX, socketsOf, socketCost, socketClearCost, cantAddSocket, RUNES, RUNE_IDS, runeUpgradeCost, nextRune,
-  stageRuneMax, RUNE_DROP_CHANCE, rollRune, GEM_TIERS, GEM_FAIL_LOSS, gemName, emptyGemStones, matchRuneword,
+  stageRuneMax, RUNE_DROP_CHANCE, rollRune, GEM_TIERS, gemName, emptyGemStones, matchRuneword,
 } from './sockets.js';
 import { FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, xpPerKill } from './field-stages.js';
 import { killsPerMinuteByDamage } from './idle-hunt.js';
@@ -496,6 +497,27 @@ const HANDLERS = {
     pushLog(s, c.now, { kind: 'shop', text: `${prod.label} 구매 (-${prod.price}G)` });
     c.events.push({ type: 'potion' });
   },
+  /* 보상형 광고 한 번 다 봤을 때 (하루 AD_REWARD.perDay 번, 모두 보면 일반 보물 상자) */
+  'ad/reward'(s, p, c) {
+    const n = s.daily.ads || 0;
+    if (n >= AD_REWARD.perDay) throw new ActionError(`오늘 광고 보상은 모두 받았어요. (하루 ${AD_REWARD.perDay}번)`);
+    s.daily.ads = n + 1;
+    s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
+    const rng = createRng(`${s.profile.seed}|ad|${c.today}|${n}`);
+    const reward = { source: 'ad', title: `광고 보상 ${n + 1}/${AD_REWARD.perDay}`, ads: n + 1 };
+    if (n < 5) reward.gold = AD_REWARD.goldBase + AD_REWARD.goldPerStage * (s.field.stage || 1);
+    else if (n === 5) {
+      const g = rng.pick(GEM_ORDER);
+      addGems(s, { [g]: AD_REWARD.gems });
+      reward.gems = { [g]: AD_REWARD.gems };
+    } else reward.pieces = AD_REWARD.pieces;
+    if (n + 1 === AD_REWARD.perDay) {
+      const rarity = rollRarity(rng, s.pity, AD_CHEST_WEIGHTS);
+      reward.item = generateItem(rng, { level: fieldItemLevel(s), rarity, source: 'ad', now: c.now, weaponPref: classWeapon(s.job.path) });
+      reward.title = '오늘 광고를 모두 봤어요! 일반 보물 상자';
+    }
+    grant(s, c, reward);
+  },
   /* 홈: 골드로 뚫기 · 룬 / 보석 박기 · 비우기 */
   'socket/add'(s, p, c) {
     const it = findItem(s, p.id);
@@ -577,7 +599,7 @@ const HANDLERS = {
     pushLog(s, c.now, { kind: 'forge', text: `${r.name} ${cost.runes}개 → ${RUNES[to].name} (-${cost.gold.toLocaleString('ko-KR')}G)` });
     c.events.push({ type: 'runeUpgrade', from: r.id, to, gold: cost.gold });
   },
-  /* 보석 만들기: 조각 10 → 보석, 보석 10 → 상급(실패 10%), 상급 10 → 완벽한(실패 20%) */
+  /* 보석 만들기: 조각 10 → 보석, 보석 10 → 상급(실패 10%), 상급 100 → 완벽한(실패 20%) */
   'gem/craft'(s, p, c) {
     if (!GEM_ORDER.includes(p.color)) throw new ActionError('어떤 보석인지 골라 주세요.');
     const tier = clampInt(p.tier, 1, 3);
@@ -589,7 +611,7 @@ const HANDLERS = {
     s.stats.gemCrafts = (s.stats.gemCrafts || 0) + 1;
     const rng = createRng(`${s.profile.seed}|gemcraft|${s.stats.gemCrafts}`);
     const ok = !(t.fail > 0 && rng.chance(t.fail));
-    const used = ok ? t.need : GEM_FAIL_LOSS;
+    const used = ok ? t.need : t.lose;
     if (tier === 1) s.gems[p.color] -= used;
     else s.gemStones[p.color][tier - 2] -= used;
     if (ok) s.gemStones[p.color][tier - 1] += 1;
@@ -1484,12 +1506,10 @@ function checkPerfectDay(s, c, day) {
   if (s.perfectDays[day]) return;
   const list = dailiesForDay(s, day);
   if (list.length < 2 || !list.every((d) => isDailyDone(d, day))) return;
-  const rng = createRng(`${s.profile.seed}|perfect|${day}`);
-  const rarity = rollRarity(rng, s.pity, PERFECT_DAY_WEIGHTS);
-  const item = generateItem(rng, { level: fieldItemLevel(s), rarity, source: 'perfect', now: c.now, weaponPref: classWeapon(s.job.path) });
-  s.perfectDays[day] = { at: c.now, itemId: item.id };
+  // 퍼펙트 데이에는 장비 상자가 없다 (경험치 · 골드 · 체력 · 달력조각만)
+  s.perfectDays[day] = { at: c.now };
   pushLog(s, c.now, { kind: 'perfect', text: `퍼펙트 데이! 일일임무를 모두 완료했어요 (달력조각 +${PERFECT_DAY_PIECES})` });
-  grant(s, c, { xp: 30, gold: 20, item, heal: 1, pieces: PERFECT_DAY_PIECES, source: 'perfect', title: '퍼펙트 데이 보너스' });
+  grant(s, c, { xp: 30, gold: 20, heal: 1, pieces: PERFECT_DAY_PIECES, source: 'perfect', title: '퍼펙트 데이 보너스' });
 }
 
 /** 가방에 넣는다. 가방이 가득 차면 자동 판매하고 판매 금액을 돌려준다 */
@@ -1846,7 +1866,7 @@ function grantRaidChest(s, c, tier) {
   }
   const gold = Math.round(150 * tier * rng.range(0.8, 1.2));
   const colors = [rng.pick(GEM_ORDER), rng.pick(GEM_ORDER)];
-  const gems = randomGems(rng, (3 + 2 * tier) * 2, colors);
+  const gems = randomGems(rng, Math.max(1, Math.round((3 + 2 * tier) * 2 * GEM_DROP_RATE)), colors);
   const xp = 30 * tier;
   for (const it of items) addItem(s, c, it);
   addGems(s, gems);

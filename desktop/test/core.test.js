@@ -473,3 +473,23 @@ test('테스트 기간 지급: 만렙 · 재화 가득, 두 번 받아도 줄지
   s = applyAction(s, { type: 'test/grant', payload: {} }, { now }).state;
   assert.equal(s.hero.gold, 999999999);
 });
+
+test('보상형 광고: 하루 7번, 골드 5 · 보석 조각 1 · 달력조각 1, 모두 보면 일반 보물 상자', () => {
+  let s = fresh();
+  const gold0 = s.hero.gold;
+  let items = 0;
+  for (let i = 0; i < 7; i++) {
+    const r = act(s, 'ad/reward', {});
+    s = r.state;
+    const ev = r.events.find((e) => e.type === 'reward' && e.source === 'ad');
+    assert.ok(ev, `${i + 1}번째 보상`);
+    if (ev.item) items += 1;
+    assert.equal(Boolean(ev.item), i === 6, '상자는 7번째에만');
+  }
+  assert.equal(items, 1);
+  assert.ok(s.hero.gold > gold0);
+  assert.equal(Object.values(s.gems).reduce((a, b) => a + b, 0), 2);
+  assert.throws(() => act(s, 'ad/reward', {}), /모두 받았어요/);
+  // 다음 날 다시
+  assert.ok(act(s, 'ad/reward', {}, NOW + 86400e3).events.some((e) => e.source === 'ad'));
+});
