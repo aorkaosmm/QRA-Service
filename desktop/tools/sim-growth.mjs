@@ -8,7 +8,13 @@ const { createInitialState, applyAction } = await import(`${R}/engine.js`);
 const { heroStats, combatPower, powerBand } = await import(`${R}/progression.js`);
 const { fieldStage, applyFieldTuning, FIELD_TUNING } = await import(`${R}/field-stages.js`);
 if (process.env.TUNE) applyFieldTuning(JSON.parse(process.env.TUNE));
-const { JOBS, JOB_LEVELS, jobCost, CLASS_IDS } = await import(`${R}/jobs.js`);
+const { JOBS, JOB_LEVELS, jobCost, CLASS_IDS, classWeapon } = await import(`${R}/jobs.js`);
+const { weaponTypeOf } = await import(`${R}/items.js`);
+const { xpToNext } = await import(`${R}/constants.js`);
+/** 지금까지 얻은 경험치 합 */
+const totalXp = () => { let t = s.hero.xp; for (let L = 1; L < s.hero.level; L++) t += xpToNext(L); return t; };
+/** 경험치를 어디서 얻었나 (행동 종류별) */
+const xpFrom = {};
 const { GEM_ORDER } = await import(`${R}/constants.js`);
 const { SLOT_ORDER } = await import(`${R}/constants.js`);
 const { killsPerMinuteByDamage } = await import(`${R}/idle-hunt.js`);
@@ -24,11 +30,16 @@ const rnd = () => ((rngSeed = (rngSeed * 1103515245 + 12345) & 0x7fffffff) / 0x7
 const T0 = Date.UTC(2027, 0, 4, 0, 0) - 9 * 3600e3; // KST 월요일 0시
 let s = createInitialState(T0, { seed: 'sim-1' });
 const act = (type, payload, now) => {
+  // 시간이 흐른 몫(방치 사냥)은 먼저 tick 으로 떼어 낸다
+  if (type !== 'system/tick') act('system/tick', {}, now);
+  const x0 = totalXp();
   const r = applyAction(s, { type, payload }, { now });
   s = r.state;
+  const k = type.split('/')[0] === 'system' ? 'field' : type.split('/')[0];
+  xpFrom[k] = (xpFrom[k] || 0) + totalXp() - x0;
   return r.events;
 };
-const tryAct = (type, payload, now) => { try { return act(type, payload, now); } catch (e) { return null; } };
+const tryAct = (type, payload, now) => { try { return act(type, payload, now); } catch (e) { if (!e || e.name !== 'ActionError') throw e; return null; } };
 
 // 일정 6개
 for (let i = 0; i < 6; i++) act('daily/add', { title: `습관 ${i + 1}`, difficulty: 'normal', days: [0,1,2,3,4,5,6] }, T0 + 1000);
@@ -40,14 +51,14 @@ function equipBest(now) {
     const cands = s.inventory.filter((it) => it.slot === slot).sort((a, b) => (b.level || 0) - (a.level || 0) || RK.indexOf(a.rarity) - RK.indexOf(b.rarity)).slice(0, 4);
     let best = combatPower(s), bestId = null;
     const cur = s.hero.equipment[slot];
+    const need = classWeapon(s.job.path);
     for (const it of cands) {
       if (it.id === cur) continue;
-      const trial = structuredClone(s);
-      try {
-        const r = applyAction(trial, { type: 'item/equip', payload: { id: it.id } }, { now });
-        const cp = combatPower(r.state);
-        if (cp > best) { best = cp; bestId = it.id; }
-      } catch { /* 레벨 제한 등 */ }
+      if (slot === 'weapon' && need && weaponTypeOf(it) !== need) continue;
+      // 장착해 본 상태 (얕은 복사: 장비 칸만 바꾼다)
+      const trial = { ...s, hero: { ...s.hero, equipment: { ...s.hero.equipment, [slot]: it.id } } };
+      const cp = combatPower(trial);
+      if (cp > best) { best = cp; bestId = it.id; }
     }
     if (bestId) act('item/equip', { id: bestId }, now);
   }
@@ -106,6 +117,7 @@ function spendGold(now) {
 }
 
 const log = [];
+const perStage = {};
 const milestones = {};
 for (let day = 0; day < DAYS; day++) {
   const D = T0 + day * 86400e3;
@@ -138,6 +150,7 @@ for (let day = 0; day < DAYS; day++) {
       equipBest(now);
     }
   }
+  { const k = kpm(); const ps = perStage[s.field.stage] || (perStage[s.field.stage] = { days: 0, kpm: 0, lv0: s.hero.level }); ps.days += 1; ps.kpm += k.byDamage; ps.lv1 = s.hero.level; }
   for (const lv of [10, 30, 60, 90]) if (!milestones[`lv${lv}`] && s.hero.level >= lv) milestones[`lv${lv}`] = day + 1;
   for (let n = 2; n <= 10; n++) if (!milestones[`st${n}`] && s.field.stage >= n) milestones[`st${n}`] = day + 1;
   if ((day + 1) % 7 === 0) {
@@ -149,4 +162,7 @@ for (let day = 0; day < DAYS; day++) {
 }
 if (!QUIET) for (const r of log) console.log(JSON.stringify(r));
 const wk = (d) => (d ? Math.round((d / 7) * 10) / 10 : null);
+const xt = Object.values(xpFrom).reduce((a, b) => a + b, 0) || 1;
+console.log('stage', JSON.stringify(Object.fromEntries(Object.entries(perStage).map(([n, p]) => [n, `${p.days}d kpm${(p.kpm / p.days).toFixed(1)} Lv${p.lv0}-${p.lv1}`]))));
+console.log('xp%', JSON.stringify(Object.fromEntries(Object.entries(xpFrom).map(([k, v]) => [k, Math.round((v / xt) * 1000) / 10]))));
 console.log(JSON.stringify({ ADS, weeks: Object.fromEntries(Object.entries(milestones).map(([k, v]) => [k, wk(v)])), final: { lv: s.hero.level, stage: s.field.stage, job: s.job.path } }));

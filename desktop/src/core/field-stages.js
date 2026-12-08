@@ -12,13 +12,13 @@ export const FIELD_MAX_STAGE = 10;
 export const ONE_SHOT_SEC = (BATTLE.spawnRates.normal.interval[0] + BATTLE.spawnRates.normal.interval[1]) / 2;
 export const WEEK_SEC = 7 * 24 * 3600;
 /**
- * 단계별 조정값 (시뮬레이터로 맞춘 값):
+ * 단계별 조정값 (tools/sim-growth.mjs 로 맞춘 값: 24시간 방치 기준 Lv30 3주 · Lv90(3차) 26주 · 10단계 78주 무렵):
  *  hpMult = 몬스터 체력 배율 (단계가 오를수록 지수적으로), target = 보스까지 처치 수, xpPer100 = 100마리당 경험치
  */
 export const FIELD_TUNING = {
-  hpMult: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512],
-  target: [20000, 40000, 60000, 80000, 100000, 120000, 140000, 160000, 180000, 200000],
-  xpPer100: [5, 8, 11, 15, 19, 24, 30, 37, 45, 55],
+  hpMult: [1, 1.6, 2.5, 4, 6, 7.5, 9, 10.5, 11.5, 13],
+  target: [504000, 605000, 706000, 1386000, 1800000, 1700000, 1830000, 1850000, 1300000, 2000000],
+  xpPer100: [0.3, 0.6, 1, 1.3, 1.35, 1.4, 3, 4.2, 4.8, 5.4],
 };
 /** 1단계 보스까지 처치 수 (단계마다 다름: stage.target) */
 export const FIELD_KILL_TARGET = FIELD_TUNING.target[0];

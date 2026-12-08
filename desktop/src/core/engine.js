@@ -1446,8 +1446,8 @@ function fieldItemLevel(s) {
 
 /** 한 번에 정산하는 최대 시간 (그 이상 안 열었으면 그만큼만) */
 export const ACCRUE_MAX_MIN = 30 * 24 * 60;
-/** 단계 보스를 이 시간(분) 안에 쓰러뜨릴 수 있으면 자동으로 이긴다 */
-export const FIELD_BOSS_AUTO_MIN = 2;
+/** 단계 보스를 이 시간(분) 안에 쓰러뜨릴 수 있으면 자동으로 이긴다 (화면 보스전 제한 시간과 같은 몫) */
+export const FIELD_BOSS_AUTO_MIN = 5;
 /** 처치 한 마리 동전 수 (화면 필드의 평균: 1~2닢 + 가끔 왕 · 금빛) */
 export const COINS_PER_KILL = 1.5;
 

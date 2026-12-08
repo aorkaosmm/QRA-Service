@@ -22,13 +22,13 @@ const fresh = () => { const s = createInitialState(NOW, { seed: 'field-seed' });
 const shown = (s, n, stage = s.field.stage, extra = {}) => act(s, 'battle/report', { kills: n, fieldKills: n, visSec: 1, stage, ...extra });
 const act = (s, type, payload = {}, now = NOW) => applyAction(s, { type, payload }, { now });
 
-test('보스 출현 처치 수: 단계마다 정한 목표 (뒤 단계일수록 많다), 몬스터 체력은 단계마다 지수로', () => {
+test('보스 출현 처치 수: 단계마다 정한 목표, 몬스터 체력 배율은 단계마다 곱으로 오른다', () => {
   assert.equal(FIELD_KILL_TARGET, FIELD_TUNING.target[0]);
   FIELD_STAGES.forEach((st, i) => {
     assert.equal(st.target, FIELD_TUNING.target[i]);
-    if (i) assert.ok(st.target >= FIELD_STAGES[i - 1].target);
+    assert.ok(st.target >= 100000, '보스까지 10만 마리 이상 (방치 며칠 ~ 몇 달)');
   });
-  for (let i = 1; i < FIELD_TUNING.hpMult.length; i++) assert.ok(FIELD_TUNING.hpMult[i] / FIELD_TUNING.hpMult[i - 1] >= 1.5, '체력 배율은 단계마다 곱으로');
+  for (let i = 1; i < FIELD_TUNING.hpMult.length; i++) assert.ok(FIELD_TUNING.hpMult[i] / FIELD_TUNING.hpMult[i - 1] > 1.05, '체력 배율은 단계마다 곱으로');
 });
 
 test('10단계 · 단계마다 근거리 2 · 원거리 1 몬스터와 고유 스킬 보스 1마리', () => {
@@ -85,7 +85,7 @@ test('단계가 오를수록 몬스터 능력치 · 경험치 · 동전 · 드�
     assert.ok(b.bossWeights.legendary > a.bossWeights.legendary);
     assert.ok(b.bossXp > a.bossXp && b.bossGold > a.bossGold);
   }
-  assert.equal(xpPerKill(fieldStage(1)), 0.05);
+  assert.equal(xpPerKill(fieldStage(1)), FIELD_TUNING.xpPer100[0] / 100);
   assert.equal(fieldStage(0).n, 1);
   assert.equal(fieldStage(99).n, 10);
 });
