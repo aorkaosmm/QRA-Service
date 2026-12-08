@@ -17,11 +17,12 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        CrashLog.install(this);
         registerPlugin(WidgetBridgePlugin.class);
         super.onCreate(savedInstanceState);
         current = this;
-        KakaoLogin.init(this);
         attachField();
+        CrashLog.showIfAny(this);
     }
 
     private void attachField() {

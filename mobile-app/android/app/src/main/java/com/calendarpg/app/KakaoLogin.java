@@ -35,10 +35,21 @@ final class KakaoLogin {
         return !key().isEmpty();
     }
 
-    static synchronized void init(Context ctx) {
-        if (inited || !available()) return;
-        KakaoSdk.init(ctx.getApplicationContext(), key());
-        inited = true;
+    private static boolean failed;
+
+    /** 로그인 버튼을 누를 때만 초기화한다. 실패해도 앱이 꺼지지 않고 브라우저 로그인으로 */
+    static synchronized boolean init(Context ctx) {
+        if (inited) return true;
+        if (failed || !available()) return false;
+        try {
+            KakaoSdk.init(ctx.getApplicationContext(), key());
+            inited = true;
+        } catch (Throwable t) {
+            failed = true;
+            android.util.Log.e("CalendaRPG", "Kakao SDK init failed", t);
+            CrashLog.save(ctx, t);
+        }
+        return inited;
     }
 
     /** nonce 는 Supabase 에 넘길 값의 SHA-256(hex) — ID 토큰에 그대로 들어간다 */
@@ -47,7 +58,10 @@ final class KakaoLogin {
             out.done(null, null, "unavailable");
             return;
         }
-        init(activity);
+        if (!init(activity)) {
+            out.done(null, null, "unavailable");
+            return;
+        }
         UserApiClient api = UserApiClient.Companion.getInstance();
         Function2<OAuthToken, Throwable, Unit> account = (token, error) -> {
             finish(token, error, out);
