@@ -162,7 +162,7 @@ export const NAV_EN = {
   plan: 'Plan', adventure: 'Adventure', social: 'Social', hero: 'Hero', settings: 'Settings',
   calendar: 'Calendar', today: 'Today', deco: 'Decor', dungeon: 'Dungeon', field: 'Field', ranking: 'Ranking',
   guild: 'Guild', party: 'Party', friends: 'Friends', bag: 'Bag', forge: 'Forge', shop: 'Shop', auction: 'Auction',
-  'set-graphic': 'View', 'set-notify': 'Alerts', 'set-widget': 'Widget', 'set-schedule': 'Plans', 'set-account': 'User',
+  'set-notify': 'Alerts', 'set-widget': 'Widget', 'set-schedule': 'Plans', 'set-account': 'User',
 };
 
 /** 번역: t('login.welcome', { name }) */

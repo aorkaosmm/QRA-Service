@@ -101,7 +101,7 @@ export function tutorialSteps(platform) {
     ]
     : platform === 'win'
       ? [{ k: 'optWin', tab: 'set-widget', icon: 'gear', target: first('.key-list') }]
-      : [{ k: 'optWeb', tab: 'set-graphic', icon: 'gear', target: view }];
+      : [{ k: 'optWeb', tab: 'set-widget', icon: 'gear', target: view }];
   return [
     // 1. 화면 구성
     { k: 'hello', tab: 'calendar', icon: 'star', hint: true },

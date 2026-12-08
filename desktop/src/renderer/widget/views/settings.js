@@ -1,4 +1,4 @@
-// 설정 묶음: 작은 탭 5개 — 그래픽 · 알림 · 위젯 · 일정 · 계정 (Windows · 안드로이드 · 웹이 같은 구성, 그 기기에서 동작하는 줄만)
+// 설정 묶음: 작은 탭 4개 — 위젯(화면 포함) · 알림 · 일정 · 계정 (Windows · 안드로이드 · 웹이 같은 구성, 그 기기에서 동작하는 줄만)
 import { CATEGORIES, CATEGORY_ORDER, WEEKDAYS_KO, DEFAULT_GROUP_ID } from '../../../core/constants.js';
 import { catIcon, uiIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast, openModal } from '../ui.js';
@@ -50,8 +50,11 @@ function notifyHtml(ctx) {
     ${row('효과음', '임무 체크 · 보상 · 전투 소리', toggle('sound', s.sound))}`;
 }
 
-/** 위젯: Windows 위젯 창 · 안드로이드 홈 화면 (브라우저는 없음) */
+/** 위젯: 화면(테마 · 배경 · 필드) + Windows 위젯 창 · 안드로이드 홈 화면 (예전 그래픽 메뉴를 합침) */
 function widgetHtml(ctx) {
+  return `${graphicHtml(ctx)}${deviceHtml(ctx)}`;
+}
+function deviceHtml(ctx) {
   const s = ctx.state.settings;
   const p = platformOf(ctx);
   if (p === 'win') {
@@ -71,8 +74,7 @@ function widgetHtml(ctx) {
     return `${list}
       ${note('필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯(용사)은 모두 하나뿐인 같은 필드예요. 하나를 켜면 같은 용사 · 같은 슬라임이 그곳에서도 이어져요.')}`;
   }
-  return `${title('pin', '위젯')}
-    <div class="empty">브라우저에서는 위젯 옵션이 없어요.<br>Windows 앱(작업표시줄 위젯) · 안드로이드 앱(홈 화면 위젯 · 라이브 배경화면 · 화면 위 용사)에서 쓸 수 있어요.</div>`;
+  return note('홈 화면 위젯 · 라이브 배경화면 · 화면 위 용사는 안드로이드 앱, 작업표시줄 위젯은 Windows 앱에서 쓸 수 있어요.');
 }
 
 /** 일정: 하루 시작 시각 · 일일임무 관리 · 일정 그룹 */
@@ -338,7 +340,6 @@ const actions = {
 };
 
 export const settingsViews = {
-  graphic: settingsSection('graphic'),
   notify: settingsSection('notify'),
   widget: settingsSection('widget'),
   schedule: settingsSection('schedule'),

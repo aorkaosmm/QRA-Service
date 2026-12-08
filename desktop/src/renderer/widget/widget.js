@@ -49,7 +49,6 @@ const SUBS = {
   forge: { label: '대장간', icon: 'flame', view: forgeView },
   shop: { label: '상점', icon: 'shop', view: shopView },
   auction: { label: '경매장', icon: 'coin', view: auctionView },
-  'set-graphic': { label: '그래픽', icon: 'star', view: settingsViews.graphic },
   'set-notify': { label: '알림', icon: 'chat', view: settingsViews.notify },
   'set-widget': { label: '위젯', icon: 'pin', view: settingsViews.widget },
   'set-schedule': { label: '일정', icon: 'calendar', view: settingsViews.schedule },
@@ -61,11 +60,12 @@ const GROUPS = [
   { key: 'adventure', label: '모험', icon: 'dungeon', subs: ['dungeon', 'field', 'ranking'] },
   { key: 'social', label: '소셜', icon: 'party', subs: ['guild', 'party', 'friends'] },
   { key: 'hero', label: '용사', icon: 'bag', subs: ['bag', 'forge', 'shop', 'auction'] },
-  { key: 'settings', label: '설정', icon: 'gear', subs: ['set-graphic', 'set-notify', 'set-widget', 'set-schedule', 'set-account'] },
+  { key: 'settings', label: '설정', icon: 'gear', subs: ['set-widget', 'set-notify', 'set-schedule', 'set-account'] },
 ];
 const groupOf = (sub) => GROUPS.find((g) => g.subs.includes(sub)) || GROUPS[0];
 /** 탭 이름(작은 탭 또는 묶음, 예전 저장의 'settings' 포함) → 작은 탭 */
 function resolveTab(key, last) {
+  if (key === 'set-graphic') return 'set-widget'; // 예전 그래픽 메뉴는 위젯에 합쳤다
   if (SUBS[key]) return key;
   const g = GROUPS.find((x) => x.key === key);
   if (!g) return null;
