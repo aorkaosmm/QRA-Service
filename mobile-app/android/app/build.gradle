@@ -17,14 +17,26 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // 공개 테스트 서명 키 (저장소에 함께 둠): 어디서 빌드해도 같은 서명이라 업데이트가 덮어써진다.
-    // 플레이 스토어 등 정식 배포 때는 비공개 키로 바꿀 것.
+    // 서명 키 두 가지
+    // - test: 공개 테스트 키 (저장소에 함께 둠). GitHub 에서 받는 APK 는 늘 이 키 → 새 APK 를 깔면 기록 유지한 채 업데이트.
+    // - upload: Google Play 업로드 키 (비공개). UPLOAD_KEYSTORE 환경 변수가 있을 때만 (CI 가 GitHub Secrets 에서 만든다).
+    //   Play 에 올리는 AAB 만 이 키로 서명하고, Play 는 앱 서명 키로 다시 서명해 테스터에게 준다.
+    def uploadStore = System.getenv("UPLOAD_KEYSTORE")
+    def useUpload = uploadStore && file(uploadStore).exists()
     signingConfigs {
         test {
             storeFile file('test-signing.keystore')
             storePassword 'calendarrpg-test'
             keyAlias 'calendarrpg'
             keyPassword 'calendarrpg-test'
+        }
+        if (useUpload) {
+            upload {
+                storeFile file(uploadStore)
+                storePassword System.getenv("UPLOAD_STORE_PASSWORD")
+                keyAlias System.getenv("UPLOAD_KEY_ALIAS")
+                keyPassword System.getenv("UPLOAD_KEY_PASSWORD")
+            }
         }
     }
     testOptions {
@@ -37,7 +49,7 @@ android {
             signingConfig signingConfigs.test
         }
         release {
-            signingConfig signingConfigs.test
+            signingConfig useUpload ? signingConfigs.upload : signingConfigs.test
             // 앱을 가볍게: 쓰지 않는 코드 · 리소스를 빼고 줄인다 (R8)
             minifyEnabled true
             shrinkResources true

@@ -142,3 +142,11 @@
 게임 규칙 엔진(`desktop/src/core`)은 순수 JS라 모바일 앱·온라인 소셜 서버에서 그대로 재사용합니다.
 
 글꼴: 기본 글꼴과 꾸미기 글꼴은 모두 SIL Open Font License 1.1 무료 글꼴입니다 — [Galmuri](https://github.com/quiple/galmuri)(갈무리 · 좁은꼴 · 모노 · 큰 도트) © Lee Minseo, 싱글데이 · 동글 · 개구 · 푸어스토리 · 나눔손글씨 펜 · 감자꽃 · 하이멜로디(각 저작권자, [Fontsource](https://fontsource.org) 한글 빌드). 원문 라이선스: `desktop/assets/fonts/Galmuri-OFL.txt`, `desktop/assets/fonts/Deco-Fonts-OFL.txt`.
+
+## Google Play 비공개 테스트 준비물
+
+- 스토어 등록정보 · 이미지: [`docs/store/`](docs/store/) — `listing.md`(한국어 · 영어 설명), 아이콘 512, 그래픽 이미지 1024×500, 스크린샷 7장
+- 공개 페이지 (GitHub Pages, `Calendar-RPG` 브랜치의 `docs` 폴더): [개인정보처리방침](https://aorkaosmm.github.io/QRA-Service/privacy/) · [이용약관 · 운영정책](https://aorkaosmm.github.io/QRA-Service/terms/) · [계정 삭제](https://aorkaosmm.github.io/QRA-Service/delete-account/)
+- 채팅 신고 · 차단: 서버에 [`server/supabase/migrations/20261210000000_safety.sql`](server/supabase/migrations/20261210000000_safety.sql) 실행
+- Play 업로드 키: GitHub Secrets `ANDROID_UPLOAD_KEYSTORE_B64` · `ANDROID_UPLOAD_STORE_PASSWORD` · `ANDROID_UPLOAD_KEY_ALIAS` · `ANDROID_UPLOAD_KEY_PASSWORD` 가 있으면 AAB 를 그 키로 서명 (APK 는 늘 공개 테스트 키)
+- 버전: 출시 기준 1.0.0 고정, Play 버전 코드는 CI 실행 번호로 자동 증가

@@ -1785,3 +1785,20 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .gcal .sh-btns { margin-top: 6px; }
 .gcal-hint { margin: 4px 2px 0; }
 .cal-bar.gc-mine { font-weight: bold; }
+
+/* 채팅 신고 · 차단 */
+.chat-list li.other { cursor: pointer; border-radius: 4px; }
+.chat-list li.other:hover { background: var(--panel-2); }
+.chat-acts { border: 2px solid var(--ink); border-radius: 8px; background: var(--panel-2); padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.chat-acts[hidden] { display: none; }
+.ca-msg { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ca-msg b { color: var(--text); }
+.ca-label { font-size: 11px; color: var(--muted); }
+.ca-reasons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.ca-reasons button { padding: 5px 2px; border: 2px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+.ca-reasons button.on { border-color: var(--hp); background: color-mix(in srgb, var(--hp) 22%, var(--panel)); }
+.ca-also { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.ca-btns { display: flex; justify-content: flex-end; gap: 6px; }
+.ca-err { color: var(--hp); font-size: 11px; }
+.blk-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.blk-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

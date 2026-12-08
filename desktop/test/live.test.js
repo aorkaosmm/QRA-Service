@@ -152,3 +152,39 @@ test('튜토리얼: 처음엔 안 봤음 → 끝내면 저장에 남고, 다시 
   s = applyAction(s, { type: 'tutorial/done', payload: { done: false } }, { now: NOW }).state;
   assert.equal(s.profile.tutorialDone, false);
 });
+
+test('신고 · 차단: 차단한 용사의 채팅 · 초대 · 친구 요청 · 공용 일정은 숨기고, 신고는 서버로', async () => {
+  const CAT = '55555555-5555-4555-8555-555555555555';
+  let blocks = [{ id: BOB, name: '밥', job: null, created_at: new Date(NOW).toISOString() }];
+  const t = setup({
+    players: (p) => (p.includes(`id=eq.${ME}`) ? [row(ME, '나')] : [row(BOB, '밥'), row(CAT, '캣')]),
+    party_invites: [{ id: 'i1', party_id: PARTY, from_id: BOB, to_id: ME, created_at: new Date(NOW).toISOString() }],
+    friendships: [{ a: BOB, b: ME, status: 'pending', created_at: new Date(NOW).toISOString() }, { a: CAT, b: ME, status: 'pending', created_at: new Date(NOW).toISOString() }],
+    shared_events: [{ owner: BOB, circle: 'friends', data: { id: 's1', title: 'x', date: '2026-12-08' } }],
+    chat_messages: [{ id: 2, channel: 'world', user_id: BOB, name: '밥', text: '나쁜 말', created_at: new Date(NOW).toISOString() },
+      { id: 1, channel: 'world', user_id: CAT, name: '캣', text: '안녕', created_at: new Date(NOW).toISOString() }],
+    rpc: {
+      my_blocks: () => blocks,
+      chat_report: (b) => (b.p_reason === 'abuse' ? 1 : null),
+      block_user: (b) => { blocks.push({ id: b.p_target, name: '캣' }); return true; },
+      unblock_user: (b) => { blocks = blocks.filter((x) => x.id !== b.p_target); return true; },
+    },
+  });
+  const live = createLive({ cloud: t.cloud, ctx: t.ctx, now: () => NOW });
+  const d = await live.refresh();
+  assert.deepEqual(d.blocked.map((b) => b.name), ['밥']);
+  assert.equal(d.invites.length, 0);
+  assert.deepEqual(d.requestsIn.map((c) => c.name), ['캣']);
+  assert.equal(d.shared.length, 0);
+  assert.ok(live.isBlocked(BOB));
+  const hist = await live.chatHistory('world');
+  assert.deepEqual(hist.map((r) => r.name), ['캣']);
+  assert.equal(await live.chatReport(1, 'abuse'), 1);
+  const rep = t.calls.find(([, p]) => p.endsWith('/chat_report'));
+  assert.deepEqual(rep[2], { p_message: 1, p_reason: 'abuse', p_memo: null });
+  await live.block(CAT);
+  assert.ok(live.isBlocked(CAT));
+  await live.unblock(BOB);
+  assert.ok(!live.isBlocked(BOB));
+  assert.equal(liveErrorText(new Error('blocked')), '차단한 용사(또는 나를 차단한 용사)와는 할 수 없어요.');
+});

@@ -63,7 +63,31 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
         run: |
           set -o pipefail
-          ./gradlew --no-daemon assembleRelease bundleRelease 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+          # APK(직접 설치용)는 늘 공개 테스트 키로
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+
+      # AAB(Google Play 업로드용): GitHub Secrets 에 업로드 키가 있으면 그 키로, 없으면 테스트 키로 (경고)
+      - name: Build AAB (Play upload key)
+        working-directory: mobile-app/android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEY_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            export UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
+            echo "AAB: Play 업로드 키로 서명" | tee -a "$RUNNER_TEMP/ci.log"
+          else
+            echo "::warning::ANDROID_UPLOAD_KEYSTORE_B64 시크릿이 없어 AAB 를 공개 테스트 키로 서명했어요. Play 에 올리기 전에 업로드 키를 등록하세요."
+          fi
+          ./gradlew --no-daemon bundleRelease 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+          rm -f "$RUNNER_TEMP/upload.jks"
+          # 서명 확인 (어떤 키인지 로그에 지문만)
+          keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab 2>/dev/null | grep -m1 "SHA256:" | sed 's/^/AAB 서명 /' | tee -a "$RUNNER_TEMP/ci.log" || true
 
       - name: Native tests (widgets · live wallpaper · overlay)
         continue-on-error: true

@@ -5,6 +5,7 @@ import { esc, confirmDialog, toast, openModal } from '../ui.js';
 import { getAuth, socialProfile, authMessage, emailFieldsHtml, readEmailFields, cloudOAuth } from '../login.js';
 import { LANGS, getLang, setLang, t as tr } from '../../shared/i18n.js';
 import { openDailyForm, groupDot } from '../forms.js';
+import { PRIVACY_URL, TERMS_URL } from '../../shared/legal.js';
 
 const toggle = (key, on) => `<label class="toggle"><input type="checkbox" data-setting="${key}" ${on ? 'checked' : ''}><span></span></label>`;
 const daysText = (days) => (days.length === 7 ? '매일' : days.join() === '1,2,3,4,5' ? '평일' : days.join() === '0,6' ? '주말' : days.map((d) => WEEKDAYS_KO[d]).join('·'));
@@ -134,7 +135,26 @@ function accountHtml(ctx) {
     ${title('star', '튜토리얼')}
     <div class="seg" style="gap:6px"><button class="btn small" data-act="tutorial">튜토리얼 다시 보기</button></div>
 
+    ${blocksHtml(ctx)}
+
+    ${title('', '약관 · 개인정보')}
+    <div class="seg" style="gap:6px">
+      <button class="btn small" data-act="open-url" data-url="${esc(PRIVACY_URL)}">개인정보처리방침</button>
+      <button class="btn small" data-act="open-url" data-url="${esc(TERMS_URL)}">이용약관 · 운영정책</button>
+    </div>
+
     <div class="set-foot">글꼴: Galmuri (SIL Open Font License 1.1)</div>`;
+}
+
+/** 차단 목록: 채팅에서 차단한 용사 (풀기) */
+function blocksHtml(ctx) {
+  const live = ctx.live;
+  if (!live) return '';
+  const list = live.data.blocked || [];
+  return `${title('close', '차단 목록', ` <span class="count">${list.length}</span>`)}
+    ${list.length
+    ? list.map((b) => `<div class="blk-row"><span>${esc(b.name)}</span><button class="btn small ghost" data-act="unblock" data-id="${esc(b.id)}" data-name="${esc(b.name)}">차단 풀기</button></div>`).join('')
+    : note('채팅에서 다른 용사의 메시지를 누르면 신고하거나 차단할 수 있어요. 차단한 용사의 채팅 · 초대 · 친구 요청 · 공용 일정은 보이지 않아요.')}`;
 }
 
 /** 카카오 · Google 연동: 실행 환경에서 계정을 받아 지금 계정에 붙인다 */
@@ -212,7 +232,7 @@ function settingsSection(key) {
   return {
     signature(ctx) {
       const { state } = ctx;
-      return JSON.stringify([key, state.settings, state.profile.name, state.groups, state.dailies.map((d) => [d.id, d.title, d.days, d.time, d.category, d.difficulty]), Boolean(state.admin && state.admin.on)]);
+      return JSON.stringify([key, ctx.live ? ctx.live.data.rev || 0 : -1, state.settings, state.profile.name, state.groups, state.dailies.map((d) => [d.id, d.title, d.days, d.time, d.category, d.difficulty]), Boolean(state.admin && state.admin.on)]);
     },
     render: (ctx) => `<div class="set-page set-${key}">${SECTIONS[key](ctx)}</div>`,
     live(root, ctx) {
@@ -314,6 +334,16 @@ const actions = {
     await ctx.relogin();
   },
   tutorial: (_el, ctx) => { if (ctx.startTutorial) ctx.startTutorial(); },
+  unblock: async (el, ctx) => {
+    if (!ctx.live) return;
+    try {
+      await ctx.live.unblock(el.dataset.id);
+      toast(`${esc(el.dataset.name)}님 차단을 풀었어요`);
+      ctx.rerender(true);
+    } catch (e) {
+      toast(esc(e.message || '처리하지 못했어요.'));
+    }
+  },
   'delete-account': async (_el, ctx) => {
     if (!(await confirmDialog(esc(tr('acct.deleteAsk')), { ok: tr('acct.delete'), danger: true }))) return;
     try {

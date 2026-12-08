@@ -20,6 +20,11 @@ const SERVER_TEXT = {
   'no party': '파티를 맺으면 쓸 수 있어요.',
   'no player': '아직 서버에 없는 용사예요.',
   self: '나 자신이에요.',
+  'too many blocks': '차단은 500명까지예요.',
+  'too many reports': '오늘은 신고를 더 할 수 없어요. 내일 다시 해 주세요.',
+  'own message': '내 메시지는 신고할 수 없어요.',
+  'no message': '메시지가 사라졌어요.',
+  blocked: '차단한 용사(또는 나를 차단한 용사)와는 할 수 없어요.',
 };
 
 /** 서버 오류 → 한국어 한 줄 */
@@ -74,8 +79,11 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
   const chatListeners = new Set();
   const data = {
     ready: false, error: '', me: null, guild: null, guildMembers: [], party: null, partyMembers: [],
-    invites: [], friends: [], requestsIn: [], requestsOut: [], shared: [], rank: null,
+    invites: [], friends: [], requestsIn: [], requestsOut: [], shared: [], rank: null, blocked: [],
   };
+  /** 내가 차단한 용사 (채팅 · 초대 · 친구 요청 · 공용 일정에서 숨김, 서버도 같은 규칙) */
+  let blockedIds = new Set();
+  const notBlocked = (id) => !blockedIds.has(id);
   let cardSig = '';
   let seenAt = 0;
   let sharedSig = null;
@@ -139,17 +147,23 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
     data.partyMembers = (partyMembers || []).map(cardOf);
     // 초대 · 친구: 이름 · 모습을 한 번에
     const invites = (invRows || []).filter((i) => i.to_id === me && now() - Date.parse(i.created_at) < 30 * 60 * 1000);
+    // 차단 목록 (서버에 아직 없으면 빈 목록)
+    const blocks = await rpc('my_blocks').catch(() => null);
+    if (Array.isArray(blocks)) {
+      data.blocked = blocks.map((b) => ({ id: b.id, name: b.name, job: b.job || null, at: b.created_at }));
+      blockedIds = new Set(data.blocked.map((b) => b.id));
+    }
     const fr = frRows || [];
     const other = (f) => (f.a === me ? f.b : f.a);
     const want = [...new Set([...invites.map((i) => i.from_id), ...fr.map(other), ...(sharedRows || []).map((r) => r.owner)])];
     const known = new Map([...data.guildMembers, ...data.partyMembers].map((c) => [c.id, c]));
     const fetched = await players(want.filter((id) => !known.has(id)));
     for (const c of fetched) known.set(c.id, c);
-    data.invites = invites.map((i) => ({ ...i, from: known.get(i.from_id) || null }));
+    data.invites = invites.filter((i) => notBlocked(i.from_id)).map((i) => ({ ...i, from: known.get(i.from_id) || null }));
     data.friends = fr.filter((f) => f.status === 'accepted').map((f) => known.get(other(f))).filter(Boolean);
-    data.requestsIn = fr.filter((f) => f.status === 'pending' && f.b === me).map((f) => known.get(f.a)).filter(Boolean);
+    data.requestsIn = fr.filter((f) => f.status === 'pending' && f.b === me && notBlocked(f.a)).map((f) => known.get(f.a)).filter(Boolean);
     data.requestsOut = fr.filter((f) => f.status === 'pending' && f.a === me).map((f) => known.get(f.b)).filter(Boolean);
-    data.shared = (sharedRows || []).map((r) => ({ ...r, by: known.get(r.owner) || null })).filter((r) => r.by);
+    data.shared = (sharedRows || []).filter((r) => notBlocked(r.owner)).map((r) => ({ ...r, by: known.get(r.owner) || null })).filter((r) => r.by);
     data.ready = true;
     data.error = '';
     // 엔진 저장: 파티원 · 친구 카드 (레이드 · 필드 보스가 쓴다)
@@ -248,9 +262,11 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
   }
 
   function deliver(rows) {
-    const fresh = rows.filter((r) => r && r.id > chat.last).sort((a, b) => a.id - b.id);
+    const all = rows.filter((r) => r && r.id > chat.last).sort((a, b) => a.id - b.id);
+    if (!all.length) return;
+    chat.last = Math.max(chat.last, ...all.map((r) => r.id));
+    const fresh = all.filter((r) => notBlocked(r.user_id));
     if (!fresh.length) return;
-    chat.last = Math.max(chat.last, ...fresh.map((r) => r.id));
     for (const fn of chatListeners) { try { fn(fresh); } catch { /* 무시 */ } }
   }
 
@@ -293,7 +309,7 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
       const rows = await rest(`/rest/v1/chat_messages?select=id,channel,scope,user_id,name,job,text,created_at&channel=eq.${channel}&order=id.desc&limit=50`);
       const list = (rows || []).reverse();
       if (list.length) chat.last = Math.max(chat.last, list[list.length - 1].id);
-      return list;
+      return list.filter((r) => notBlocked(r.user_id));
     },
     async chatSend(channel, text) {
       try {
@@ -351,5 +367,27 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
     friendRequest: (id) => run('friend_request', { p_to: id }),
     friendAccept: (id) => run('friend_accept', { p_from: id }),
     friendRemove: (id) => run('friend_remove', { p_other: id }),
+
+    /* 신고 · 차단 (Google Play 사용자 제작 콘텐츠 정책) */
+    isBlocked: (id) => blockedIds.has(id),
+    async block(id) {
+      const r = await run('block_user', { p_target: id });
+      blockedIds.add(id);
+      return r;
+    },
+    async unblock(id) {
+      const r = await run('unblock_user', { p_target: id });
+      blockedIds.delete(id);
+      data.blocked = data.blocked.filter((b) => b.id !== id);
+      return r;
+    },
+    /** @returns {Promise<number>} 이 메시지를 신고한 사람 수 (3명이면 모두에게 숨김) */
+    async chatReport(messageId, reason, memo = '') {
+      try {
+        return await rpc('chat_report', { p_message: messageId, p_reason: reason, p_memo: memo || null });
+      } catch (e) {
+        throw new Error(liveErrorText(e));
+      }
+    },
   };
 }

@@ -14,6 +14,11 @@ export const CHANNELS = [
 ];
 const CH = Object.fromEntries(CHANNELS.map((c) => [c.key, c]));
 const STORE_KEY = 'calendar-rpg-chat-v2';
+/** 신고 사유 (서버 chat_report 와 같은 값) */
+export const REPORT_REASONS = [
+  ['abuse', '욕설 · 괴롭힘'], ['sexual', '음란 · 성적인 내용'], ['hate', '혐오 · 차별'],
+  ['spam', '도배 · 광고'], ['scam', '사기 · 개인정보 요구'], ['other', '기타'],
+];
 const MAX = 60;
 
 function load() {
@@ -138,6 +143,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
         <div class="chat-tabs"></div>
         <ul class="chat-list"></ul>
         <div class="chat-empty muted small" hidden></div>
+        <div class="chat-acts" hidden></div>
         <form class="chat-input"><input id="chat-text" maxlength="200" autocomplete="off" placeholder="메시지 입력"><button class="btn primary small" type="submit">전송</button></form>
       </div>`, (el, close) => {
       const list = el.querySelector('.chat-list');
@@ -146,6 +152,71 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
       const form = el.querySelector('.chat-input');
       const input = el.querySelector('#chat-text');
       const where = el.querySelector('.chat-where');
+      const acts = el.querySelector('.chat-acts');
+      // 다른 용사 메시지를 누르면: 신고하기 · 차단하기 (Google Play 사용자 제작 콘텐츠 정책)
+      let pick = null; // { sid, uid, name, text, mode: 'menu'|'report', reason }
+      const drawActs = () => {
+        acts.hidden = !pick;
+        form.hidden = Boolean(pick) || (sheet && sheet.channel === 'system');
+        if (!pick) { acts.innerHTML = ''; return; }
+        const head = `<div class="ca-msg"><b>${esc(pick.name)}</b> <span>${esc(pick.text.slice(0, 60))}${pick.text.length > 60 ? '…' : ''}</span></div>`;
+        acts.innerHTML = pick.mode === 'report'
+          ? `${head}<div class="ca-label">신고 사유</div>
+            <div class="ca-reasons">${REPORT_REASONS.map(([k, l]) => `<button type="button" data-r="${k}" class="${pick.reason === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+            <label class="ca-also"><input type="checkbox" data-also checked> 이 용사도 차단하기</label>
+            <div class="ca-btns"><button type="button" class="btn small ghost" data-c="cancel">취소</button><button type="button" class="btn small danger" data-c="send" ${pick.reason ? '' : 'disabled'}>신고 보내기</button></div>`
+          : `${head}<div class="ca-btns">
+              <button type="button" class="btn small ghost" data-c="cancel">닫기</button>
+              <button type="button" class="btn small" data-c="block">${uiIcon('close', 1)} 차단하기</button>
+              <button type="button" class="btn small danger" data-c="report">신고하기</button></div>`;
+      };
+      const hideFrom = (uid) => {
+        msgs = msgs.filter((m) => !(m.from && m.from !== 'me' && m.from.id === uid));
+        sheet.renderList();
+        renderDock();
+      };
+      list.addEventListener('click', (e) => {
+        const li = e.target.closest('li[data-sid]');
+        if (!li) return;
+        const m = msgs.find((x) => String(x.sid) === li.dataset.sid);
+        if (!m || !m.from || m.from === 'me') return;
+        pick = { sid: m.sid, uid: m.from.id, name: m.from.name, text: m.text, mode: 'menu', reason: '' };
+        drawActs();
+      });
+      acts.addEventListener('click', async (e) => {
+        if (!pick) return;
+        const r = e.target.closest('[data-r]');
+        if (r) { pick.reason = r.dataset.r; drawActs(); return; }
+        const c = e.target.closest('[data-c]');
+        if (!c) return;
+        const live = bindLive();
+        const cmd = c.dataset.c;
+        if (cmd === 'cancel') { pick = null; drawActs(); return; }
+        if (cmd === 'report') { pick.mode = 'report'; drawActs(); return; }
+        if (!live) return;
+        const cur = pick;
+        c.disabled = true;
+        try {
+          if (cmd === 'send') {
+            const also = acts.querySelector('[data-also]');
+            await live.chatReport(cur.sid, cur.reason);
+            if (also && also.checked) { await live.block(cur.uid); hideFrom(cur.uid); }
+            pick = null;
+            drawActs();
+            push('system', null, `신고를 보냈어요. 확인 후 조치할게요.${also && also.checked ? ` ${cur.name}님은 차단했어요.` : ''}`, { quiet: true });
+          }
+          if (cmd === 'block') {
+            await live.block(cur.uid);
+            pick = null;
+            drawActs();
+            hideFrom(cur.uid);
+            push('system', null, `${cur.name}님을 차단했어요. 설정 › 계정 › 차단 목록에서 풀 수 있어요.`, { quiet: true });
+          }
+        } catch (err) {
+          c.disabled = false;
+          acts.querySelector('.ca-msg').insertAdjacentHTML('afterend', `<div class="ca-err">${esc(err.message || '처리하지 못했어요.')}</div>`);
+        }
+      });
       sheet = {
         channel,
         el,
@@ -163,7 +234,8 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
           list.innerHTML = mine.map((m) => {
             const me = m.from === 'me';
             const name = me ? ctx.state.profile.name : m.from ? m.from.name : '';
-            return `<li class="${me ? 'me' : ''} ${m.from ? '' : 'sys'}">${name ? `<b class="who">${esc(name)}</b>` : ''}<span class="txt">${esc(m.text)}</span><time>${timeOf(m.at)}</time></li>`;
+            const other = m.from && !me && m.sid;
+            return `<li class="${me ? 'me' : ''} ${m.from ? '' : 'sys'} ${other ? 'other' : ''}"${other ? ` data-sid="${m.sid}" title="눌러서 신고 · 차단"` : ''}>${name ? `<b class="who">${esc(name)}</b>` : ''}<span class="txt">${esc(m.text)}</span><time>${timeOf(m.at)}</time></li>`;
           }).join('');
           let hint = '';
           if (ch !== 'system') {
@@ -176,7 +248,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
           empty.hidden = !hint;
           empty.innerHTML = hint;
           const canSend = !blocked;
-          form.hidden = ch === 'system';
+          form.hidden = ch === 'system' || Boolean(pick);
           input.disabled = !canSend;
           list.scrollTop = list.scrollHeight;
           renderDock();
@@ -189,6 +261,8 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
         if (!b) return;
         sheet.channel = b.dataset.ch;
         lastChannel = sheet.channel;
+        pick = null;
+        drawActs();
         sheet.renderTabs();
         sheet.renderList();
       });
