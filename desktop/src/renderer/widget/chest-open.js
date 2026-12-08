@@ -16,6 +16,7 @@ const GRADE = { legendary: '★ 전설 ★', epic: '◆ 영웅 ◆', rare: '희�
 /** 보상 출처 → 상자 모양 (나무 · 황금 · 레이드) */
 export function chestKindFor(source, key = '') {
   if (source === 'raid') return 'raid';
+  if (source === 'reward') return key === 'best' ? 'raid' : key === 'great' ? 'gold' : 'wood';
   if (source === 'shop') return key === 'goldChest' ? 'gold' : 'wood';
   if (source === 'perfect' || source === 'levelup' || source === 'fieldBoss') return 'gold';
   // 사냥터 단계 보스 보상은 레이드처럼 보랏빛 큰 상자

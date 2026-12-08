@@ -1,6 +1,6 @@
 // 입력 폼·상세 모달: 일정/할 일, 일일임무, 장비 상세, 전리품
 import {
-  CATEGORIES, CATEGORY_ORDER, DIFFICULTIES, RARITIES, SLOTS, WEEKDAYS_KO, GROUP_COLORS, DEFAULT_GROUP_ID,
+  CATEGORIES, CATEGORY_ORDER, DIFFICULTIES, RARITIES, SLOTS, WEEKDAYS_KO, GROUP_COLORS, DEFAULT_GROUP_ID, questDropChance,
 } from '../../core/constants.js';
 import { heroStats } from '../../core/progression.js';
 import {
@@ -46,7 +46,7 @@ function bindSeg(el, onChange, { multi = false } = {}) {
 function rewardPreview(ctx, difficulty) {
   const d = DIFFICULTIES[difficulty] || DIFFICULTIES.normal;
   const st = heroStats(ctx.state);
-  const drop = Math.round(Math.min(0.75, d.drop + st.dropBonus) * 100);
+  const drop = Math.round(questDropChance(difficulty, st.dropBonus) * 100);
   return `예상 보상 · <b>${d.xp} EXP</b> · <b>${d.gold[0]}~${d.gold[1]}G</b> · 장비 드롭 <b>${drop}%</b>`;
 }
 

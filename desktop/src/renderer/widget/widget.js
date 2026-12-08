@@ -504,7 +504,7 @@ async function main() {
           if (ev.source === 'perfect') toast(`${uiIcon('crown', 1)} 퍼펙트 데이! 오늘의 일일임무를 모두 끝냈어요${ev.pieces ? ` · ${uiIcon('piece', 1)} 달력조각 +${ev.pieces}` : ''}`, { kind: 'level', life: 3600 });
           if (ev.pieces) pulse('pieces-wrap');
           if (ev.item) {
-            const title = ev.source === 'ad' ? ev.title : ev.source === 'shop' ? `${ev.title} 개봉!` : ev.source === 'fieldBoss' || ev.source === 'raid' ? `${ev.title} 보상!` : ev.source === 'fieldStage' ? `${ev.title}!` : `「${ev.title}」 완료 보상!`;
+            const title = ev.source === 'ad' ? ev.title : ev.source === 'shop' || ev.source === 'reward' ? `${ev.title} 개봉!` : ev.source === 'fieldBoss' || ev.source === 'raid' ? `${ev.title} 보상!` : ev.source === 'fieldStage' ? `${ev.title}!` : `「${ev.title}」 완료 보상!`;
             lootQueue.push({ item: ev.item, title, kind: chestKindFor(ev.source, ev.key) });
           }
           if (ev.soldOverflow) toast(`가방이 가득 차서 자동 판매 (+${ev.soldOverflow}G)`);

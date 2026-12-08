@@ -15,9 +15,15 @@ export const CATEGORY_ORDER = ['meal', 'study', 'work', 'todo', 'exercise', 'lif
 
 /** 난이도별 기본 보상 */
 export const DIFFICULTIES = {
-  easy:   { key: 'easy',   label: '쉬움',   stars: 1, xp: 10, gold: [2, 5],   drop: 0.20, heal: 0.10 },
-  normal: { key: 'normal', label: '보통',   stars: 2, xp: 20, gold: [5, 10],  drop: 0.30, heal: 0.15 },
-  hard:   { key: 'hard',   label: '어려움', stars: 3, xp: 35, gold: [10, 18], drop: 0.45, heal: 0.25 },
+  easy:   { key: 'easy',   label: '쉬움',   stars: 1, xp: 10, gold: [2, 5],   drop: 0.08, heal: 0.10 },
+  normal: { key: 'normal', label: '보통',   stars: 2, xp: 20, gold: [5, 10],  drop: 0.12, heal: 0.15 },
+  hard:   { key: 'hard',   label: '어려움', stars: 3, xp: 35, gold: [10, 18], drop: 0.18, heal: 0.25 },
+};
+/** 일정 완료 장비 상자 확률: 난이도 확률 + 행운·드롭률 보너스의 절반, 최대 30% */
+export const QUEST_DROP = { bonusMul: 0.5, cap: 0.3 };
+export const questDropChance = (difficulty, dropBonus = 0) => {
+  const d = DIFFICULTIES[difficulty] || DIFFICULTIES.normal;
+  return Math.min(QUEST_DROP.cap, d.drop + Math.max(0, dropBonus) * QUEST_DROP.bonusMul);
 };
 
 /** 장비 등급. weight = 드롭 시 등급 가중치(%) */
@@ -49,6 +55,16 @@ export const SHOP = {
 /** 레벨업 상자 (5레벨마다) · 레이드 덤 장비 */
 export const GOLD_CHEST_WEIGHTS = { common: 45, uncommon: 40, rare: 13, epic: 1.8, legendary: 0.2 };
 /** 일반 보물 상자 (광고를 하루 모두 보면) */
+/**
+ * 나만의 보상 3단계: 단계마다 보상 1개만 정하고, 셋 중 하루에 한 번만 쓸 수 있다.
+ * 쓰면 골드를 내고 chance 확률로 그 단계의 보물 상자를 받는다.
+ */
+export const MY_REWARD_TIERS = [
+  { key: 'good', label: '좋음', cost: 100, chance: 0.6, chest: '작은 보물 상자', weights: { common: 60, uncommon: 32, rare: 7, epic: 0.9, legendary: 0.1 } },
+  { key: 'great', label: '아주 좋음', cost: 1000, chance: 0.7, chest: '보물 상자', weights: { common: 35, uncommon: 45, rare: 17, epic: 2.7, legendary: 0.3 } },
+  { key: 'best', label: '매우 좋음', cost: 10000, chance: 0.8, chest: '빛나는 보물 상자', weights: { uncommon: 30, rare: 50, epic: 17, legendary: 3 } },
+];
+export const myRewardTier = (key) => MY_REWARD_TIERS.find((t) => t.key === key) || null;
 export const AD_CHEST_WEIGHTS = { common: 35, uncommon: 45, rare: 17, epic: 2.7, legendary: 0.3 };
 /**
  * 보상형 광고: 하루 7번. 1~5번째 골드(사냥터 단계마다 늘어남) · 6번째 보석 조각 · 7번째 달력조각,

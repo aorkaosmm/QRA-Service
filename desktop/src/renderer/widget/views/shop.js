@@ -1,5 +1,5 @@
 // 상점 · 경매장 · 대장간 · 꾸미기: 아래 탭 묶음의 작은 탭 하나씩 (용사 › 대장간 · 상점 · 경매장, 일정 › 꾸미기)
-import { SHOP } from '../../../core/constants.js';
+import { SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER } from '../../../core/constants.js';
 import { uiIcon, shopIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
@@ -17,13 +17,26 @@ function shopBody(ctx) {
       <button class="btn gold small" data-act="buy" data-key="${p.key}" ${gold < p.price ? 'disabled' : ''}>${uiIcon('coin', 1)} ${p.price}</button>
     </div>`).join('');
 
-  const rewards = state.rewards.map((r) => `
-    <div class="shop-item">
+  const usedToday = state.daily && state.daily.myReward;
+  const rewards = MY_REWARD_TIERS.map((t) => {
+    const r = state.rewards.find((x) => x.tier === t.key);
+    const sum = Object.values(t.weights).reduce((a, b) => a + b, 0);
+    const odds = RARITY_ORDER.filter((k) => t.weights[k]).map((k) => `${RARITIES[k].label} ${Math.round((t.weights[k] / sum) * 1000) / 10}%`).join(' · ');
+    const can = r && !usedToday && gold >= t.cost;
+    return `
+    <div class="shop-item my-reward" data-tier="${t.key}">
       <div class="ico">${uiIcon('star', 3)}</div>
-      <div class="info"><div class="nm">${esc(r.title)}</div><div class="ds">내가 정한 보상 · 골드로 사용</div></div>
-      <button class="icon-btn" data-act="reward-del" data-id="${r.id}" title="삭제">${uiIcon('trash', 2)}</button>
-      <button class="btn gold small" data-act="reward-buy" data-id="${r.id}" ${gold < r.cost ? 'disabled' : ''}>${uiIcon('coin', 1)} ${r.cost}</button>
-    </div>`).join('');
+      <div class="info">
+        <div class="nm">${esc(t.label)} · ${r ? esc(r.title) : '<span style="color:var(--muted)">아직 정하지 않음</span>'}</div>
+        <div class="ds">쓰면 ${Math.round(t.chance * 100)}% 확률로 ${esc(t.chest)} (${odds})</div>
+        <div class="form-inline" style="margin-top:4px">
+          <input type="text" id="reward-title-${t.key}" maxlength="60" value="${r ? esc(r.title) : ''}" placeholder="${t.key === 'good' ? '예: 좋아하는 간식' : t.key === 'great' ? '예: 게임 1시간' : '예: 갖고 싶던 물건 사기'}">
+          <button class="btn small" data-act="reward-set" data-tier="${t.key}">저장</button>
+        </div>
+      </div>
+      <button class="btn gold small" data-act="reward-buy" data-id="${r ? r.id : ''}" ${can ? '' : 'disabled'}>${uiIcon('coin', 1)} ${t.cost.toLocaleString('ko-KR')}</button>
+    </div>`;
+  }).join('');
 
   const log = state.log.slice(0, 15).map((l) => `<li><time>${timeAgo(l.at)}</time><span class="${l.rarity ? `t-${l.rarity}` : ''}">${esc(l.text)}</span></li>`).join('');
 
@@ -36,12 +49,8 @@ function shopBody(ctx) {
     <div class="section-title">${uiIcon('shop', 1)} 상점</div>
     ${products}
     <div class="section-title">${uiIcon('star', 1)} 나만의 보상</div>
-    ${rewards || '<div class="empty">스스로에게 줄 보상을 등록해 보세요.</div>'}
-    <div class="form-inline">
-      <input type="text" id="reward-title" maxlength="60" placeholder="예: 카페 디저트, 드라마 한 편">
-      <input type="number" id="reward-cost" min="1" max="99999" value="50" title="가격(G)">
-      <button class="btn primary" data-act="reward-add">추가</button>
-    </div>
+    <div class="empty" style="text-align:left">단계마다 보상을 하나씩 정해 두세요. 셋 중 <b>하루에 한 번</b>만 쓸 수 있어요.${usedToday ? ' · 오늘은 이미 사용했어요.' : ''}</div>
+    ${rewards}
     <div class="section-title">최근 기록</div>
     ${log ? `<ul class="log">${log}</ul>` : '<div class="empty">아직 기록이 없어요.</div>'}`;
 }
@@ -60,25 +69,16 @@ const shopActions = {
     const res = await ctx.act('reward/buy', { id: r.id });
     if (res.ok) {
       sfx('buy');
-      toast(`${uiIcon('star', 1)} 「${esc(r.title)}」 보상 사용! 즐기세요 🎉`, { life: 3000 });
+      const got = (res.events || []).some((e) => e.type === 'customReward' && e.chest);
+      toast(`${uiIcon('star', 1)} 「${esc(r.title)}」 보상 사용! 즐기세요${got ? ' · 보물 상자 획득!' : ''}`, { life: 3000 });
     }
   },
-  'reward-del': async (el, ctx) => {
-    const r = ctx.state.rewards.find((x) => x.id === el.dataset.id);
-    if (r && (await confirmDialog(`보상 「${esc(r.title)}」을(를) 삭제할까요?`, { ok: '삭제', danger: true }))) {
-      await ctx.act('reward/delete', { id: r.id });
-    }
-  },
-  'reward-add': async (_el, ctx) => {
-    const title = document.getElementById('reward-title');
-    const cost = document.getElementById('reward-cost');
-    const res = await ctx.act('reward/add', { title: title.value, cost: cost.value });
-    if (res.ok) {
-      // 다시 그린 뒤의 새 입력칸을 비운다
-      const fresh = document.getElementById('reward-title');
-      if (fresh) fresh.value = '';
-      toast('나만의 보상을 추가했어요.');
-    }
+  'reward-set': async (el, ctx) => {
+    const tier = el.dataset.tier;
+    const input = document.getElementById(`reward-title-${tier}`);
+    if (!input) return;
+    const res = await ctx.act('reward/set', { tier, title: input.value });
+    if (res.ok) toast('나만의 보상을 저장했어요.');
   },
 };
 
@@ -88,12 +88,15 @@ const allActions = { ...shopActions, ...auctionActions, ...forgeActions, ...deco
 export const shopView = {
   signature(ctx) {
     const { state } = ctx;
-    return JSON.stringify([state.hero.gold, state.rewards, state.log.slice(0, 15).map((l) => l.id)]);
+    return JSON.stringify([state.hero.gold, state.rewards, state.daily && state.daily.myReward, state.log.slice(0, 15).map((l) => l.id)]);
   },
   render: (ctx) => shopBody(ctx),
   bind(root, ctx) {
-    const t = root.querySelector('#reward-title');
-    if (t) t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) shopActions['reward-add'](null, ctx); });
+    root.querySelectorAll('.my-reward input').forEach((t) => t.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      const btn = t.parentElement.querySelector('[data-act="reward-set"]');
+      if (btn) shopActions['reward-set'](btn, ctx);
+    }));
   },
   actions: allActions,
 };

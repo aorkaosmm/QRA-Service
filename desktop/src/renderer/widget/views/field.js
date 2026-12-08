@@ -29,7 +29,7 @@ function span(sec) {
   return `${m}분`;
 }
 /** 확률 글자: 10% 이상은 정수, 그 아래는 소수 한두 자리 */
-const pctTxt = (v) => String(Number(v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)));
+const pctTxt = (v) => String(Number(v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v >= 0.1 ? v.toFixed(2) : v.toFixed(3)));
 const rarityLine = (w) => RARITY_ORDER.filter((k) => w[k]).map((k) => `<i class="t-${k}">${RARITIES[k].label} ${pctTxt(w[k])}%</i>`).join('');
 
 function ui(ctx) {

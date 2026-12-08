@@ -6,6 +6,7 @@ import {
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
   GEM_DROP_RATE,
+  questDropChance, MY_REWARD_TIERS, myRewardTier,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
@@ -101,9 +102,9 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     ],
     groups: DEFAULT_GROUPS.map((g) => ({ ...g, createdAt: now })),
     rewards: [
-      { id: newId('r_'), title: '유튜브 30분', cost: 40, createdAt: now },
-      { id: newId('r_'), title: '좋아하는 간식', cost: 60, createdAt: now },
-      { id: newId('r_'), title: '게임 1시간', cost: 100, createdAt: now },
+      { id: newId('r_'), tier: 'good', title: '좋아하는 간식', createdAt: now },
+      { id: newId('r_'), tier: 'great', title: '게임 1시간', createdAt: now },
+      { id: newId('r_'), tier: 'best', title: '보고 싶던 영화 보기', createdAt: now },
     ],
     perfectDays: {},
     pity: { sinceEpic: 0, sinceLegendary: 0 },
@@ -180,7 +181,7 @@ export function migrate(raw, now = Date.now()) {
     inventory: arr(raw.inventory, base.inventory),
     dailies: arr(raw.dailies, base.dailies),
     tasks: arr(raw.tasks, []),
-    rewards: arr(raw.rewards, base.rewards),
+    rewards: migrateRewards(arr(raw.rewards, base.rewards)),
     groups: arr(raw.groups, base.groups),
     log: arr(raw.log, []),
     perfectDays: raw.perfectDays && typeof raw.perfectDays === 'object' ? raw.perfectDays : {},
@@ -654,24 +655,41 @@ const HANDLERS = {
     s.deco.use[p.cat] = p.id;
   },
 
-  'reward/add'(s, p, c) {
-    s.rewards.push({ id: newId('r_'), title: cleanTitle(p.title), cost: cleanCost(p.cost), createdAt: c.now });
+  /** 단계마다 보상은 1개: 이미 있으면 이름만 바꾼다 */
+  'reward/set'(s, p, c) {
+    const tier = myRewardTier(p.tier);
+    if (!tier) throw new ActionError('보상 단계를 골라 주세요.');
+    const title = cleanTitle(p.title);
+    const r = s.rewards.find((x) => x.tier === tier.key);
+    if (r) r.title = title;
+    else s.rewards.push({ id: newId('r_'), tier: tier.key, title, createdAt: c.now });
   },
   'reward/update'(s, p) {
     const r = findReward(s, p.id);
     if ('title' in (p.patch || {})) r.title = cleanTitle(p.patch.title);
-    if ('cost' in (p.patch || {})) r.cost = cleanCost(p.patch.cost);
   },
   'reward/delete'(s, p) {
     findReward(s, p.id);
     s.rewards = s.rewards.filter((r) => r.id !== p.id);
   },
+  /** 나만의 보상 쓰기: 하루에 한 번 (세 단계 통틀어), 확률로 그 단계 보물 상자 */
   'reward/buy'(s, p, c) {
     const r = findReward(s, p.id);
-    spendGold(s, r.cost);
+    const tier = myRewardTier(r.tier);
+    if (!tier) throw new ActionError('보상 단계가 없는 보상이에요.');
+    if (s.daily.myReward) throw new ActionError('나만의 보상은 하루에 한 번만 받을 수 있어요.');
+    spendGold(s, tier.cost);
+    s.daily.myReward = tier.key;
     s.stats.rewardsBought += 1;
-    pushLog(s, c.now, { kind: 'reward', text: `나만의 보상: ${r.title} (-${r.cost}G)` });
-    c.events.push({ type: 'customReward', title: r.title, cost: r.cost });
+    const rng = createRng(`${s.profile.seed}|myreward|${c.today}`);
+    let item = null;
+    if (rng.chance(tier.chance)) {
+      const rarity = rollRarity(rng, s.pity, tier.weights);
+      item = generateItem(rng, { level: fieldItemLevel(s), rarity, source: 'reward', now: c.now, weaponPref: classWeapon(s.job.path) });
+    }
+    pushLog(s, c.now, { kind: 'reward', text: `나만의 보상(${tier.label}): ${r.title} (-${tier.cost}G)${item ? ` · ${tier.chest}` : ''}` });
+    c.events.push({ type: 'customReward', title: r.title, cost: tier.cost, tier: tier.key, chest: Boolean(item) });
+    if (item) grant(s, c, { item, source: 'reward', key: tier.key, title: tier.chest });
   },
 
   /* 작업표시줄(필드) 전투 결과 보고: 사냥터 단계 진행 · 처치 경험치 · 동전 · 장비 드랍 · 단계 보스 */
@@ -1465,7 +1483,7 @@ function rollQuestReward(s, { questId, occurrence, difficulty, streak, now }) {
   const goldBase = rng.int(d.gold[0], d.gold[1]);
   const gold = Math.max(1, Math.round(goldBase * (1 + (s.hero.level - 1) * 0.05) * (1 + streakBonus * 0.5) * (1 + (stats.goldBonus || 0))));
   let item = null;
-  if (rng.chance(Math.min(0.75, d.drop + stats.dropBonus))) {
+  if (rng.chance(questDropChance(difficulty, stats.dropBonus))) {
     const rarity = rollRarity(rng, s.pity);
     item = generateItem(rng, { level: fieldItemLevel(s), rarity, source: 'quest', now, weaponPref: classWeapon(s.job.path) });
   }
@@ -2098,10 +2116,14 @@ function cleanDays(v) {
 function cleanRepeat(v) {
   return ['none', 'weekly', 'monthly', 'yearly'].includes(v) ? v : 'none';
 }
-function cleanCost(v) {
-  const n = Math.round(Number(v));
-  if (!Number.isFinite(n) || n < 1 || n > 99999) throw new ActionError('가격은 1~99999G 사이로 정해 주세요.');
-  return n;
+/** 예전 나만의 보상(가격을 정해 여러 개) → 단계마다 1개 (싼 것부터 좋음 · 아주 좋음 · 매우 좋음) */
+function migrateRewards(list) {
+  if (list.every((r) => r && myRewardTier(r.tier))) {
+    const seen = new Set();
+    return list.filter((r) => !seen.has(r.tier) && seen.add(r.tier));
+  }
+  const old = list.filter((r) => r && typeof r.title === 'string').sort((a, b) => (Number(a.cost) || 0) - (Number(b.cost) || 0));
+  return MY_REWARD_TIERS.map((t, i) => (old[i] ? { id: old[i].id || newId('r_'), tier: t.key, title: old[i].title, createdAt: old[i].createdAt || 0 } : null)).filter(Boolean);
 }
 function clampNum(v, min, max) {
   const n = Number(v) || 0;

@@ -278,13 +278,49 @@ test('상점: 장비 상자는 팔지 않고, 물약만 (골드 부족 오류)',
   assert.equal(p.events[0].type, 'potion');
 });
 
-test('나만의 보상 구매', () => {
+test('나만의 보상: 단계마다 1개 · 하루 한 번 · 확률로 그 단계 상자', () => {
   let s = fresh();
-  s = act(s, 'reward/add', { title: '넷플릭스 한 편', cost: 25 }).state;
-  const r = s.rewards.find((x) => x.title === '넷플릭스 한 편');
+  assert.deepEqual(s.rewards.map((r) => r.tier), ['good', 'great', 'best']);
+  s = act(s, 'reward/set', { tier: 'good', title: '넷플릭스 한 편' }).state;
+  assert.equal(s.rewards.filter((r) => r.tier === 'good').length, 1);
+  assert.equal(s.rewards.find((r) => r.tier === 'good').title, '넷플릭스 한 편');
+  s.hero.gold = 20000;
+  const r = s.rewards.find((x) => x.tier === 'best');
   const out = act(s, 'reward/buy', { id: r.id });
-  assert.equal(out.state.hero.gold, 5);
-  assert.equal(out.events[0].type, 'customReward');
+  assert.equal(out.state.hero.gold, 10000);
+  assert.equal(out.state.daily.myReward, 'best');
+  const cr = out.events.find((e) => e.type === 'customReward');
+  assert.ok(cr);
+  const rw = out.events.find((e) => e.type === 'reward' && e.source === 'reward');
+  assert.equal(Boolean(rw), cr.chest);
+  if (rw) assert.notEqual(rw.item.rarity, 'common');
+  // 같은 날 다른 단계도 막힌다
+  const g = out.state.rewards.find((x) => x.tier === 'good');
+  assert.throws(() => act(out.state, 'reward/buy', { id: g.id }), ActionError);
+  // 다음 날엔 다시
+  const next = act(out.state, 'reward/buy', { id: g.id }, NOW + 86400e3);
+  assert.equal(next.state.daily.myReward, 'good');
+});
+
+test('나만의 보상: 상자 확률은 단계마다 (좋음 60% · 아주 좋음 70% · 매우 좋음 80% 근처)', () => {
+  for (const [tier, p] of [['good', 0.6], ['great', 0.7], ['best', 0.8]]) {
+    let got = 0;
+    const N = 300;
+    for (let i = 0; i < N; i++) {
+      const s = noIdle(createInitialState(NOW, { seed: `rw-${i}` }));
+      s.hero.gold = 20000;
+      const r = s.rewards.find((x) => x.tier === tier);
+      if (act(s, 'reward/buy', { id: r.id }).events.some((e) => e.type === 'reward' && e.source === 'reward')) got += 1;
+    }
+    assert.ok(Math.abs(got / N - p) < 0.09, `${tier} ${got / N}`);
+  }
+});
+
+test('나만의 보상: 예전 저장(가격별 여러 개)은 싼 것부터 세 단계로', () => {
+  const raw = JSON.parse(JSON.stringify(fresh()));
+  raw.rewards = [{ id: 'a', title: '게임', cost: 100 }, { id: 'b', title: '간식', cost: 40 }, { id: 'c', title: '영화', cost: 60 }, { id: 'd', title: '여행', cost: 900 }];
+  const m = migrate(raw, NOW);
+  assert.deepEqual(m.rewards.map((r) => [r.tier, r.title]), [['good', '간식'], ['great', '영화'], ['best', '게임']]);
 });
 
 test('화면 필드가 보낸 동전 · 처치는 골드로 바로 들어가지 않는다 (사냥터 몫은 엔진이 시간으로)', () => {

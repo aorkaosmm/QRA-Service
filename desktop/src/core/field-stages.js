@@ -245,7 +245,7 @@ function rewardsFor(n) {
     coin: Math.ceil(n / 2),
     coinCap: BATTLE.coinDailyCap + 30 * (n - 1),
     /** 한 마리 처치마다 장비가 떨어질 확률 */
-    dropChance: Math.round((0.0008 + 0.0001 * (n - 1)) * 1e5) / 1e5,
+    dropChance: Math.round((0.0002 + 0.000025 * (n - 1)) * 1e6) / 1e6,
     weights,
     bossWeights,
     bossXp: 300 * n,
