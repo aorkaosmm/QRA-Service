@@ -129,6 +129,9 @@ function accountHtml(ctx) {
     </div>
     ${note(dataNote)}
 
+    ${title('star', '튜토리얼')}
+    <div class="seg" style="gap:6px"><button class="btn small" data-act="tutorial">튜토리얼 다시 보기</button></div>
+
     <div class="set-foot">글꼴: Galmuri (SIL Open Font License 1.1)</div>`;
 }
 
@@ -308,6 +311,7 @@ const actions = {
     await getAuth().signOut();
     await ctx.relogin();
   },
+  tutorial: (_el, ctx) => { if (ctx.startTutorial) ctx.startTutorial(); },
   'delete-account': async (_el, ctx) => {
     if (!(await confirmDialog(esc(tr('acct.deleteAsk')), { ok: tr('acct.delete'), danger: true }))) return;
     try {

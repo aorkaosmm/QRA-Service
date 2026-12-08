@@ -1049,6 +1049,10 @@ const HANDLERS = {
     c.events.push({ type: 'testGrant' });
     if (heroStats(s).maxHp > maxHp) c.events.push({ type: 'potion' });
   },
+  /** 처음 입장 튜토리얼을 봤다 (done: false 면 다시 보이게) */
+  'tutorial/done'(s, p) {
+    s.profile.tutorialDone = !(p && p.done === false);
+  },
   'hero/rename'(s, p) {
     const name = String(p.name || '').trim().slice(0, 12);
     if (!name) throw new ActionError('이름을 입력해 주세요.');

@@ -24,6 +24,8 @@ import { rowActions } from './views/rows.js';
 import { mountChat } from './chat.js';
 import { jobReady, jobLabel } from './jobs-ui.js';
 import { paintDeco } from './deco-look.js';
+import { runTutorial } from './tutorial.js';
+import { openTaskForm } from './forms.js';
 import { ensureLogin, getAuth } from './login.js';
 import { TEST_PERIOD, TEST_GRANT } from '../../core/engine.js';
 import { createSync } from '../shared/cloud-sync.js';
@@ -664,20 +666,34 @@ async function main() {
         if (box) box.textContent = syncStatusText(ctx);
       },
     });
-    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => testGrant()).then(() => { if (ctx.live) ctx.live.start(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
+    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => testGrant()).then(() => { if (ctx.live) ctx.live.start(); maybeTutorial(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
   }
-  /** 테스트 기간: 로그인할 때마다 안내 팝업 + 모든 재화 · 만렙 지급 */
+  /** 처음 입장 튜토리얼 (한 번만: 계정 저장의 profile.tutorialDone). 설정 › 계정에서 다시 보기 */
+  function startTutorial() {
+    if (ctx.tutorialOn) return Promise.resolve('busy');
+    ctx.tutorialOn = true;
+    return runTutorial(ctx, {
+      switchTab,
+      platform: !ctx.isWeb ? 'win' : ctx.api.nativeField ? 'android' : 'web',
+      onAddTask: () => openTaskForm(ctx, { date: ctx.today, type: 'event' }),
+    }).finally(() => { ctx.tutorialOn = false; });
+  }
+  ctx.startTutorial = startTutorial;
+  function maybeTutorial() {
+    if (!ctx.state.profile.tutorialDone) startTutorial();
+  }
+  /** 테스트 기간: 로그인할 때마다 안내 팝업 + 모든 재화 · 만렙 지급 (확인을 누르면 끝) */
   async function testGrant() {
     if (!TEST_PERIOD) return;
     const r = await ctx.act('test/grant', {});
     if (!r || !r.ok) return;
-    openModal(`<div class="test-grant"><div class="tg-badge">TEST</div><h3>현재 TEST 기간입니다.</h3>
+    await new Promise((done) => openModal(`<div class="test-grant"><div class="tg-badge">TEST</div><h3>현재 TEST 기간입니다.</h3>
       <p>재화를 지급합니다.</p>
       <ul class="tg-list"><li>골드 · 보석 · 달력조각 무제한</li><li>레벨 ${TEST_GRANT.level} (만렙)</li><li>레이드 입장권 ${TEST_GRANT.raidTickets}장</li></ul>
       <p class="muted small">전직 · 대장간 · 달력 꾸미기 · 경매장 · 던전 무엇이든 마음껏 해 보세요. 전직은 직업 창의 '직업 초기화'로 몇 번이든 다시 고를 수 있어요.</p>
       <button type="button" class="btn primary block" data-a="ok">확인</button></div>`, (el, close) => {
       el.querySelector('[data-a=ok]').addEventListener('click', () => close());
-    });
+    }, { onClose: () => done() }));
   }
   startSync();
   const flushSync = () => { if (ctx.sync) ctx.sync.flush(); };

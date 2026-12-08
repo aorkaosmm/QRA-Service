@@ -1721,3 +1721,29 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .cal-shot.fill .cal-wk { flex: 1; grid-template-rows: 17px repeat(3, 14px) minmax(11px, 1fr); }
 .cal-shot.fill .cal-compact .cal-wk { grid-template-rows: 17px repeat(3, 5px) minmax(9px, 1fr); }
 .cal-shot.fill .cal-more { align-self: start; }
+
+/* 처음 입장 튜토리얼 (tutorial.js): 어둡게 + 설명하는 곳만 밝게 + 말풍선 */
+.tut { position: fixed; inset: 0; z-index: 9000; }
+.tut-hole {
+  position: fixed; border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(8, 6, 16, 0.66), 0 0 0 2px var(--accent), 0 0 18px 4px color-mix(in srgb, var(--accent) 60%, transparent);
+  transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease;
+}
+.tut-hole.none { box-shadow: 0 0 0 9999px rgba(8, 6, 16, 0.66); }
+.tut-bubble {
+  position: fixed; box-sizing: border-box; padding: 12px 12px 10px;
+  background: var(--panel); color: var(--text); border: 2px solid var(--ink); border-radius: 10px;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, .35); animation: tut-pop .22s ease;
+  transition: top .25s ease, left .25s ease;
+}
+@keyframes tut-pop { from { transform: translateY(6px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+.tut-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.tut-head b { font-size: 14px; flex: 1; }
+.tut-n { color: var(--muted); font-family: var(--font-small); font-size: 10px; }
+.tut-bubble p { margin: 0 0 8px; font-size: 12px; line-height: 1.55; }
+.tut-bubble p b { color: var(--accent); }
+.tut-dots { display: flex; gap: 4px; justify-content: center; margin-bottom: 8px; }
+.tut-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line); }
+.tut-dots i.on { width: 14px; background: var(--accent); }
+.tut-btns { display: flex; align-items: center; gap: 6px; }
+.tut-btns .spacer { flex: 1; }

@@ -143,3 +143,12 @@ test('관리자 모드는 기본으로 닫혀 있다', async () => {
   const s = createInitialState(NOW, { seed: 'adm' });
   assert.throws(() => applyAction(s, { type: 'admin/unlock', payload: { key: 'anything' } }, { now: NOW }));
 });
+
+test('튜토리얼: 처음엔 안 봤음 → 끝내면 저장에 남고, 다시 보기로 되돌릴 수 있다', () => {
+  let s = createInitialState(NOW, { seed: 'tut' });
+  assert.ok(!s.profile.tutorialDone);
+  s = applyAction(s, { type: 'tutorial/done', payload: {} }, { now: NOW }).state;
+  assert.equal(s.profile.tutorialDone, true);
+  s = applyAction(s, { type: 'tutorial/done', payload: { done: false } }, { now: NOW }).state;
+  assert.equal(s.profile.tutorialDone, false);
+});
