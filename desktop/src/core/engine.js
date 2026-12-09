@@ -641,7 +641,7 @@ const HANDLERS = {
     const ex = DECO_EXCHANGE[via];
     if (!ex) throw new ActionError('교환 방법을 골라 주세요.');
     const left = exchangeLeft(s, c.today, via);
-    if (left <= 0) throw new ActionError(`오늘은 ${ex.label}로 더 바꿀 수 없어요. (하루 ${ex.perDay}번)`);
+    if (left <= 0) throw new ActionError('오늘 교환은 이미 했어요. (골드 · 보석 합쳐 하루 1번)');
     const n = Math.min(left, clampInt(p.n ?? 1, 1, ex.perDay));
     const one = exchangeCost(via);
     const cost = { gold: one.gold * n, gems: Object.fromEntries(Object.entries(one.gems).map(([g, v]) => [g, v * n])) };

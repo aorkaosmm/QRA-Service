@@ -45,12 +45,12 @@ function exchange(ctx) {
   const gemOk = GEM_ORDER.every((k) => (s.gems[k] || 0) >= m.each);
   const have = GEM_ORDER.map((k) => `<span class="${(s.gems[k] || 0) >= m.each ? 'ok' : 'no'}">${gemIcon(k, 1)}${fmt(s.gems[k] || 0)}</span>`).join('');
   return `
-    <div class="section-title">${uiIcon('piece', 1)} 달력조각 교환 <span class="count">하루 한도</span></div>
+    <div class="section-title">${uiIcon('piece', 1)} 달력조각 교환 <span class="count">골드 · 보석 중 하루 1번</span></div>
     <div class="shop-item deco-ex">
       <div class="ico">${uiIcon('coin', 3)}</div>
       <div class="info">
         <div class="nm">${fmt(g.gold)}G → ${uiIcon('piece', 1)} 1개</div>
-        <div class="ds">오늘 남은 교환 <b class="${gl ? '' : 'no'}">${gl} / ${g.perDay}</b>번 · 보유 ${fmt(s.hero.gold)}G</div>
+        <div class="ds">오늘 남은 교환 <b class="${gl ? '' : 'no'}">${gl}</b>번 · 보유 ${fmt(s.hero.gold)}G</div>
       </div>
       <button class="btn gold small" data-act="deco-ex" data-via="gold" ${gl && s.hero.gold >= g.gold ? '' : 'disabled'}>교환</button>
     </div>
@@ -58,12 +58,12 @@ function exchange(ctx) {
       <div class="ico gems6">${GEM_ORDER.map((k) => gemIcon(k, 1)).join('')}</div>
       <div class="info">
         <div class="nm">6색 보석 조각 ${m.each}개씩 → ${uiIcon('piece', 1)} 1개</div>
-        <div class="ds">오늘 남은 교환 <b class="${ml ? '' : 'no'}">${ml} / ${m.perDay}</b>번</div>
+        <div class="ds">오늘 남은 교환 <b class="${ml ? '' : 'no'}">${ml}</b>번</div>
         <div class="ds fg-cost">${have}</div>
       </div>
       <button class="btn gold small" data-act="deco-ex" data-via="gems" ${ml && gemOk ? '' : 'disabled'}>교환</button>
     </div>
-    <div class="deco-note">${uiIcon('crown', 1)}퍼펙트 데이(그날 일일임무를 모두 완료)마다 달력조각 ${PERFECT_DAY_PIECES}개를 받아요. 교환 횟수는 날마다 다시 차요.</div>`;
+    <div class="deco-note">${uiIcon('crown', 1)}퍼펙트 데이(그날 일일임무를 모두 완료)마다 달력조각 ${PERFECT_DAY_PIECES}개를 받아요. 광고 보상 7번을 모두 보면 1개를 더 받아요. 교환은 골드와 보석 중 하루에 한 번만 할 수 있고, 날마다 다시 차요.</div>`;
 }
 
 /** 미리보기: 실제 달력 · 일정 줄과 같은 모양(같은 클래스)에 꾸미기를 입힌 작은 달력 */

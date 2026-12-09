@@ -7,11 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { setAdminEnabled, createInitialState, applyAction, migrate, ADMIN_LIMITS } from '../src/core/engine.js';
 setAdminEnabled(true);
 import { dailiesForDay } from '../src/core/selectors.js';
-import { GEM_ORDER } from '../src/core/constants.js';
+import { GEM_ORDER, AD_REWARD } from '../src/core/constants.js';
 import { widgetDeco, argbHex, decoLook } from '../src/renderer/widget/deco-look.js';
 import {
   DECO_CATS, DECO_ITEMS, DECO_THEMES, DECO_FONTS, DECO_TEXTS, DECO_MARKERS, DECO_MARKER_COLORS, DECO_DEFAULT_USE,
-  DECO_EXCHANGE, PERFECT_DAY_PIECES, DECO_TOTAL_PRICE, decoOwns, exchangeLeft, decoItem,
+  DECO_EXCHANGE, DECO_EXCHANGE_PER_DAY, PERFECT_DAY_PIECES, DECO_TOTAL_PRICE, decoOwns, exchangeLeft, decoItem,
 } from '../src/core/deco.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -77,32 +77,27 @@ test('글꼴: 파일 · @font-face · 무료 글꼴 저작권(OFL) 안내가 모
   assert.ok(ofl.includes('SIL OPEN FONT LICENSE Version 1.1'));
 });
 
-test('교환: 골드 · 6색 보석 → 달력조각, 하루 한도는 날이 바뀌면 다시 찬다', () => {
+test('교환: 골드 · 6색 보석 → 달력조각, 둘 합쳐 하루 1번, 날이 바뀌면 다시 찬다', () => {
   let s = rich();
-  // 골드: 2,500G 에 1개, 한 번에 여러 개도 되지만 하루 3번까지
-  let r = act(s, 'deco/exchange', { via: 'gold', n: 2 });
+  // 골드: 2,500G 에 1개. 여러 개를 달라고 해도 남은 만큼(1개)만
+  let r = act(s, 'deco/exchange', { via: 'gold', n: 9 });
   s = r.state;
-  assert.equal(s.deco.pieces, 2);
-  assert.equal(s.hero.gold, 100000 - 2 * DECO_EXCHANGE.gold.gold);
-  assert.deepEqual(r.events, [{ type: 'pieces', n: 2, via: 'gold', left: 1 }]);
-  assert.equal(s.stats.piecesEarned, 2);
+  assert.equal(s.deco.pieces, 1);
+  assert.equal(s.hero.gold, 100000 - DECO_EXCHANGE.gold.gold);
+  assert.deepEqual(r.events, [{ type: 'pieces', n: 1, via: 'gold', left: 0 }]);
+  assert.equal(s.stats.piecesEarned, 1);
   assert.equal(s.log[0].kind, 'deco');
-  // 남은 횟수보다 많이 달라고 해도 남은 만큼만
-  s = act(s, 'deco/exchange', { via: 'gold', n: 9 }).state;
-  assert.equal(s.deco.pieces, 3);
   assert.equal(exchangeLeft(s, s.daily.day, 'gold'), 0);
-  assert.throws(() => act(s, 'deco/exchange', { via: 'gold' }), /오늘은 골드로 더 바꿀 수 없어요/);
-  // 보석: 6색을 5개씩, 하루 2번
-  s = act(s, 'deco/exchange', { via: 'gems' }).state;
+  // 골드로 바꾼 날은 보석 교환도 막힌다 (합쳐 하루 1번)
+  assert.equal(exchangeLeft(s, s.daily.day, 'gems'), 0);
+  assert.throws(() => act(s, 'deco/exchange', { via: 'gold' }), /하루 1번/);
+  assert.throws(() => act(s, 'deco/exchange', { via: 'gems' }), /하루 1번/);
+  // 다음 날: 보석으로 바꿀 수 있다
+  assert.equal(exchangeLeft(s, '2026-12-05', 'gems'), 1);
+  s = act(s, 'deco/exchange', { via: 'gems' }, NOW + DAY).state;
   for (const g of GEM_ORDER) assert.equal(s.gems[g], 100 - DECO_EXCHANGE.gems.each);
-  s = act(s, 'deco/exchange', { via: 'gems' }).state;
-  assert.throws(() => act(s, 'deco/exchange', { via: 'gems' }), /하루 2번/);
-  assert.equal(s.deco.pieces, 5);
-  // 다음 날: 다시 바꿀 수 있다
-  assert.equal(exchangeLeft(s, '2026-12-05', 'gold'), DECO_EXCHANGE.gold.perDay);
-  s = act(s, 'deco/exchange', { via: 'gold' }, NOW + DAY).state;
-  assert.equal(s.deco.pieces, 6);
-  assert.equal(exchangeLeft(s, s.daily.day, 'gold'), 2);
+  assert.equal(s.deco.pieces, 2);
+  assert.equal(exchangeLeft(s, s.daily.day, 'gold'), 0);
   // 모자라면 아무것도 바뀌지 않는다
   const poor = fresh();
   assert.throws(() => act(poor, 'deco/exchange', { via: 'gold' }), /골드가 부족해요/);
@@ -113,22 +108,29 @@ test('교환: 골드 · 6색 보석 → 달력조각, 하루 한도는 날이 �
   assert.throws(() => act(poor, 'deco/exchange', { via: 'diamond' }), /교환 방법/);
 });
 
-test('조각은 아주 천천히 모인다: 하루 최대 6개, 모든 꾸미기는 200일 넘게', () => {
-  const perDay = DECO_EXCHANGE.gold.perDay + DECO_EXCHANGE.gems.perDay + PERFECT_DAY_PIECES;
-  assert.equal(perDay, 6);
-  assert.ok(DECO_TOTAL_PRICE / perDay > 200, `${DECO_TOTAL_PRICE}개 / 하루 ${perDay}개`);
-  // 하루 최대로 바꾸는 데 드는 재화: 골드 7,500 + 보석 6색 10개씩
-  assert.equal(DECO_EXCHANGE.gold.gold * DECO_EXCHANGE.gold.perDay, 7500);
-  assert.ok(Math.max(...DECO_THEMES.map((t) => t.price)) >= 120);
+test('꾸미기 한 벌(분류마다 1개, 평균 가격)은 광고 + 퍼펙트 데이로 30일, 교환까지 하면 약 3주', () => {
+  const avgSet = DECO_CATS.reduce((n, { key }) => {
+    const paid = DECO_ITEMS[key].filter((it) => it.price > 0);
+    return n + paid.reduce((m, it) => m + it.price, 0) / paid.length;
+  }, 0);
+  const base = AD_REWARD.pieces + PERFECT_DAY_PIECES;
+  const withEx = base + DECO_EXCHANGE_PER_DAY;
+  assert.equal(base, 2);
+  assert.equal(withEx, 3);
+  assert.ok(Math.abs(avgSet / base - 30) <= 1, `한 벌 ${avgSet}개 / 하루 ${base}개`);
+  assert.ok(avgSet / withEx >= 19 && avgSet / withEx <= 21);
+  // 전부 모으기는 반년 넘게
+  assert.ok(DECO_TOTAL_PRICE / withEx > 170, `${DECO_TOTAL_PRICE}개 / 하루 ${withEx}개`);
+  assert.equal(Math.max(...DECO_THEMES.map((t) => t.price)), 40);
 });
 
 test('사기 · 쓰기: 조각을 내고 바로 쓰고, 산 것끼리 바꿔 쓸 수 있다', () => {
   let s = fresh();
-  assert.throws(() => act(s, 'deco/buy', { cat: 'theme', id: 'kraft' }), /달력조각이 부족해요. \(60개 더 필요\)/);
+  assert.throws(() => act(s, 'deco/buy', { cat: 'theme', id: 'kraft' }), /달력조각이 부족해요. \(14개 더 필요\)/);
   s.deco.pieces = 300;
   let r = act(s, 'deco/buy', { cat: 'theme', id: 'kraft' });
   s = r.state;
-  assert.equal(s.deco.pieces, 240);
+  assert.equal(s.deco.pieces, 286);
   assert.deepEqual(s.deco.owned, ['theme:kraft']);
   assert.equal(s.deco.use.theme, 'kraft');
   assert.deepEqual(r.events, [{ type: 'decoBought', cat: 'theme', id: 'kraft', name: '크래프트지', label: '달력 테마' }]);
@@ -141,12 +143,12 @@ test('사기 · 쓰기: 조각을 내고 바로 쓰고, 산 것끼리 바꿔 쓸
   assert.equal(s.deco.use.theme, 'basic');
   s = act(s, 'deco/use', { cat: 'theme', id: 'kraft' }).state;
   assert.equal(s.deco.use.theme, 'kraft');
-  assert.equal(s.deco.pieces, 240);
+  assert.equal(s.deco.pieces, 286);
   assert.throws(() => act(s, 'deco/use', { cat: 'font', id: 'nanumpen' }), /아직 사지 않은 꾸미기/);
   // 다섯 분류를 하나씩
   for (const [cat, id] of [['font', 'nanumpen'], ['text', 'blue'], ['marker', 'mid'], ['markerColor', 'pink']]) s = act(s, 'deco/buy', { cat, id }).state;
   assert.deepEqual(s.deco.use, { theme: 'kraft', font: 'nanumpen', text: 'blue', marker: 'mid', markerColor: 'pink' });
-  assert.equal(s.deco.pieces, 240 - 90 - 12 - 40 - 12);
+  assert.equal(s.deco.pieces, 286 - 19 - 4 - 9 - 4);
   assert.ok(decoOwns(s, 'markerColor', 'yellow') && decoOwns(s, 'markerColor', 'pink') && !decoOwns(s, 'markerColor', 'neon'));
 });
 
@@ -198,7 +200,7 @@ test('저장 데이터: 예전 저장은 기본 꾸미기, 모르는 항목 · �
   s = act(s, 'deco/exchange', { via: 'gold' }).state;
   const back = migrate(JSON.parse(JSON.stringify(s)), NOW);
   assert.deepEqual(back.deco, s.deco);
-  assert.equal(exchangeLeft(back, back.daily.day, 'gold'), 2);
+  assert.equal(exchangeLeft(back, back.daily.day, 'gold'), 0);
 });
 
 test('관리자: 달력조각 수 · 꾸미기 모두 갖기 · 비우기 · 오늘 교환 되돌리기', () => {
@@ -216,10 +218,10 @@ test('관리자: 달력조각 수 · 꾸미기 모두 갖기 · 비우기 · 오
   s = act(s, 'admin/deco', { owned: 'none' }).state;
   assert.deepEqual(s.deco.owned, []);
   assert.equal(s.deco.use.theme, 'basic');
-  s = act(s, 'deco/exchange', { via: 'gold', n: 3 }).state;
+  s = act(s, 'deco/exchange', { via: 'gold' }).state;
   assert.equal(exchangeLeft(s, s.daily.day, 'gold'), 0);
   s = act(s, 'admin/deco', { resetExchange: true }).state;
-  assert.equal(exchangeLeft(s, s.daily.day, 'gold'), 3);
+  assert.equal(exchangeLeft(s, s.daily.day, 'gold'), 1);
 });
 
 test('홈 화면 위젯 꾸미기: 기본은 그대로, 글색 · 무지개 · 싸인펜(강할수록 진하게)을 넘긴다', () => {
