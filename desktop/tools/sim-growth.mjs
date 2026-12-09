@@ -39,6 +39,22 @@ const ADS = process.env.ADS !== '0';
 const DAYS = Number(process.env.DAYS ?? 600);
 const CLASS = process.env.CLASS || CLASS_IDS[0];
 const QUIET = process.env.QUIET === '1';
+/** 나만의 보상: none · good · great · best (매일 그 단계) · auto (골드의 10% 안에서 가장 높은 단계) */
+const MYREW = process.env.MYREW || 'auto';
+const MY_COST = { good: 100, great: 1000, best: 10000 };
+const myChests = { used: 0, chests: 0, gold: 0 };
+function myReward(now) {
+  if (MYREW === 'none') return;
+  let tier = MYREW;
+  if (MYREW === 'auto') tier = ['best', 'great', 'good'].find((t) => MY_COST[t] <= s.hero.gold * 0.1) || (s.hero.gold >= 100 ? 'good' : null);
+  const r = tier && s.rewards.find((x) => x.tier === tier);
+  if (!r || s.hero.gold < MY_COST[tier]) return;
+  const ev = tryAct('reward/buy', { id: r.id }, now);
+  if (!ev) return;
+  myChests.used += 1; myChests.gold += MY_COST[tier];
+  if (ev.some((e) => e.type === 'reward' && e.source === 'reward')) myChests.chests += 1;
+  (myChests[tier] ||= 0); myChests[tier] += 1;
+}
 
 let rngSeed = 12345;
 const rnd = () => ((rngSeed = (rngSeed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
@@ -237,6 +253,8 @@ for (let day = 0; day < DAYS; day++) {
   for (const d of s.dailies) tryAct('daily/toggle', { id: d.id }, D + 8 * 3600e3);
   // 광고
   adRewards(D + 9 * 3600e3);
+  // 저녁: 나만의 보상
+  myReward(D + 21 * 3600e3);
   // 요일 던전 1시간
   if (tryAct('dungeon/enter', {}, D + 12 * 3600e3)) act('dungeon/leave', {}, D + 13 * 3600e3 + 1000);
   // 레이드: 이길 수 있는 가장 높은 단계
@@ -285,4 +303,5 @@ const xt = Object.values(xpFrom).reduce((a, b) => a + b, 0) || 1;
 console.log('stage', JSON.stringify(Object.fromEntries(Object.entries(perStage).map(([n, p]) => [n, `${p.days}d kpm${(p.kpm / p.days).toFixed(1)} Lv${p.lv0}-${p.lv1}`]))));
 console.log('gear@clear', JSON.stringify(stageCp));
 console.log('xp%', JSON.stringify(Object.fromEntries(Object.entries(xpFrom).map(([k, v]) => [k, Math.round((v / xt) * 1000) / 10]))));
+console.log('myReward', MYREW, JSON.stringify(myChests));
 console.log(JSON.stringify({ ADS, weeks: Object.fromEntries(Object.entries(milestones).map(([k, v]) => [k, wk(v)])), final: { lv: s.hero.level, stage: s.field.stage, job: s.job.path } }));
