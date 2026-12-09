@@ -1,6 +1,7 @@
 // 상점 · 경매장 · 대장간 · 꾸미기: 아래 탭 묶음의 작은 탭 하나씩 (용사 › 대장간 · 상점 · 경매장, 일정 › 꾸미기)
-import { SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER } from '../../../core/constants.js';
-import { uiIcon, shopIcon } from '../../shared/sprite-canvas.js';
+import { SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS } from '../../../core/constants.js';
+import { TEST_PERIOD } from '../../../core/engine.js';
+import { uiIcon, shopIcon, chestIcon, gemIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
 import { auctionRender, auctionSignature, auctionBind, auctionActions } from './auction.js';
@@ -17,6 +18,31 @@ function shopBody(ctx) {
       <button class="btn gold small" data-act="buy" data-key="${p.key}" ${gold < p.price ? 'disabled' : ''}>${uiIcon('coin', 1)} ${p.price}</button>
     </div>`).join('');
 
+  const ads = (state.daily && state.daily.ads) || 0;
+  const stage = (state.field && state.field.stage) || 1;
+  const adGold = AD_REWARD.goldBase + AD_REWARD.goldPerStage * stage;
+  const box = adChestFor(state.hero.level);
+  const steps = Array.from({ length: AD_REWARD.perDay }, (_, i) => {
+    const what = i < 5 ? `${uiIcon('coin', 1)}<b>${adGold.toLocaleString('ko-KR')}</b>` : i === 5 ? `${gemIcon('ruby', 1)}<b>보석 ${AD_REWARD.gems}</b>` : `${uiIcon('piece', 1)}<b>조각 ${AD_REWARD.pieces}</b>`;
+    return `<div class="ad-step${i < ads ? ' done' : i === ads ? ' next' : ''}"><small>${i + 1}</small>${what}</div>`;
+  }).join('');
+  const boxRows = AD_CHESTS.map((b) => {
+    const sum = Object.values(b.weights).reduce((a, x) => a + x, 0);
+    const top = RARITY_ORDER.filter((k) => b.weights[k]).map((k) => `${RARITIES[k].label} ${Math.round((b.weights[k] / sum) * 1000) / 10}%`).join(' · ');
+    const lvTo = AD_CHESTS[b.tier] ? `~${AD_CHESTS[b.tier].minLv - 1}` : '+';
+    return `<div class="ad-box${b.tier === box.tier ? ' on' : ''}">${chestIcon(b.kind, 2)}<div class="info">
+      <div class="nm">${b.tier === box.tier ? '▶ ' : ''}${esc(b.name)} <small>Lv${b.minLv}${lvTo}</small></div>
+      <div class="ds">장비 ${b.items}개 (${top}) · ${uiIcon('coin', 1)} ${b.gold.toLocaleString('ko-KR')} · 보석 조각 ${b.gems} · 룬 ${b.runes}개${b.runeChance < 1 ? ` (${Math.round(b.runeChance * 100)}%)` : ''}</div>
+    </div></div>`;
+  }).join('');
+  const adDone = ads >= AD_REWARD.perDay;
+  const adPanel = `
+    <div class="ad-panel">
+      <div class="ad-head"><b>광고 보상</b> <span>오늘 ${ads}/${AD_REWARD.perDay}</span></div>
+      <div class="ad-track">${steps}<div class="ad-step chest${adDone ? ' done' : ''}"><small>모두</small>${chestIcon(box.kind, 1)}<b>상자</b></div></div>
+      ${boxRows}
+      <button class="btn primary" data-act="ad-watch" ${adDone ? 'disabled' : ''} style="width:100%;margin-top:8px">${adDone ? '오늘 광고 보상을 모두 받았어요' : `광고 보고 ${ads + 1}번째 보상 받기`}</button>
+    </div>`;
   const usedToday = state.daily && state.daily.myReward;
   const rewards = MY_REWARD_TIERS.map((t) => {
     const r = state.rewards.find((x) => x.tier === t.key);
@@ -48,6 +74,8 @@ function shopBody(ctx) {
     </div>
     <div class="section-title">${uiIcon('shop', 1)} 상점</div>
     ${products}
+    <div class="section-title">${chestIcon('gold', 1)} 광고 보상</div>
+    ${adPanel}
     <div class="section-title">${uiIcon('star', 1)} 나만의 보상</div>
     <div class="empty" style="text-align:left">단계마다 보상을 하나씩 정해 두세요. 셋 중 <b>하루에 한 번</b>만 쓸 수 있어요.${usedToday ? ' · 오늘은 이미 사용했어요.' : ''}</div>
     ${rewards}
@@ -73,6 +101,20 @@ const shopActions = {
       toast(`${uiIcon('star', 1)} 「${esc(r.title)}」 보상 사용! 즐기세요${got ? ' · 보물 상자 획득!' : ''}`, { life: 3000 });
     }
   },
+  /** 광고 보기: 네이티브 광고(AdMob)가 붙으면 window.CalendaAds.show() 로 끝까지 본 뒤에만 보상 */
+  'ad-watch': async (_el, ctx) => {
+    const ads = typeof window !== 'undefined' ? window.CalendaAds : null;
+    if (ads && typeof ads.show === 'function') {
+      let ok = false;
+      try { ok = await ads.show(); } catch { ok = false; }
+      if (!ok) { toast('광고를 끝까지 봐야 보상을 받아요.'); return; }
+    } else if (!TEST_PERIOD) {
+      toast('광고는 앱 출시와 함께 열려요.');
+      return;
+    }
+    const res = await ctx.act('ad/reward', {});
+    if (res.ok) sfx('buy');
+  },
   'reward-set': async (el, ctx) => {
     const tier = el.dataset.tier;
     const input = document.getElementById(`reward-title-${tier}`);
@@ -88,7 +130,7 @@ const allActions = { ...shopActions, ...auctionActions, ...forgeActions, ...deco
 export const shopView = {
   signature(ctx) {
     const { state } = ctx;
-    return JSON.stringify([state.hero.gold, state.rewards, state.daily && state.daily.myReward, state.log.slice(0, 15).map((l) => l.id)]);
+    return JSON.stringify([state.hero.gold, state.hero.level, state.field && state.field.stage, state.daily && state.daily.ads, state.rewards, state.daily && state.daily.myReward, state.log.slice(0, 15).map((l) => l.id)]);
   },
   render: (ctx) => shopBody(ctx),
   bind(root, ctx) {

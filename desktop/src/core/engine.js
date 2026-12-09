@@ -6,7 +6,7 @@ import {
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
   GEM_DROP_RATE,
-  questDropChance, MY_REWARD_TIERS, myRewardTier,
+  questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
@@ -512,12 +512,27 @@ const HANDLERS = {
       addGems(s, { [g]: AD_REWARD.gems });
       reward.gems = { [g]: AD_REWARD.gems };
     } else reward.pieces = AD_REWARD.pieces;
-    if (n + 1 === AD_REWARD.perDay) {
-      const rarity = rollRarity(rng, s.pity, AD_CHEST_WEIGHTS);
-      reward.item = generateItem(rng, { level: fieldItemLevel(s), rarity, source: 'ad', now: c.now, weaponPref: classWeapon(s.job.path) });
-      reward.title = '오늘 광고를 모두 봤어요! 일반 보물 상자';
-    }
     grant(s, c, reward);
+    // 7번 모두 보면 레벨 구간별 광고 보상 상자: 장비 · 골드 · 보석 조각 · 룬
+    if (n + 1 === AD_REWARD.perDay) {
+      const box = adChestFor(s.hero.level);
+      const items = [];
+      for (let i = 0; i < box.items; i++) {
+        const rarity = rollRarity(rng, s.pity, box.weights);
+        items.push(generateItem(rng, { level: fieldItemLevel(s), rarity, source: 'ad', now: c.now, weaponPref: classWeapon(s.job.path) }));
+      }
+      let sold = 0;
+      for (const it of items) sold += addItem(s, c, it);
+      const gems = randomGems(rng, box.gems);
+      addGems(s, gems);
+      const runes = rng.chance(box.runeChance) ? rollRunes(rng, box.runes, stageRuneMax(s.field.best || 1), 6) : [];
+      if (runes.length) addRunes(s, runes);
+      s.hero.gold += box.gold;
+      s.stats.goldEarned += box.gold;
+      s.stats.chestsOpened = (s.stats.chestsOpened || 0) + 1;
+      pushLog(s, c.now, { kind: 'reward', text: `오늘 광고를 모두 봤어요! ${box.name}${runes.length ? ` · 룬 ${runeText(runes)}` : ''}`, rarity: items.length ? items[0].rarity : undefined });
+      c.events.push({ type: 'adChest', tier: box.tier, name: box.name, kind: box.kind, items, gold: box.gold, gems, runes, soldOverflow: sold });
+    }
   },
   /* 홈: 골드로 뚫기 · 룬 / 보석 박기 · 비우기 */
   'socket/add'(s, p, c) {

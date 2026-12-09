@@ -124,11 +124,11 @@ test('조각은 아주 천천히 모인다: 하루 최대 6개, 모든 꾸미기
 
 test('사기 · 쓰기: 조각을 내고 바로 쓰고, 산 것끼리 바꿔 쓸 수 있다', () => {
   let s = fresh();
-  assert.throws(() => act(s, 'deco/buy', { cat: 'theme', id: 'kraft' }), /달력조각이 부족해요. \(40개 더 필요\)/);
-  s.deco.pieces = 200;
+  assert.throws(() => act(s, 'deco/buy', { cat: 'theme', id: 'kraft' }), /달력조각이 부족해요. \(60개 더 필요\)/);
+  s.deco.pieces = 300;
   let r = act(s, 'deco/buy', { cat: 'theme', id: 'kraft' });
   s = r.state;
-  assert.equal(s.deco.pieces, 160);
+  assert.equal(s.deco.pieces, 240);
   assert.deepEqual(s.deco.owned, ['theme:kraft']);
   assert.equal(s.deco.use.theme, 'kraft');
   assert.deepEqual(r.events, [{ type: 'decoBought', cat: 'theme', id: 'kraft', name: '크래프트지', label: '달력 테마' }]);
@@ -141,12 +141,12 @@ test('사기 · 쓰기: 조각을 내고 바로 쓰고, 산 것끼리 바꿔 쓸
   assert.equal(s.deco.use.theme, 'basic');
   s = act(s, 'deco/use', { cat: 'theme', id: 'kraft' }).state;
   assert.equal(s.deco.use.theme, 'kraft');
-  assert.equal(s.deco.pieces, 160);
+  assert.equal(s.deco.pieces, 240);
   assert.throws(() => act(s, 'deco/use', { cat: 'font', id: 'nanumpen' }), /아직 사지 않은 꾸미기/);
   // 다섯 분류를 하나씩
   for (const [cat, id] of [['font', 'nanumpen'], ['text', 'blue'], ['marker', 'mid'], ['markerColor', 'pink']]) s = act(s, 'deco/buy', { cat, id }).state;
   assert.deepEqual(s.deco.use, { theme: 'kraft', font: 'nanumpen', text: 'blue', marker: 'mid', markerColor: 'pink' });
-  assert.equal(s.deco.pieces, 160 - 60 - 8 - 25 - 8);
+  assert.equal(s.deco.pieces, 240 - 90 - 12 - 40 - 12);
   assert.ok(decoOwns(s, 'markerColor', 'yellow') && decoOwns(s, 'markerColor', 'pink') && !decoOwns(s, 'markerColor', 'neon'));
 });
 

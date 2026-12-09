@@ -451,13 +451,16 @@ async function main() {
       }
       lootResume = ctx.resumeModal;
     }
-    const { item, title, kind } = lootQueue.shift();
+    const { item, items, title, kind, sub = '', gold = 0, gems = null } = lootQueue.shift();
     lootShowing = true;
     // 상자 개봉 연출 (소리는 상자가 열릴 때)
     openChest(ctx, {
       kind,
       title,
-      items: [item],
+      sub,
+      items: items || [item],
+      gold,
+      gems,
       onClose: () => {
         lootShowing = false;
         if (!lootQueue.length && lootResume) {
@@ -514,6 +517,13 @@ async function main() {
           const anchor = anchorEl();
           floatText(anchor ? anchor.querySelector('.chk') : null, `-${ev.xp} EXP`, { cls: '' });
           sfx('uncheck');
+          break;
+        }
+        case 'adChest': {
+          const runeLine = ev.runes && ev.runes.length ? ` · 룬 ${ev.runes.join(', ')}` : '';
+          lootQueue.push({ items: ev.items, title: `${ev.name}!`, sub: `오늘 광고를 모두 봤어요${runeLine}`, kind: ev.kind, gold: ev.gold, gems: ev.gems });
+          if (ev.soldOverflow) toast(`가방이 가득 차서 자동 판매 (+${ev.soldOverflow}G)`);
+          pumpLoot();
           break;
         }
         case 'levelUp':

@@ -54,7 +54,6 @@ export const SHOP = {
 };
 /** 레벨업 상자 (5레벨마다) · 레이드 덤 장비 */
 export const GOLD_CHEST_WEIGHTS = { common: 45, uncommon: 40, rare: 13, epic: 1.8, legendary: 0.2 };
-/** 일반 보물 상자 (광고를 하루 모두 보면) */
 /**
  * 나만의 보상 3단계: 단계마다 보상 1개만 정하고, 셋 중 하루에 한 번만 쓸 수 있다.
  * 쓰면 골드를 내고 chance 확률로 그 단계의 보물 상자를 받는다.
@@ -68,9 +67,16 @@ export const myRewardTier = (key) => MY_REWARD_TIERS.find((t) => t.key === key) 
 export const AD_CHEST_WEIGHTS = { common: 35, uncommon: 45, rare: 17, epic: 2.7, legendary: 0.3 };
 /**
  * 보상형 광고: 하루 7번. 1~5번째 골드(사냥터 단계마다 늘어남) · 6번째 보석 조각 · 7번째 달력조각,
- * 7번을 모두 보면 일반 보물 상자 1개를 더 준다.
+ * 7번을 모두 보면 레벨 구간에 맞는 광고 보상 상자를 더 준다.
  */
-export const AD_REWARD = { perDay: 7, goldBase: 25, goldPerStage: 25, gems: 2, pieces: 1 };
+export const AD_REWARD = { perDay: 7, goldBase: 100, goldPerStage: 100, gems: 5, pieces: 1 };
+/** 광고 보상 상자 3단계 (용사 레벨 구간). 장비 · 골드 · 보석 조각 · 룬을 한꺼번에 */
+export const AD_CHESTS = [
+  { tier: 1, minLv: 1, name: '광고 보물 상자', kind: 'wood', items: 1, weights: AD_CHEST_WEIGHTS, gold: 1000, gems: 3, runeChance: 0.5, runes: 1 },
+  { tier: 2, minLv: 40, name: '빛나는 광고 상자', kind: 'gold', items: 1, weights: { uncommon: 35, rare: 48, epic: 15, legendary: 2 }, gold: 3000, gems: 5, runeChance: 1, runes: 1 },
+  { tier: 3, minLv: 90, name: '전설의 광고 상자', kind: 'raid', items: 2, weights: { rare: 50, epic: 42, legendary: 8 }, gold: 8000, gems: 8, runeChance: 1, runes: 2 },
+];
+export const adChestFor = (level) => [...AD_CHESTS].reverse().find((c) => (level || 1) >= c.minLv) || AD_CHESTS[0];
 
 /** 전투(작업표시줄) 관련 */
 export const BATTLE = {

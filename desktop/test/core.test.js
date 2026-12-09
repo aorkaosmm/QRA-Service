@@ -10,7 +10,7 @@ import { heroStats, addXp, removeXp } from '../src/core/progression.js';
 import {
   computeStreak, dailiesForDay, occursOn, overdueTodos, monthSummary, isDailyDone,
 } from '../src/core/selectors.js';
-import { xpToNext, PITY, BATTLE } from '../src/core/constants.js';
+import { xpToNext, PITY, BATTLE, AD_REWARD, AD_CHESTS, adChestFor } from '../src/core/constants.js';
 
 // 2026-11-27(금) 10:00 로컬
 const NOW = new Date(2026, 10, 27, 10, 0, 0).getTime();
@@ -510,22 +510,44 @@ test('테스트 기간 지급: 만렙 · 재화 가득, 두 번 받아도 줄지
   assert.equal(s.hero.gold, 999999999);
 });
 
-test('보상형 광고: 하루 7번, 골드 5 · 보석 조각 1 · 달력조각 1, 모두 보면 일반 보물 상자', () => {
+test('보상형 광고: 하루 7번 (골드 5 · 보석 조각 · 달력조각 1), 모두 보면 레벨 구간별 광고 보상 상자', () => {
   let s = fresh();
   const gold0 = s.hero.gold;
-  let items = 0;
+  const pieces0 = s.deco.pieces;
+  let chest = null;
   for (let i = 0; i < 7; i++) {
     const r = act(s, 'ad/reward', {});
     s = r.state;
     const ev = r.events.find((e) => e.type === 'reward' && e.source === 'ad');
     assert.ok(ev, `${i + 1}번째 보상`);
-    if (ev.item) items += 1;
-    assert.equal(Boolean(ev.item), i === 6, '상자는 7번째에만');
+    assert.ok(!ev.item, '장비는 광고 보상 상자로만');
+    if (i < 5) assert.equal(ev.gold, AD_REWARD.goldBase + AD_REWARD.goldPerStage * s.field.stage);
+    const c = r.events.find((e) => e.type === 'adChest');
+    assert.equal(Boolean(c), i === 6, '상자는 7번째에만');
+    if (c) chest = c;
   }
-  assert.equal(items, 1);
-  assert.ok(s.hero.gold > gold0);
-  assert.equal(Object.values(s.gems).reduce((a, b) => a + b, 0), 2);
+  assert.equal(chest.tier, 1);
+  assert.equal(chest.items.length, 1);
+  assert.equal(s.deco.pieces, pieces0 + 1);
+  assert.ok(s.hero.gold >= gold0 + 5 * 200 + AD_CHESTS[0].gold);
+  assert.equal(Object.values(s.gems).reduce((a, b) => a + b, 0), AD_REWARD.gems + AD_CHESTS[0].gems);
+  assert.ok(s.inventory.some((it) => it.id === chest.items[0].id));
   assert.throws(() => act(s, 'ad/reward', {}), /모두 받았어요/);
-  // 다음 날 다시
   assert.ok(act(s, 'ad/reward', {}, NOW + 86400e3).events.some((e) => e.source === 'ad'));
+});
+
+test('광고 보상 상자: Lv40부터 2단계, Lv90부터 3단계(장비 2개 · 희귀 이상)', () => {
+  assert.equal(adChestFor(1).tier, 1);
+  assert.equal(adChestFor(39).tier, 1);
+  assert.equal(adChestFor(40).tier, 2);
+  assert.equal(adChestFor(90).tier, 3);
+  let s = fresh();
+  s.hero.level = 95;
+  s.hero.maxLevelReached = 95;
+  let c = null;
+  for (let i = 0; i < 7; i++) { const r = act(s, 'ad/reward', {}); s = r.state; c = r.events.find((e) => e.type === 'adChest') || c; }
+  assert.equal(c.tier, 3);
+  assert.equal(c.items.length, 2);
+  assert.ok(c.items.every((it) => ['rare', 'epic', 'legendary'].includes(it.rarity)));
+  assert.equal(c.runes.length, 2);
 });

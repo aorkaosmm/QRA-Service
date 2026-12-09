@@ -1835,3 +1835,21 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .gem-n b { font-size: 12px; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .rune-empty { grid-column: 1 / -1; }
 
+
+/* 광고 보상: 7칸 진행 줄 + 레벨 구간별 상자 3단계 */
+.ad-panel { border: 2px solid var(--ink); border-radius: 7px; padding: 10px; background: var(--panel); box-shadow: inset 0 0 0 2px var(--line-soft); }
+.ad-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.ad-head span { color: var(--muted); font-size: 11px; }
+.ad-track { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; margin-bottom: 8px; }
+.ad-step { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px; border: 1px solid var(--line, #3a3f50); border-radius: 5px; font-size: 9px; text-align: center; opacity: .75; min-width: 0; }
+.ad-step small { color: var(--muted); font-size: 9px; }
+.ad-step b { font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ad-step.next { border-color: var(--gold, #ffd447); opacity: 1; box-shadow: 0 0 0 1px var(--gold, #ffd447) inset; }
+.ad-step.done { opacity: .45; text-decoration: line-through; }
+.ad-step.chest { border-color: var(--gold, #ffd447); opacity: 1; }
+.ad-box { display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 6px; opacity: .6; }
+.ad-box .info { flex: 1; min-width: 0; }
+.ad-box .nm { font-size: 12px; }
+.ad-box .nm small { color: var(--muted); }
+.ad-box .ds { font-size: 10px; color: var(--muted); }
+.ad-box.on { opacity: 1; background: rgba(255, 212, 71, .1); border: 1px solid rgba(255, 212, 71, .45); }

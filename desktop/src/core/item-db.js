@@ -33,7 +33,7 @@ export const ILVL_MAX = 100;
 /** 등급 보너스: 높은 등급일수록 조금 더 높은 아이템 레벨로 나온다 */
 export const RARITY_ILVL = { common: 0, uncommon: 1, rare: 2, epic: 5, legendary: 7 };
 /** 얻은 곳 보너스 (없는 곳 = 0: 일정 · 상점 · 사냥터 처치 · 경매장 · 관리자) */
-export const SOURCE_ILVL = { perfect: 1, reward: 1, levelup: 2, fieldStage: 2, fieldBoss: 3, job: 3, raid: 4 };
+export const SOURCE_ILVL = { perfect: 1, reward: 1, ad: 2, levelup: 2, fieldStage: 2, fieldBoss: 3, job: 3, raid: 4 };
 /** 흔들림 (떨어질 때마다 -2 ~ +3) */
 export const ILVL_JITTER = [-2, 3];
 
