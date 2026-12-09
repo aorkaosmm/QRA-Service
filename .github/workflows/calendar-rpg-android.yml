@@ -63,6 +63,7 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
           # 카카오 네이티브 앱 키 (공개 키, 저장소 Settings → Variables). 없으면 카카오 로그인은 브라우저로
           KAKAO_NATIVE_APP_KEY: ${{ vars.KAKAO_NATIVE_APP_KEY }}
+          PLAY_APP_CERT_SHA256: ${{ vars.PLAY_APP_CERT_SHA256 }}
         run: |
           set -o pipefail
           # APK(직접 설치용)는 늘 공개 테스트 키로
@@ -74,6 +75,7 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
           KAKAO_NATIVE_APP_KEY: ${{ vars.KAKAO_NATIVE_APP_KEY }}
+          PLAY_APP_CERT_SHA256: ${{ vars.PLAY_APP_CERT_SHA256 }}
           KEY_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
           UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
@@ -118,6 +120,7 @@ jobs:
           path: |
             mobile-app/CalendaRPG-*.apk
             mobile-app/CalendaRPG-*.aab
+            mobile-app/android/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
 
       - name: Publish download link (Calendar-RPG branch only)

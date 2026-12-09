@@ -2217,4 +2217,18 @@ public class NativeTest {
         run(f, 5000);
         assertEquals(0, f.take().getJSONObject("report").getInt("visSec"));
     }
+
+    @Test
+    public void security_report_has_all_flags_and_never_crashes() throws Exception {
+        JSONObject r = Security.report(ctx);
+        // 모든 신호가 들어 있고 불리언이다
+        for (String k : new String[]{"signatureTrusted", "debuggable", "debuggerAttached", "emulator", "rooted", "tampered"}) {
+            assertTrue("missing " + k, r.has(k));
+            r.getBoolean(k);
+        }
+        // 서명 점검은 예외 없이 불리언을 돌려주고, 해시는 빈 문자열이거나 64자리 소문자 16진
+        Security.signatureTrusted(ctx);
+        String sig = Security.signatureSha256(ctx);
+        assertTrue(sig.isEmpty() || sig.matches("[0-9a-f]{64}"));
+    }
 }

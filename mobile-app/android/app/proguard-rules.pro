@@ -20,14 +20,19 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
-# CalendaRPG: Capacitor 플러그인 · 웹뷰 다리는 이름으로 찾으므로 남긴다
+# CalendaRPG: Capacitor 플러그인 · 웹뷰 다리는 이름 · 메서드로 찾으므로 남긴다
 -keep class com.getcapacitor.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin public class * { *; }
 -keep class org.apache.cordova.** { *; }
--keep class com.calendarpg.app.** { *; }
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn com.getcapacitor.**
+
+# 앱 자체 코드(필드 그리기 · 위젯 · 서비스 · 게임 연출)는 이름을 바꿔 디컴파일을 어렵게 한다.
+# 매니페스트에 적힌 구성요소(액티비티 · 위젯 Provider · 서비스 · 리시버)와 @CapacitorPlugin 은
+# R8 가 자동으로 / 위 규칙으로 남기므로 통째로 남기는 규칙(-keep ...app.** {*;})을 뺐다.
+# 출시 스택트레이스에서 원래 파일명을 숨긴다 (매핑 파일은 CI 산출물로 따로 보관).
+-renamesourcefileattribute SourceFile
 
 # 카카오 SDK (카카오 개발 문서의 권장 규칙): 서버 응답 모델 · API 인터페이스는 이름을 유지
 -keep class com.kakao.sdk.**.model.* { <fields>; }

@@ -329,6 +329,16 @@ function scheduleNotifications(state) {
   // 안드로이드 위젯은 체력을 필드에서 바로 읽으므로 체력만 바뀌었을 때는 위젯을 다시 그리지 않는다
   if (api.onHp) api.onHp((v) => { hp = v; if (!native) syncWidgets(state, hp); });
 
+  // 무결성 점검 (안드로이드): 서명 · 디버거 · 에뮬레이터 · 루팅을 읽어 둔다.
+  // 지금은 신호만 모아 둔다 (정상 유저를 막지 않는다). 서버 · 랭킹 쪽에서 쓸 수 있게 window 로 노출.
+  if (native) {
+    try {
+      const sec = await WidgetBridge.securityCheck();
+      window.CalendaIntegrity = sec;
+      if (sec && sec.tampered) console.warn('[integrity] 조작 가능성 신호', sec);
+    } catch { /* 플러그인 없는 구버전 */ }
+  }
+
   await import('../../desktop/src/renderer/widget/widget.js');
   let field = null;
   if (native) {

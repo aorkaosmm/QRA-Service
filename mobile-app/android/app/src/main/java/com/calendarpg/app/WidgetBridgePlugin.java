@@ -22,6 +22,23 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "WidgetBridge")
 public class WidgetBridgePlugin extends Plugin {
 
+    /** 무결성 점검 결과 (서명 · 디버거 · 에뮬레이터 · 루팅). 앱 화면이 제한 모드 판단에 쓴다. */
+    @PluginMethod
+    public void securityCheck(PluginCall call) {
+        android.content.Context ctx = getContext();
+        boolean trusted = Security.signatureTrusted(ctx);
+        boolean dbgBuild = Security.debuggableBuild(ctx);
+        boolean dbg = Security.debuggerAttached();
+        JSObject r = new JSObject();
+        r.put("signatureTrusted", trusted);
+        r.put("debuggable", dbgBuild);
+        r.put("debuggerAttached", dbg);
+        r.put("emulator", Security.emulator());
+        r.put("rooted", Security.rooted());
+        r.put("tampered", !trusted || (!dbgBuild && dbg));
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void refresh(PluginCall call) {
         WidgetUpdater.updateAll(getContext());

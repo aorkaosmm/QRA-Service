@@ -14,6 +14,13 @@ android {
         // CI 는 GitHub 저장소 변수 KAKAO_NATIVE_APP_KEY, 로컬은 gradle.properties 의 kakaoNativeAppKey. 없으면 브라우저 로그인
         def kakaoKey = (System.getenv("KAKAO_NATIVE_APP_KEY") ?: (project.findProperty("kakaoNativeAppKey") ?: "")).toString().trim()
         buildConfigField "String", "KAKAO_NATIVE_APP_KEY", "\"${kakaoKey}\""
+        // 무결성: 아는 서명 인증서 SHA-256 (콜론 없는 소문자 16진, 쉼표로 여러 개)
+        // - 테스트 키(저장소 동봉, GitHub 배포 APK): 아래 값
+        // - Play 앱 서명 키: Play Console 등록 뒤 PLAY_APP_CERT_SHA256 로 넣으면 더해진다 (아직 없으면 보고만)
+        def testSig = "9d1aab8e5339eb412f41c6fe6b4a62fa52c19891ee98ec3733acc8951188b1c6"
+        def playSig = (System.getenv("PLAY_APP_CERT_SHA256") ?: "").replaceAll("[^0-9A-Fa-f]", "").toLowerCase()
+        def trustedSigs = playSig ? (testSig + "," + playSig) : testSig
+        buildConfigField "String", "TRUSTED_SIGS", "\"${trustedSigs}\""
         manifestPlaceholders = [kakaoNativeAppKey: kakaoKey]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
