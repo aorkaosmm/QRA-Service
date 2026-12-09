@@ -62,7 +62,7 @@ export const GOLD_CHEST_WEIGHTS = { common: 45, uncommon: 40, rare: 13, epic: 1.
 export const MY_REWARD_TIERS = [
   { key: 'good', label: '좋음', cost: 100, chance: 0.6, chest: '작은 보물 상자', weights: { common: 60, uncommon: 32, rare: 7, epic: 0.9, legendary: 0.1 } },
   { key: 'great', label: '아주 좋음', cost: 1000, chance: 0.7, chest: '보물 상자', weights: { common: 35, uncommon: 45, rare: 17, epic: 2.7, legendary: 0.3 } },
-  { key: 'best', label: '매우 좋음', cost: 10000, chance: 0.8, chest: '빛나는 보물 상자', weights: { uncommon: 30, rare: 50, epic: 17, legendary: 3 } },
+  { key: 'best', label: '매우 좋음', cost: 5000, chance: 0.8, chest: '빛나는 보물 상자', weights: { uncommon: 30, rare: 50, epic: 17, legendary: 3 } },
 ];
 export const myRewardTier = (key) => MY_REWARD_TIERS.find((t) => t.key === key) || null;
 export const AD_CHEST_WEIGHTS = { common: 35, uncommon: 45, rare: 17, epic: 2.7, legendary: 0.3 };
