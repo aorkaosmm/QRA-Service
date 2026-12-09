@@ -1,7 +1,7 @@
 // 소셜 (길드 · 파티 · 친구): 모임마다 공용 스케쥴.
 // 공용 스케쥴 = 내가 직접 쓴 일정 + 내 일정에서 공유한 일정 + 다른 사람이 올린 일정. 일정에 링크가 있으면 누르면 사이트가 열린다.
 // 라이브 서버(social-live.js)가 기준: 길드 · 파티 · 친구 · 다른 용사의 공용 일정은 서버에서, 내가 올린 일정은 저장(social.shared)에서 서버로.
-import { RAID, WEEKDAYS_KO } from '../../../core/constants.js';
+import { RAID, WEEKDAYS_KO, GUILD_AD_TIERS, GUILD_AD_MIN_MINE } from '../../../core/constants.js';
 import { combatPower, heroStats } from '../../../core/progression.js';
 import { addDays, parseKey } from '../../../core/dates.js';
 import { tasksForDay, isTaskDone } from '../../../core/selectors.js';
@@ -449,8 +449,65 @@ function openGuildCreate(ctx) {
 const sig = (ctx, extra) => JSON.stringify([ctx.state.social.shared, ctx.ui.gcal || null, ctx.today, new Date().getHours(), ctx.state.tasks.length, combatPower(ctx.state),
   ctx.live ? ctx.live.data.rev || 0 : -1, (ctx.ui.gd || {}).q || '', (ctx.ui.gd || {}).rev || 0, extra]);
 
+/** 길드 주간 광고 상자: 길드원 광고 합계 막대 + 단계 3개 + 이번 주 많이 본 길드원 */
+function guildAdHtml(ctx, d) {
+  const ga = d.guildAd;
+  if (!ga) return '';
+  const top = GUILD_AD_TIERS[GUILD_AD_TIERS.length - 1].need;
+  const total = Number(ga.total) || 0;
+  const mine = Number(ga.mine) || 0;
+  const claimed = Array.isArray(ga.claimed) ? ga.claimed.map(Number) : [];
+  const adx = ctx.state.adx || {};
+  const got = adx.guildWeek === ga.week ? adx.guildGot || [] : [];
+  const pct = Math.min(100, (total / top) * 100);
+  const marks = GUILD_AD_TIERS.map((t) => `<i class="gad-mark ${total >= t.need ? 'on' : ''}" style="left:${(t.need / top) * 100}%"><b>${t.need}</b></i>`).join('');
+  const cards = GUILD_AD_TIERS.map((t) => {
+    let btn;
+    if (got.includes(t.tier)) btn = `<span class="gad-done">${uiIcon('check', 1)} 받음</span>`;
+    else if (claimed.includes(t.tier)) btn = `<button class="btn small primary" data-act="guild-ad-claim" data-tier="${t.tier}" data-week="${esc(ga.week)}" data-recover="1">받기</button>`;
+    else if (total < t.need) btn = `<span class="muted small">${fmt(t.need - total)}번 남음</span>`;
+    else if (mine < GUILD_AD_MIN_MINE) btn = `<span class="muted small">나도 ${GUILD_AD_MIN_MINE - mine}번 더</span>`;
+    else btn = `<button class="btn small primary" data-act="guild-ad-claim" data-tier="${t.tier}" data-week="${esc(ga.week)}">받기</button>`;
+    const ready = total >= t.need && !got.includes(t.tier);
+    return `<div class="gad-box t${t.tier} ${ready ? 'ready' : ''}">
+      <div class="gad-name">${esc(t.name)}</div>
+      <div class="muted small">${t.need}번 · 장비 ${t.items} · ${fmt(t.gold)}G · 조각 ${t.pieces}</div>
+      ${btn}
+    </div>`;
+  }).join('');
+  const names = new Map(d.guildMembers.map((c) => [c.id, c.name]));
+  const me = myId(ctx);
+  const ranks = (ga.top || []).slice(0, 5).map((r, i) => `<li class="${r.id === me ? 'me' : ''}"><span>${i + 1}. ${esc(names.get(r.id) || '용사')}</span><b>${fmt(r.n)}</b></li>`).join('');
+  return `
+    <div class="section-title">${uiIcon('chest', 1) || uiIcon('star', 1)} 길드 주간 광고 상자 <span class="muted">매주 월요일 새로</span></div>
+    <div class="gad">
+      <div class="gad-sum"><b>${fmt(total)}</b><span class="muted small">이번 주 길드원 광고 · 나 ${fmt(mine)}번</span></div>
+      <div class="gad-bar"><i class="gad-fill" style="width:${pct}%"></i>${marks}</div>
+      <div class="gad-boxes">${cards}</div>
+      ${ranks ? `<ol class="gad-top">${ranks}</ol>` : ''}
+      <div class="muted small">상점에서 광고를 볼 때마다 길드 합계에 1번씩 더해져요 (하루 15번까지). 받으려면 이번 주에 나도 ${GUILD_AD_MIN_MINE}번 이상 봐야 해요.</div>
+    </div>`;
+}
+
 /** 소셜 화면 공용 동작 */
 const actions = {
+  'guild-ad-claim': async (el, ctx) => {
+    const tier = Number(el.dataset.tier);
+    el.disabled = true;
+    try {
+      let week = el.dataset.week;
+      if (!el.dataset.recover) {
+        const r = await ctx.live.guildAdClaim(tier);
+        week = (r && r.week) || week;
+      }
+      const res = await ctx.act('guild/adChest', { tier, week });
+      if (res && res.ok) sfx('buy');
+    } catch (e) {
+      toast(esc(e.message || '서버에서 처리하지 못했어요.'), { kind: 'error', life: 4200 });
+    } finally {
+      el.disabled = false;
+    }
+  },
   'sh-new': (el, ctx) => openSharedForm(ctx, { circle: el.dataset.circle }),
   'sh-pick': (el, ctx) => openSharePicker(ctx, el.dataset.circle),
   'sh-open': (el, ctx) => openBoardItem(ctx, el.dataset.circle, el.dataset.key),
@@ -585,7 +642,7 @@ function guildListHtml(ctx) {
 }
 
 export const guildView = {
-  signature: (ctx) => sig(ctx, 'guild'),
+  signature: (ctx) => sig(ctx, ['guild', (ctx.state.adx || {}).guildWeek || '', ((ctx.state.adx || {}).guildGot || []).length]),
   render(ctx) {
     const g = gate(ctx, '길드');
     if (g) return `<div class="section-title">${uiIcon('crown', 1)} 길드</div>${g}`;
@@ -604,6 +661,7 @@ export const guildView = {
         <div><b>${esc(d.guild.name)}</b><span class="muted small">${d.guildMembers.length}/30명 · 접속 ${online}명</span></div>
       </div>
       <div class="gd-notice ${d.guild.notice ? '' : 'muted'}">${d.guild.notice ? esc(d.guild.notice) : '공지가 없어요.'}${isLeader ? ' <button class="btn small ghost" data-act="guild-notice">공지 쓰기</button>' : ''}</div>
+      ${guildAdHtml(ctx, d)}
       <div class="sh-btns">
         <button class="btn small primary" data-act="guild-chat">${uiIcon('chat', 1)} 길드 채팅</button>
         <button class="btn small ghost" data-act="guild-leave">탈퇴</button>

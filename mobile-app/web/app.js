@@ -206,6 +206,20 @@ function scheduleNotifications(state) {
             smallIcon: 'ic_stat_quest',
           });
         }
+        // 광고 보상 (매일 오후 9시 30분, 그날 남았을 때만 · 상태가 바뀔 때마다 다시 잡으니 다 보면 오늘 것은 빠진다)
+        const adsDone = i === 0 && state.daily && state.daily.day === today ? state.daily.ads || 0 : 0;
+        const adLeft = 7 - adsDone;
+        const ad = parseKey(day);
+        ad.setHours(21, 30, 0, 0);
+        if (adLeft > 0 && ad.getTime() > now + 30 * 1000 && out.length < 60) {
+          out.push({
+            id: out.length + 1,
+            title: '🎁 오늘의 광고 보상',
+            body: `광고 보상이 ${adLeft}번 남았어요. 7번 모두 보면 광고 보상 상자와 달력조각!`,
+            schedule: { at: ad, allowWhileIdle: true },
+            smallIcon: 'ic_stat_quest',
+          });
+        }
       }
       if (out.length) await LocalNotifications.schedule({ notifications: out });
     } catch (err) {

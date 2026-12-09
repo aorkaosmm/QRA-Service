@@ -100,5 +100,29 @@ test('저장: 광고 상태는 다시 읽어도 그대로, 예전 저장은 기�
   assert.equal(back.adx.boostUntil, s.adx.boostUntil);
   const old = JSON.parse(JSON.stringify(fresh()));
   delete old.adx;
-  assert.deepEqual(migrate(old, NOW).adx, { boostUntil: 0, streakSavedOn: null, idle: null, chest: null });
+  assert.deepEqual(migrate(old, NOW).adx, { boostUntil: 0, streakSavedOn: null, idle: null, chest: null, guildWeek: '', guildGot: [] });
+});
+
+test('길드 주간 광고 상자: 단계마다 주 1번, 다음 주엔 다시', async () => {
+  const { GUILD_AD_TIERS } = await import('../src/core/constants.js');
+  const s = fresh();
+  const gold0 = s.hero.gold;
+  const pieces0 = s.deco.pieces || 0;
+  const r = act(s, 'guild/adChest', { tier: 3, week: '2026-11-23' });
+  const t3 = GUILD_AD_TIERS[2];
+  assert.ok(r.state.hero.gold - gold0 >= t3.gold);
+  assert.equal(r.state.deco.pieces - pieces0, t3.pieces);
+  const ev = r.events.find((e) => e.type === 'adChest');
+  assert.equal(ev.items.length, t3.items);
+  assert.match(ev.sub, /길드/);
+  // 같은 주 · 같은 단계는 안 됨, 다른 단계는 됨
+  assert.throws(() => act(r.state, 'guild/adChest', { tier: 3, week: '2026-11-23' }), /이미 받았어요/);
+  const r2 = act(r.state, 'guild/adChest', { tier: 1, week: '2026-11-23' });
+  assert.deepEqual(r2.state.adx.guildGot, [3, 1]);
+  // 다음 주엔 다시
+  const r3 = act(r2.state, 'guild/adChest', { tier: 3, week: '2026-11-30' });
+  assert.deepEqual(r3.state.adx.guildGot, [3]);
+  // 이상한 값은 거절
+  assert.throws(() => act(s, 'guild/adChest', { tier: 9, week: '2026-11-23' }), /없는 상자/);
+  assert.throws(() => act(s, 'guild/adChest', { tier: 1, week: 'x' }), /주 정보/);
 });

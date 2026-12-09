@@ -18,7 +18,11 @@ export async function watchAd(ctx, type, payload = {}) {
     return { ok: false };
   }
   const res = await ctx.act(type, payload);
-  if (res.ok) sfx('buy');
+  if (res.ok) {
+    sfx('buy');
+    // 길드에 있으면 길드 주간 광고 합계에 1번 더한다 (실패해도 보상과는 상관없음)
+    if (ctx.live && typeof ctx.live.guildAdAdd === 'function') ctx.live.guildAdAdd().catch(() => {});
+  }
   return res;
 }
 

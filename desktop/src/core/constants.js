@@ -71,6 +71,16 @@ export const AD_CHEST_WEIGHTS = { common: 35, uncommon: 45, rare: 17, epic: 2.7,
  */
 export const AD_REWARD = { perDay: 7, goldBase: 100, goldPerStage: 100, gems: 5, pieces: 1 };
 /** 광고 보상 상자 3단계 (용사 레벨 구간). 장비 · 골드 · 보석 조각 · 룬을 한꺼번에 */
+/* 길드 주간 광고 상자: 길드원 광고 합계(이번 주, 서버가 센다)가 단계에 닿으면, 이번 주 3번 이상 본 길드원이 받는다.
+   서버 SQL(_guild_ad_need)의 기준과 같아야 한다. */
+export const GUILD_AD_MIN_MINE = 3;
+export const GUILD_AD_TIERS = [
+  { tier: 1, need: 30,  name: '길드 나무 상자', kind: 'wood', items: 1, weights: { common: 40, uncommon: 45, rare: 13, epic: 1.8, legendary: 0.2 }, gold: 1500, gems: 3, pieces: 1 },
+  { tier: 2, need: 100, name: '길드 황금 상자', kind: 'gold', items: 1, weights: { uncommon: 40, rare: 45, epic: 13, legendary: 2 }, gold: 4000, gems: 6, pieces: 2 },
+  { tier: 3, need: 250, name: '길드 전설 상자', kind: 'raid', items: 2, weights: { rare: 55, epic: 38, legendary: 7 }, gold: 10000, gems: 10, pieces: 3 },
+];
+export const guildAdTier = (t) => GUILD_AD_TIERS.find((x) => x.tier === Number(t)) || null;
+
 export const AD_CHESTS = [
   { tier: 1, minLv: 1, name: '광고 보물 상자', kind: 'wood', items: 1, weights: AD_CHEST_WEIGHTS, gold: 1000, gems: 3, runeChance: 0.5, runes: 1 },
   { tier: 2, minLv: 40, name: '빛나는 광고 상자', kind: 'gold', items: 1, weights: { uncommon: 35, rare: 48, epic: 15, legendary: 2 }, gold: 3000, gems: 5, runeChance: 1, runes: 1 },

@@ -6,7 +6,7 @@ import {
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
   GEM_DROP_RATE,
-  questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA, adExtraScale,
+  questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA, adExtraScale, guildAdTier,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
@@ -117,7 +117,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     },
     daily: { day: today, coins: 0 },
     // 따로 보는 광고: 사냥 부스터 끝 시각 · 연속 기록을 지킨 날 · 받을 수 있는 밤사이 사냥 보상 · 상자 하나 더
-    adx: { boostUntil: 0, streakSavedOn: null, idle: null, chest: null },
+    adx: { boostUntil: 0, streakSavedOn: null, idle: null, chest: null, guildWeek: '', guildGot: [] },
     // 월간 캘린더 패스: 시즌 시작일 · 산 여부 · 출석('a') / 메움('f') · 받은 패스 보상 · 받은 개근 보상 · 결석-출석권
     pass: emptyPass(today),
     // 달력 꾸미기: 달력조각 · 산 꾸미기('분류:id') · 지금 쓰는 꾸미기
@@ -574,6 +574,32 @@ const HANDLERS = {
     c.events.push({ type: 'adRaidTicket', tickets: s.raid.tickets });
   },
   /* 상자 하나 더 광고: 오늘 마지막 레이드 · 필드 보스 보상을 한 번 더 (하루 2번) */
+  /* 길드 주간 광고 상자: 서버(guild_ad_claim)가 받을 자격을 확인한 뒤에 부른다. 같은 주 · 단계는 한 번만 */
+  'guild/adChest'(s, p, c) {
+    const box = guildAdTier(p.tier);
+    if (!box) throw new ActionError('없는 상자예요.');
+    const week = String(p.week || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) throw new ActionError('주 정보가 잘못됐어요.');
+    if (s.adx.guildWeek !== week) { s.adx.guildWeek = week; s.adx.guildGot = []; }
+    if (s.adx.guildGot.includes(box.tier)) throw new ActionError('이번 주 이 상자는 이미 받았어요.');
+    s.adx.guildGot = [...s.adx.guildGot, box.tier];
+    const rng = createRng(`${s.profile.seed}|guildad|${week}|${box.tier}`);
+    const items = [];
+    for (let i = 0; i < box.items; i++) {
+      const rarity = rollRarity(rng, s.pity, box.weights);
+      items.push(generateItem(rng, { level: fieldItemLevel(s), rarity, source: 'ad', now: c.now, weaponPref: classWeapon(s.job.path) }));
+    }
+    let sold = 0;
+    for (const it of items) sold += addItem(s, c, it);
+    const gems = randomGems(rng, box.gems);
+    addGems(s, gems);
+    addPieces(s, box.pieces);
+    s.hero.gold += box.gold;
+    s.stats.goldEarned += box.gold;
+    s.stats.chestsOpened = (s.stats.chestsOpened || 0) + 1;
+    pushLog(s, c.now, { kind: 'reward', text: `길드 광고 상자! ${box.name} · 달력조각 +${box.pieces}`, rarity: items.length ? items[0].rarity : undefined });
+    c.events.push({ type: 'adChest', tier: box.tier, name: box.name, kind: box.kind, items, gold: box.gold, gems, runes: [], pieces: box.pieces, soldOverflow: sold, sub: `길드원과 함께 본 광고 · 달력조각 +${box.pieces}` });
+  },
   'ad/chest'(s, p, c) {
     const o = s.adx.chest;
     if (!o || o.day !== c.today) throw new ActionError('한 번 더 받을 상자가 없어요. (레이드 · 필드 보스를 마치면 생겨요)');

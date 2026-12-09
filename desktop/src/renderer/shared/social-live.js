@@ -8,6 +8,10 @@ const SERVER_TEXT = {
   'name taken': '이미 있는 길드 이름이에요.',
   'bad name': '길드 이름은 2~16자로 지어 주세요.',
   'guild full': '길드 인원이 가득 찼어요 (30명).',
+  'not yet': '길드가 아직 이 단계 광고 수에 닿지 않았어요.',
+  'watch more': '이번 주에 광고를 3번 이상 봐야 길드 상자를 받을 수 있어요.',
+  'already claimed': '이번 주 이 상자는 이미 받았어요.',
+  'bad tier': '없는 상자예요.',
   'party full': '파티가 가득 찼어요 (4명).',
   'already member': '이미 파티원이에요.',
   'no invite': '초대가 사라졌어요.',
@@ -164,6 +168,7 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
     data.requestsIn = fr.filter((f) => f.status === 'pending' && f.b === me && notBlocked(f.a)).map((f) => known.get(f.a)).filter(Boolean);
     data.requestsOut = fr.filter((f) => f.status === 'pending' && f.a === me).map((f) => known.get(f.b)).filter(Boolean);
     data.shared = (sharedRows || []).filter((r) => notBlocked(r.owner)).map((r) => ({ ...r, by: known.get(r.owner) || null })).filter((r) => r.by);
+    data.guildAd = gid ? await rpc('guild_ad_status').catch(() => null) : null;
     data.ready = true;
     data.error = '';
     // 엔진 저장: 파티원 · 친구 카드 (레이드 · 필드 보스가 쓴다)
@@ -359,6 +364,29 @@ export function createLive({ cloud, ctx, config = null, WebSocketImpl = typeof W
     guildJoin: (id) => run('guild_join', { p_id: id }),
     guildLeave: () => run('guild_leave'),
     guildNotice: (text) => run('guild_notice', { p_text: text }),
+    /* 길드 주간 광고 상자 */
+    async guildAd() {
+      if (!data.me || !data.me.guild) return null;
+      const r = await rpc('guild_ad_status').catch(() => null);
+      data.guildAd = r || null;
+      return data.guildAd;
+    },
+    async guildAdAdd() {
+      if (!data.me || !data.me.guild) return null;
+      const r = await rpc('guild_ad_add').catch(() => null);
+      if (r) { data.guildAd = r; emit(); }
+      return r;
+    },
+    async guildAdClaim(tier) {
+      try {
+        const r = await rpc('guild_ad_claim', { p_tier: tier });
+        await this.guildAd();
+        emit();
+        return r;
+      } catch (e) {
+        throw new Error(liveErrorText(e));
+      }
+    },
     partyInvite: (id) => run('party_invite', { p_to: id }),
     partyAccept: (inviteId) => run('party_accept', { p_invite: inviteId }),
     partyDecline: (inviteId) => run('party_decline', { p_invite: inviteId }),

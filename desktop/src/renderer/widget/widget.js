@@ -528,7 +528,7 @@ async function main() {
           break;
         case 'adChest': {
           const runeLine = ev.runes && ev.runes.length ? ` · 룬 ${ev.runes.join(', ')}` : '';
-          lootQueue.push({ items: ev.items, title: `${ev.name}!`, sub: `오늘 광고를 모두 봤어요${runeLine}`, kind: ev.kind, gold: ev.gold, gems: ev.gems });
+          lootQueue.push({ items: ev.items, title: `${ev.name}!`, sub: ev.sub || `오늘 광고를 모두 봤어요${runeLine}`, kind: ev.kind, gold: ev.gold, gems: ev.gems });
           if (ev.soldOverflow) toast(`가방이 가득 차서 자동 판매 (+${ev.soldOverflow}G)`);
           pumpLoot();
           break;
