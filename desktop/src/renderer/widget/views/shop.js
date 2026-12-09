@@ -1,6 +1,8 @@
 // 상점 · 경매장 · 대장간 · 꾸미기: 아래 탭 묶음의 작은 탭 하나씩 (용사 › 대장간 · 상점 · 경매장, 일정 › 꾸미기)
-import { SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS } from '../../../core/constants.js';
-import { TEST_PERIOD } from '../../../core/engine.js';
+import { SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS, AD_EXTRA } from '../../../core/constants.js';
+import { fieldRate } from '../../../core/engine.js';
+import { fieldStage, xpPerKill } from '../../../core/field-stages.js';
+import { watchAd, adExtraState } from '../ads.js';
 import { uiIcon, shopIcon, chestIcon, gemIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
@@ -43,6 +45,32 @@ function shopBody(ctx) {
       ${boxRows}
       <button class="btn primary" data-act="ad-watch" ${adDone ? 'disabled' : ''} style="width:100%;margin-top:8px">${adDone ? '오늘 광고 보상을 모두 받았어요' : `광고 보고 ${ads + 1}번째 보상 받기`}</button>
     </div>`;
+  const x = adExtraState(state, ctx.today, Date.now());
+  const xpMin = fieldRate(state).kpm * xpPerKill(fieldStage(stage));
+  const boostXp = Math.round(xpMin * AD_EXTRA.boost.minutes * AD_EXTRA.boost.xp);
+  const row = (icon, name, desc, btn, type, can) => `
+      <div class="adx-row"><div class="ico">${icon}</div><div class="info"><div class="nm">${name}</div><div class="ds">${desc}</div></div>
+      <button class="btn small ${can ? 'primary' : ''}" data-act="adx" data-type="${type}" ${can ? '' : 'disabled'}>${btn}</button></div>`;
+  const idleH = x.idle ? Math.floor(x.idle.min / 60) : 0;
+  const extraPanel = `
+    <div class="ad-panel adx">
+      <div class="ad-head"><b>광고로 더 받기</b> <span>원할 때만</span></div>
+      ${row(uiIcon('sword', 2), `사냥 부스터 <small>${x.boostLeft}/${AD_EXTRA.boost.perDay}</small>`,
+        `${AD_EXTRA.boost.minutes}분 동안 사냥 경험치 · 장비 · 룬 드롭 +${Math.round(AD_EXTRA.boost.xp * 100)}%. 지금 속도로 한 번에 경험치 약 +${boostXp.toLocaleString('ko-KR')}${x.boostMin ? ` · <b>${x.boostMin}분 남음</b>` : ''}`,
+        x.boostMin ? '시간 늘리기' : '켜기', 'ad/boost', x.boostLeft > 0)}
+      ${row(uiIcon('slime', 2), `자리 비운 동안 사냥 +${Math.round(AD_EXTRA.idle.mult * 100)}%`,
+        x.idle ? `${idleH}시간 동안 얻은 경험치 · 골드의 ${Math.round(AD_EXTRA.idle.mult * 100)}%를 더: 경험치 +${Math.round(x.idle.xp * AD_EXTRA.idle.mult).toLocaleString('ko-KR')} · 골드 +${Math.round(x.idle.coins * AD_EXTRA.idle.mult).toLocaleString('ko-KR')}` : `${AD_EXTRA.idle.minMin / 60}시간 넘게 앱을 안 열었다가 열면 생겨요 (하루 ${AD_EXTRA.idle.perDay}번)`,
+        '더 받기', 'ad/idle', Boolean(x.idle))}
+      ${row(uiIcon('ticket', 2), '레이드 입장권 +1',
+        x.raidFull ? '입장권이 가득 차 있어요' : `하루 ${AD_EXTRA.raid.perDay}번 · 지금 ${state.raid.tickets}장`,
+        '받기', 'ad/raidTicket', x.raidLeft > 0 && !x.raidFull)}
+      ${row(chestIcon('gold', 1), `상자 하나 더 <small>${x.chestLeft}/${AD_EXTRA.chest.perDay}</small>`,
+        x.chest ? `「${esc(x.chest.label)}」을(를) 한 번 더 열어요` : '레이드 · 필드 보스를 마치면 그 보상 상자를 한 번 더 열 수 있어요',
+        '열기', 'ad/chest', Boolean(x.chest))}
+      ${row(uiIcon('crown', 2), '연속 기록 지키기',
+        x.streakCool ? `${x.streakCool}일 뒤에 다시 쓸 수 있어요 (${AD_EXTRA.streak.everyDays}일에 한 번)` : x.streakMissed ? `어제 놓친 일일임무 ${x.streakMissed}개의 연속 기록을 이어요 (보상은 없음)` : '어제 놓친 일일임무가 없어요',
+        '지키기', 'ad/streak', !x.streakCool && x.streakMissed > 0)}
+    </div>`;
   const usedToday = state.daily && state.daily.myReward;
   const rewards = MY_REWARD_TIERS.map((t) => {
     const r = state.rewards.find((x) => x.tier === t.key);
@@ -75,7 +103,7 @@ function shopBody(ctx) {
     <div class="section-title">${uiIcon('shop', 1)} 상점</div>
     ${products}
     <div class="section-title">${chestIcon('gold', 1)} 광고 보상</div>
-    ${adPanel}
+    ${adPanel}${extraPanel}
     <div class="section-title">${uiIcon('star', 1)} 나만의 보상</div>
     <div class="empty" style="text-align:left">단계마다 보상을 하나씩 정해 두세요. 셋 중 <b>하루에 한 번</b>만 쓸 수 있어요.${usedToday ? ' · 오늘은 이미 사용했어요.' : ''}</div>
     ${rewards}
@@ -102,18 +130,15 @@ const shopActions = {
     }
   },
   /** 광고 보기: 네이티브 광고(AdMob)가 붙으면 window.CalendaAds.show() 로 끝까지 본 뒤에만 보상 */
-  'ad-watch': async (_el, ctx) => {
-    const ads = typeof window !== 'undefined' ? window.CalendaAds : null;
-    if (ads && typeof ads.show === 'function') {
-      let ok = false;
-      try { ok = await ads.show(); } catch { ok = false; }
-      if (!ok) { toast('광고를 끝까지 봐야 보상을 받아요.'); return; }
-    } else if (!TEST_PERIOD) {
-      toast('광고는 앱 출시와 함께 열려요.');
-      return;
-    }
-    const res = await ctx.act('ad/reward', {});
-    if (res.ok) sfx('buy');
+  'ad-watch': async (_el, ctx) => { await watchAd(ctx, 'ad/reward'); },
+  /** 따로 보는 광고 (사냥 부스터 · 비운 동안 보상 · 입장권 · 상자 하나 더 · 연속 기록) */
+  adx: async (el, ctx) => {
+    const res = await watchAd(ctx, el.dataset.type);
+    if (!res.ok) return;
+    const t = el.dataset.type;
+    if (t === 'ad/boost') toast(`${uiIcon('sword', 1)} 사냥 부스터 켜짐!`, { life: 2400 });
+    else if (t === 'ad/raidTicket') toast(`${uiIcon('ticket', 1)} 레이드 입장권 +1`);
+    else if (t === 'ad/streak') toast(`${uiIcon('crown', 1)} 어제의 연속 기록을 지켰어요`);
   },
   'reward-set': async (el, ctx) => {
     const tier = el.dataset.tier;
@@ -130,7 +155,7 @@ const allActions = { ...shopActions, ...auctionActions, ...forgeActions, ...deco
 export const shopView = {
   signature(ctx) {
     const { state } = ctx;
-    return JSON.stringify([state.hero.gold, state.hero.level, state.field && state.field.stage, state.daily && state.daily.ads, state.rewards, state.daily && state.daily.myReward, state.log.slice(0, 15).map((l) => l.id)]);
+    return JSON.stringify([state.hero.gold, state.hero.level, state.field && state.field.stage, state.daily && state.daily.ads, state.rewards, state.adx, state.raid && state.raid.tickets, [state.daily && state.daily.adBoost, state.daily && state.daily.adIdle, state.daily && state.daily.adRaid, state.daily && state.daily.adChest], Math.ceil(((state.adx && state.adx.boostUntil) || 0) / 60000) > Date.now() / 60000, state.daily && state.daily.myReward, state.log.slice(0, 15).map((l) => l.id)]);
   },
   render: (ctx) => shopBody(ctx),
   bind(root, ctx) {

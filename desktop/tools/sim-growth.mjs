@@ -251,23 +251,31 @@ for (let day = 0; day < DAYS; day++) {
   const D = T0 + day * 86400e3;
   // 아침: 일정 체크
   for (const d of s.dailies) tryAct('daily/toggle', { id: d.id }, D + 8 * 3600e3);
+  // 광고: 아침에 연 순간 밤사이 사냥이 정산된다 → 두 배 받기 · 사냥 부스터 2번 (저녁에 2번 더)
+  if (ADS) { tryAct('ad/idle', {}, D + 8 * 3600e3); for (let i = 0; i < 2; i++) tryAct('ad/boost', {}, D + 8 * 3600e3); }
   // 광고
   adRewards(D + 9 * 3600e3);
   // 저녁: 나만의 보상
   myReward(D + 21 * 3600e3);
+  if (ADS) for (let i = 0; i < 2; i++) tryAct('ad/boost', {}, D + 21 * 3600e3);
   // 요일 던전 1시간
   if (tryAct('dungeon/enter', {}, D + 12 * 3600e3)) act('dungeon/leave', {}, D + 13 * 3600e3 + 1000);
   // 레이드: 이길 수 있는 가장 높은 단계
+  // 광고: 레이드 입장권 +1 → 하루 두 번, 이길 때마다 "상자 하나 더"
+  if (ADS) tryAct('ad/raidTicket', {}, D + 14 * 3600e3 - 60e3);
   const band = powerBand(combatPower(s));
-  for (let t = band; t >= 1 && s.raid.tickets > 0; t--) {
-    const t1 = D + 14 * 3600e3 + (band - t) * 120e3;
-    if (!tryAct('raid/start', { tier: t }, t1)) continue;
-    const ev = act('raid/finish', { taps: 300, skills: 4 }, t1 + 70e3) || [];
-    if (ev.some((e) => e.type === 'raidResult' && e.win)) break;
+  for (let run = 0; run < (ADS ? 2 : 1); run++) {
+    for (let t = band; t >= 1 && s.raid.tickets > 0; t--) {
+      const t1 = D + 14 * 3600e3 + run * 1800e3 + (band - t) * 120e3;
+      if (!tryAct('raid/start', { tier: t }, t1)) continue;
+      const ev = act('raid/finish', { taps: 300, skills: 4 }, t1 + 70e3) || [];
+      if (ev.some((e) => e.type === 'raidResult' && e.win)) { if (ADS) tryAct('ad/chest', {}, t1 + 80e3); break; }
+    }
   }
   // 필드 보스 21:00
   const fbOpen = D + 12 * 3600e3; // KST 21:00 = UTC 12:00
   if (tryAct('fieldBoss/enter', {}, fbOpen + 2000)) tryAct('fieldBoss/finish', { taps: 1500, skills: 20 }, fbOpen + 301e3);
+  if (ADS) tryAct('ad/chest', {}, fbOpen + 310e3);
   // 하루 24시간: 1시간마다 엔진이 방치 사냥 정산. 아침 · 점심 · 밤에 앱을 열어 정리
   for (let h = 0; h < 24; h++) {
     const now = D + h * 3600e3 + 30 * 60e3;

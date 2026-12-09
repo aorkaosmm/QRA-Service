@@ -1,0 +1,66 @@
+// 월간 캘린더 패스: 30일 출석판.
+// - 누구나: 매일 출석하면 무료 보상 (골드 · 보석 조각 · 10일마다 달력조각)
+// - 패스(3,900원): 매일 달력조각 1개 + 그날 보상, 그리고 개근 단계(7 · 14 · 21 · 30일) 보상
+// - 개근 = 1일부터 그날까지 빠진 날이 없음. 빠진 날은 결석-출석권으로 메운다 (패스 15일 보상 · 레이드 3%)
+// - 30일 개근의 한정 테마 · 글꼴(14일은 한정 싸인펜 색)은 받은 날부터 30일 동안만 쓸 수 있다
+import { addDays } from './dates.js';
+
+export const PASS = { price: 3900, priceLabel: '3,900원', days: 30, productId: 'calendar_pass_30', raidTicketChance: 0.03, limitedDays: 30 };
+
+/** 무료 줄: 골드 (10일 단위로 조금씩 늘어난다) · 5일마다 랜덤 보석 조각 3 · 10일마다 달력조각 1 */
+export function passFree(d) {
+  if (d % 10 === 0) return { pieces: 1 };
+  if (d % 5 === 0) return { gemsRand: 3 };
+  return { gold: d <= 10 ? 300 : d <= 20 ? 400 : 500 };
+}
+const PAID_CYCLE = [{ gold: 2000 }, { gemsEach: 3 }, { gold: 2000 }, { raid: 1 }, { gold: 3000 }, { gemsEach: 5 }, { chest: 'treasure' }];
+/** 패스 줄: 매일 달력조각 1 + 그날 보상 (10 · 20일 룬, 15일 결석-출석권, 30일 황금 보물 상자) */
+export function passPaid(d) {
+  const extra = d === 15 ? { ticket: 1 } : d === 10 || d === 20 ? { rune: 1 } : d === 30 ? { chest: 'gold' } : PAID_CYCLE[(d - 1) % 7];
+  return { pieces: 1, ...extra };
+}
+/** 개근 단계 보상 (패스 전용) */
+export const PASS_MILESTONES = [
+  { d: 7, label: '황금 보물 상자 + 달력조각 3', reward: { chest: 'gold', pieces: 3 } },
+  { d: 14, label: '한정 싸인펜 색 + 보석 조각 각 10', reward: { deco: ['markerColor:passmint'], gemsEach: 10 } },
+  { d: 21, label: '레이드 입장권 3 + 룬 2', reward: { raid: 3, rune: 2 } },
+  { d: 30, label: '한정 테마 + 한정 글꼴', reward: { deco: ['theme:passwinter', 'font:passdohyeon'] } },
+];
+
+export const emptyPass = (today) => ({ start: today, bought: false, att: {}, paid: {}, ms: {}, tickets: 0, season: 1 });
+
+/** 오늘이 시즌 며칠째인지 (1 ~ 30) */
+export function passDay(pass, today) {
+  const a = new Date(`${pass.start}T00:00:00Z`).getTime();
+  const b = new Date(`${today}T00:00:00Z`).getTime();
+  return Math.floor((b - a) / 86400000) + 1;
+}
+export const passEnd = (pass) => addDays(pass.start, PASS.days - 1);
+
+/** 1일부터 n일까지 빠진 날 없이 출석(또는 메움)했나 */
+export function passStreakTo(pass, n) {
+  for (let d = 1; d <= n; d++) if (!pass.att[d]) return false;
+  return true;
+}
+/** 지금까지 이어진 개근 일수 */
+export function passStreak(pass, today) {
+  const now = Math.min(PASS.days, passDay(pass, today));
+  let n = 0;
+  for (let d = 1; d <= now; d++) { if (!pass.att[d]) break; n = d; }
+  return n;
+}
+
+/** 보상 한 줄 글자 */
+export function passRewardText(r) {
+  const out = [];
+  if (r.pieces) out.push(`달력조각 ${r.pieces}`);
+  if (r.gold) out.push(`골드 ${r.gold.toLocaleString('ko-KR')}`);
+  if (r.gemsEach) out.push(`보석 조각 각 ${r.gemsEach}`);
+  if (r.gemsRand) out.push(`랜덤 보석 조각 ${r.gemsRand}`);
+  if (r.chest) out.push(r.chest === 'gold' ? '황금 보물 상자' : '보물 상자');
+  if (r.raid) out.push(`레이드 입장권 ${r.raid}`);
+  if (r.rune) out.push(`룬 ${r.rune}`);
+  if (r.ticket) out.push(`결석-출석권 ${r.ticket}`);
+  if (r.deco) out.push(r.deco.length > 1 ? '한정 테마 · 글꼴' : '한정 싸인펜 색');
+  return out.join(' · ');
+}

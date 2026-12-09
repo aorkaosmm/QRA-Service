@@ -6,7 +6,7 @@ import {
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
   GEM_DROP_RATE,
-  questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor,
+  questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
@@ -42,6 +42,7 @@ import {
 import {
   DECO_CATS, DECO_ITEMS, DECO_DEFAULT_USE, DECO_EXCHANGE, PERFECT_DAY_PIECES, decoItem, decoOwns, exchangeLeft, exchangeCost,
 } from './deco.js';
+import { PASS, PASS_MILESTONES, passFree, passPaid, passDay, passStreakTo, passRewardText, emptyPass } from './pass.js';
 
 export class ActionError extends Error {
   constructor(message) {
@@ -115,6 +116,10 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
       auctionSold: 0, auctionBought: 0, piecesEarned: 0,
     },
     daily: { day: today, coins: 0 },
+    // 따로 보는 광고: 사냥 부스터 끝 시각 · 연속 기록을 지킨 날 · 받을 수 있는 밤사이 사냥 보상 · 상자 하나 더
+    adx: { boostUntil: 0, streakSavedOn: null, idle: null, chest: null },
+    // 월간 캘린더 패스: 시즌 시작일 · 산 여부 · 출석('a') / 메움('f') · 받은 패스 보상 · 받은 개근 보상 · 결석-출석권
+    pass: emptyPass(today),
     // 달력 꾸미기: 달력조각 · 산 꾸미기('분류:id') · 지금 쓰는 꾸미기
     deco: { pieces: 0, owned: [], use: { ...DECO_DEFAULT_USE } },
     job: { path: [], at: null, weapons: [] },
@@ -188,6 +193,8 @@ export function migrate(raw, now = Date.now()) {
     pity: { ...base.pity, ...(raw.pity || {}) },
     stats: { ...base.stats, ...(raw.stats || {}) },
     daily: { ...base.daily, ...(raw.daily || {}) },
+    adx: { ...base.adx, ...(raw.adx || {}) },
+    pass: cleanPass(raw.pass, base.pass),
     gems: { ...base.gems, ...(raw.gems || {}) },
     runes: cleanRunes(raw.runes),
     gemStones: cleanGemStones(raw.gemStones),
@@ -534,6 +541,116 @@ const HANDLERS = {
       c.events.push({ type: 'adChest', tier: box.tier, name: box.name, kind: box.kind, items, gold: box.gold, gems, runes, soldOverflow: sold });
     }
   },
+  /* 사냥 부스터 광고: 30분 동안 사냥 경험치 · 장비 · 룬 드롭 +50% (하루 4번, 남은 시간에 이어 붙는다) */
+  'ad/boost'(s, p, c) {
+    const used = s.daily.adBoost || 0;
+    const cfg = AD_EXTRA.boost;
+    if (used >= cfg.perDay) throw new ActionError(`오늘 사냥 부스터는 모두 썼어요. (하루 ${cfg.perDay}번)`);
+    s.daily.adBoost = used + 1;
+    s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
+    s.adx.boostUntil = Math.max(c.now, s.adx.boostUntil || 0) + cfg.minutes * 60000;
+    pushLog(s, c.now, { kind: 'reward', text: `사냥 부스터 ${cfg.minutes}분 (경험치 · 드롭 +${Math.round(cfg.xp * 100)}%)` });
+    c.events.push({ type: 'adBoost', until: s.adx.boostUntil, left: cfg.perDay - used - 1 });
+  },
+  /* 밤사이 사냥 보상 +50% 광고: 오래 비운 동안 얻은 경험치 · 골드의 절반을 더 (하루 1번) */
+  'ad/idle'(s, p, c) {
+    const it = s.adx.idle;
+    if (!it || it.day !== c.today) throw new ActionError('더 받을 사냥 보상이 없어요. (4시간 넘게 비운 뒤 열면 생겨요)');
+    if ((s.daily.adIdle || 0) >= AD_EXTRA.idle.perDay) throw new ActionError('오늘은 이미 더 받았어요.');
+    s.daily.adIdle = (s.daily.adIdle || 0) + 1;
+    s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
+    s.adx.idle = null;
+    grant(s, c, { xp: Math.round(it.xp * AD_EXTRA.idle.mult), gold: Math.round(it.coins * AD_EXTRA.idle.mult), source: 'ad', title: `자리 비운 ${Math.floor(it.min / 60)}시간 사냥 보상 +${Math.round(AD_EXTRA.idle.mult * 100)}%` });
+  },
+  /* 레이드 입장권 광고 (하루 1번) */
+  'ad/raidTicket'(s, p, c) {
+    if ((s.daily.adRaid || 0) >= AD_EXTRA.raid.perDay) throw new ActionError('오늘은 광고 입장권을 이미 받았어요.');
+    if (s.raid.tickets >= RAID.ticketMax) throw new ActionError(`입장권이 가득 찼어요. (최대 ${RAID.ticketMax}장)`);
+    s.daily.adRaid = (s.daily.adRaid || 0) + 1;
+    s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
+    s.raid.tickets += 1;
+    pushLog(s, c.now, { kind: 'raid', text: '광고 보상: 레이드 입장권 +1' });
+    c.events.push({ type: 'adRaidTicket', tickets: s.raid.tickets });
+  },
+  /* 상자 하나 더 광고: 오늘 마지막 레이드 · 필드 보스 보상을 한 번 더 (하루 2번) */
+  'ad/chest'(s, p, c) {
+    const o = s.adx.chest;
+    if (!o || o.day !== c.today) throw new ActionError('한 번 더 받을 상자가 없어요. (레이드 · 필드 보스를 마치면 생겨요)');
+    if ((s.daily.adChest || 0) >= AD_EXTRA.chest.perDay) throw new ActionError(`오늘 상자 하나 더는 모두 받았어요. (하루 ${AD_EXTRA.chest.perDay}번)`);
+    s.daily.adChest = (s.daily.adChest || 0) + 1;
+    s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
+    s.adx.chest = null;
+    if (o.kind === 'raid') {
+      const chest = grantRaidChest(s, c, o.tier, `|ad${s.daily.adChest}`);
+      c.events.push({ type: 'adExtraChest', kind: 'raid', label: o.label, ...chest });
+      return;
+    }
+    const rng = createRng(`${s.profile.seed}|fbad|${o.day}|${s.daily.adChest}`);
+    const gems = randomGems(rng, o.gems || 0);
+    addGems(s, gems);
+    let item = null;
+    if (o.weights && rng.chance(o.item)) {
+      item = generateItem(rng, { level: fieldItemLevel(s), rarity: rollRarity(rng, s.pity, o.weights), source: 'fieldBoss', now: c.now, weaponPref: classWeapon(s.job.path) });
+      addItem(s, c, item);
+    }
+    grant(s, c, { gold: o.gold, source: 'ad', title: `${o.label} 한 번 더` });
+    c.events.push({ type: 'adExtraChest', kind: 'fieldBoss', label: o.label, items: item ? [item] : [], gold: o.gold, gems });
+  },
+  /* 연속 기록 지키기 광고: 일일임무를 놓친 어제를 연속 기록에서 지킨다 (7일에 한 번, 보상 · 퍼펙트 데이는 없음) */
+  'ad/streak'(s, p, c) {
+    const last = s.adx.streakSavedOn;
+    if (last && diffDays(last, c.today) < AD_EXTRA.streak.everyDays) throw new ActionError(`연속 기록 지키기는 ${AD_EXTRA.streak.everyDays}일에 한 번이에요.`);
+    const y = addDays(c.today, -1);
+    const missed = s.dailies.filter((d) => isDailyScheduled(d, y) && !isDailyDone(d, y));
+    if (!missed.length) throw new ActionError('어제 놓친 일일임무가 없어요.');
+    for (const d of missed) {
+      d.history = d.history || {};
+      d.history[y] = { ...(d.history[y] || {}), saved: true };
+    }
+    s.adx.streakSavedOn = c.today;
+    s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
+    pushLog(s, c.now, { kind: 'reward', text: `연속 기록 지키기: 어제 일일임무 ${missed.length}개` });
+    c.events.push({ type: 'adStreak', day: y, n: missed.length });
+  },
+  /* 캘린더 패스: 오늘 출석 (무료 보상, 패스가 있으면 패스 보상도) */
+  'pass/checkin'(s, p, c) {
+    const ps = s.pass;
+    const d = passDay(ps, c.today);
+    if (ps.att[d]) throw new ActionError('오늘은 이미 출석했어요.');
+    ps.att[d] = 'a';
+    const got = [passFree(d)];
+    grantPassReward(s, c, passFree(d), `캘린더 패스 ${d}일째 출석`, `free|${d}`);
+    if (ps.bought) { claimPaid(s, c, d); got.push(passPaid(d)); }
+    const ms = claimMilestones(s, c);
+    c.events.push({ type: 'passCheckin', day: d, free: passFree(d), paid: ps.bought ? passPaid(d) : null, ms });
+  },
+  /* 캘린더 패스 구매: 결제가 끝난 뒤 (또는 테스트 기간) 앱이 보낸다. 지난 출석의 패스 보상도 한꺼번에 */
+  'pass/buy'(s, p, c) {
+    const ps = s.pass;
+    if (ps.bought) throw new ActionError('이번 시즌 패스를 이미 가지고 있어요.');
+    ps.bought = true;
+    ps.boughtAt = c.now;
+    s.stats.passBought = (s.stats.passBought || 0) + 1;
+    const days = Object.keys(ps.att).map(Number).filter((d) => ps.att[d] === 'a').sort((a, b) => a - b);
+    for (const d of days) claimPaid(s, c, d);
+    const ms = claimMilestones(s, c);
+    pushLog(s, c.now, { kind: 'reward', text: `캘린더 패스 시즌 ${ps.season} 시작!${days.length ? ` 지난 출석 ${days.length}일 패스 보상 받음` : ''}` });
+    c.events.push({ type: 'passBought', days: days.length, ms });
+  },
+  /* 결석-출석권으로 빠진 날 메우기 (그날 보상은 없고 개근만 이어진다) */
+  'pass/fill'(s, p, c) {
+    const ps = s.pass;
+    const today = passDay(ps, c.today);
+    const d = clampInt(p.day, 1, PASS.days);
+    if (d >= today) throw new ActionError('지난 날만 메울 수 있어요.');
+    if (ps.att[d]) throw new ActionError('이미 출석한 날이에요.');
+    if (ps.tickets < 1) throw new ActionError('결석-출석권이 없어요. (패스 15일째 보상 · 레이드에서 가끔)');
+    ps.tickets -= 1;
+    ps.att[d] = 'f';
+    pushLog(s, c.now, { kind: 'reward', text: `결석-출석권으로 ${d}일째를 메웠어요` });
+    const ms = claimMilestones(s, c);
+    c.events.push({ type: 'passFill', day: d, ms });
+  },
   /* 홈: 골드로 뚫기 · 룬 / 보석 박기 · 비우기 */
   'socket/add'(s, p, c) {
     const it = findItem(s, p.id);
@@ -656,6 +773,7 @@ const HANDLERS = {
     const it = decoItem(p.cat, p.id);
     if (!it) throw new ActionError('없는 꾸미기예요.');
     if (decoOwns(s, p.cat, p.id)) throw new ActionError('이미 가지고 있어요.');
+    if (it.limited) throw new ActionError('캘린더 패스 개근 보상으로만 받을 수 있어요.');
     if (s.deco.pieces < it.price) throw new ActionError(`달력조각이 부족해요. (${it.price - s.deco.pieces}개 더 필요)`);
     s.deco.pieces -= it.price;
     s.deco.owned.push(`${p.cat}:${p.id}`);
@@ -734,7 +852,8 @@ const HANDLERS = {
       const kpm = killsPerMinuteByDamage(heroStats(s), fieldStage(f.stage).monsters).byDamage;
       const extra = Math.floor(fieldKills - kpm * (visSec / 60));
       if (extra > 0) {
-        const acc = { kills: 0, coins: 0, loot: [], sold: 0 };
+        const boosted = c.now < (s.adx.boostUntil || 0);
+        const acc = { kills: 0, coins: 0, loot: [], sold: 0, xpMul: boosted ? 1 + AD_EXTRA.boost.xp : 1, dropMul: boosted ? 1 + AD_EXTRA.boost.drop : 1 };
         creditFieldKills(s, c, extra, acc);
         fieldLootEvent(s, c, acc);
       }
@@ -910,6 +1029,12 @@ const HANDLERS = {
     s.stats.raidClears += 1;
     s.stats.raidBest = Math.max(s.stats.raidBest, ses.tier);
     const chest = grantRaidChest(s, c, ses.tier);
+    s.adx.chest = { kind: 'raid', tier: ses.tier, day: c.today, label: `레이드 ${ses.tier}단계 보물 상자` };
+    if (createRng(`${s.profile.seed}|passtk|${s.raid.clears}`).chance(PASS.raidTicketChance)) {
+      s.pass.tickets += 1;
+      pushLog(s, c.now, { kind: 'raid', text: '레이드에서 결석-출석권을 얻었어요!' });
+      c.events.push({ type: 'passTicket', from: 'raid' });
+    }
     pushLog(s, c.now, { kind: 'raid', text: `레이드 ${ses.tier}단계 「${boss.name}」 토벌!` });
     c.events.push({ type: 'raidResult', win: true, tier: ses.tier, boss: boss.name, hp: boss.hp, total: res.total, damage: res.damage, sec: res.sec, chest });
   },
@@ -1572,7 +1697,12 @@ function cleanDeco(raw) {
     const [cat, id] = String(k).split(':');
     return decoItem(cat, id) && decoItem(cat, id).price > 0;
   }))];
-  const out = { pieces: clampInt(d.pieces, 0, ADMIN_LIMITS.pieces), owned, use: { ...DECO_DEFAULT_USE } };
+  const limited = {};
+  for (const [k, v] of Object.entries(d.limited && typeof d.limited === 'object' ? d.limited : {})) {
+    const [cat, id] = String(k).split(':');
+    if (decoItem(cat, id) && decoItem(cat, id).limited && typeof v === 'string') limited[k] = v;
+  }
+  const out = { pieces: clampInt(d.pieces, 0, ADMIN_LIMITS.pieces), owned, use: { ...DECO_DEFAULT_USE }, limited };
   const use = d.use && typeof d.use === 'object' ? d.use : {};
   for (const { key } of DECO_CATS) if (decoOwns({ deco: out }, key, use[key])) out.use[key] = use[key];
   return out;
@@ -1676,12 +1806,19 @@ function accrueField(s, c) {
   if (!f.at) { f.at = c.now; return; }
   const whole = Math.floor((c.now - f.at) / 60000);
   if (whole < 1) return;
+  const from = f.at;
   f.at += whole * 60000;
   let left = Math.min(whole, ACCRUE_MAX_MIN);
-  const acc = { kills: 0, coins: 0, loot: [], sold: 0 };
+  const acc = { kills: 0, coins: 0, loot: [], sold: 0, xp: 0 };
+  let t0 = f.at - left * 60000;
   while (left > 0) {
     const m = Math.min(60, left);
     left -= m;
+    // 사냥 부스터가 켜져 있던 몫만큼 경험치 · 드롭이 늘어난다
+    const on = Math.max(0, Math.min(t0 + m * 60000, s.adx.boostUntil || 0) - t0) / (m * 60000);
+    t0 += m * 60000;
+    acc.xpMul = 1 + AD_EXTRA.boost.xp * on;
+    acc.dropMul = 1 + AD_EXTRA.boost.drop * on;
     const kpm = killsPerMinuteByDamage(heroStats(s), fieldStage(f.stage).monsters).byDamage;
     const raw = kpm * m + (f.killFrac || 0);
     const k = Math.floor(raw);
@@ -1690,6 +1827,10 @@ function accrueField(s, c) {
   }
   fieldLootEvent(s, c, acc);
   if (whole >= 10 && acc.kills > 0) c.events.push({ type: 'fieldIdle', stage: f.stage, sec: whole * 60, kills: acc.kills, coins: acc.coins });
+  // 오래 자리를 비웠으면(밤사이 등) 그동안 얻은 경험치 · 골드를 광고로 한 번 더 받을 수 있다
+  if (whole >= AD_EXTRA.idle.minMin && (acc.xp > 0 || acc.coins > 0)) {
+    s.adx.idle = { from, to: f.at, min: whole, xp: acc.xp, coins: acc.coins, day: c.today };
+  }
 }
 
 /** 사냥터 처치 k마리: 단계 처치 수 · 경험치 · 동전(하루 상한) · 장비 드롭 · 단계 보스 (계산 몫 · 화면 몫 공통) */
@@ -1708,10 +1849,11 @@ function creditFieldKills(s, c, k, acc) {
   f.total = totalBefore + k;
   s.stats.slimesDefeated += k;
   // 경험치 (소수는 모아 두었다가 정수만)
-  const gain = (k - over + over * waitXp) * xpPerKill(st) + (f.xpAcc || 0);
+  const gain = (k - over + over * waitXp) * xpPerKill(st) * (acc.xpMul || 1) + (f.xpAcc || 0);
   const xpWhole = Math.floor(gain + 1e-9);
   f.xpAcc = Math.round((gain - xpWhole) * 1000) / 1000;
   if (xpWhole > 0) {
+    acc.xp = (acc.xp || 0) + xpWhole;
     const levels = [];
     addXp(s.hero, xpWhole, (lv) => levels.push(lv));
     for (const lv of levels) onLevelUp(s, c, lv);
@@ -1723,7 +1865,7 @@ function creditFieldKills(s, c, k, acc) {
   s.stats.goldEarned += coins;
   acc.coins += coins;
   // 장비 드롭: 처치 수 × 드롭 확률 (한 번에 최대 5개)
-  const dropRaw = k * st.dropChance + (f.dropFrac || 0);
+  const dropRaw = k * st.dropChance * (acc.dropMul || 1) + (f.dropFrac || 0);
   const drops = Math.floor(dropRaw);
   f.dropFrac = dropRaw - drops;
   const wp = classWeapon(s.job.path);
@@ -1736,7 +1878,7 @@ function creditFieldKills(s, c, k, acc) {
     acc.loot.push(item);
   }
   // 룬: 처치 수 × 룬 확률 (단계 최고 룬부터 10단계 아래까지, 높을수록 드물게)
-  const runeRaw = k * RUNE_DROP_CHANCE + (f.runeFrac || 0);
+  const runeRaw = k * RUNE_DROP_CHANCE * (acc.dropMul || 1) + (f.runeFrac || 0);
   const runeN = Math.floor(runeRaw);
   f.runeFrac = runeRaw - runeN;
   if (runeN > 0) {
@@ -1779,8 +1921,89 @@ function clearFieldStage(s, c) {
   c.events.push({ type: 'fieldStage', from, to: f.stage, boss: boss.name, name: next.name, final: from === FIELD_MAX_STAGE });
 }
 
+/* ── 캘린더 패스 ─────────────────────────────── */
+
+function cleanPass(raw, base) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const obj = (v) => (v && typeof v === 'object' ? v : {});
+  return {
+    ...base,
+    start: typeof p.start === 'string' ? p.start : base.start,
+    bought: Boolean(p.bought),
+    boughtAt: p.boughtAt || null,
+    att: obj(p.att), paid: obj(p.paid), ms: obj(p.ms),
+    tickets: clampInt(p.tickets, 0, 99),
+    season: clampInt(p.season ?? 1, 1, 100000),
+  };
+}
+
+/** 시즌이 끝나면 새 시즌(출석판 · 패스 초기화, 출석권은 그대로), 기간이 지난 한정 꾸미기는 정리 */
+function rolloverPass(s, c) {
+  const ps = s.pass;
+  if (passDay(ps, c.today) > PASS.days || passDay(ps, c.today) < 1) {
+    s.pass = { ...emptyPass(c.today), tickets: ps.tickets, season: (ps.season || 1) + 1 };
+  }
+  const lim = s.deco.limited || (s.deco.limited = {});
+  for (const [k, until] of Object.entries(lim)) {
+    if (until >= c.today) continue;
+    delete lim[k];
+    const [cat, id] = k.split(':');
+    if (s.deco.use[cat] === id) s.deco.use[cat] = DECO_DEFAULT_USE[cat];
+  }
+}
+
+function claimPaid(s, c, d) {
+  if (s.pass.paid[d]) return;
+  s.pass.paid[d] = true;
+  grantPassReward(s, c, passPaid(d), `캘린더 패스 ${d}일째 보상`, `paid|${d}`);
+}
+
+/** 개근 단계 보상: 패스가 있고 1일부터 그 단계까지 빠진 날이 없으면 */
+function claimMilestones(s, c) {
+  const ps = s.pass;
+  const got = [];
+  if (!ps.bought) return got;
+  for (const m of PASS_MILESTONES) {
+    if (ps.ms[m.d] || !passStreakTo(ps, m.d)) continue;
+    ps.ms[m.d] = true;
+    grantPassReward(s, c, m.reward, `캘린더 패스 ${m.d}일 개근 보상`, `ms|${m.d}`);
+    got.push(m.d);
+  }
+  return got;
+}
+
+/** 패스 보상 하나 주기 */
+function grantPassReward(s, c, r, title, key) {
+  const rng = createRng(`${s.profile.seed}|pass|${s.pass.season}|${key}`);
+  const reward = { source: 'pass', title, key: `pass:${s.pass.season}:${key}` };
+  if (r.gold) reward.gold = r.gold;
+  if (r.pieces) reward.pieces = r.pieces;
+  if (r.gemsEach) { const g = Object.fromEntries(GEM_ORDER.map((k) => [k, r.gemsEach])); addGems(s, g); reward.gems = g; }
+  if (r.gemsRand) { const g = randomGems(rng, r.gemsRand); addGems(s, g); reward.gems = g; }
+  if (r.raid) { s.raid.tickets = Math.min(RAID.ticketMax, s.raid.tickets + r.raid); }
+  if (r.rune) { const runes = rollRunes(rng, r.rune, stageRuneMax(s.field.best || 1), 6); addRunes(s, runes); reward.runes = runes; }
+  if (r.ticket) s.pass.tickets += r.ticket;
+  if (r.chest) {
+    const weights = r.chest === 'gold' ? GOLD_CHEST_WEIGHTS : MY_REWARD_TIERS[1].weights;
+    reward.item = generateItem(rng, { level: fieldItemLevel(s), rarity: rollRarity(rng, s.pity, weights), source: 'reward', now: c.now, weaponPref: classWeapon(s.job.path) });
+    reward.chestKind = r.chest;
+  }
+  if (r.deco) {
+    const until = addDays(c.today, PASS.limitedDays - 1);
+    for (const k of r.deco) {
+      s.deco.limited[k] = until;
+      const [cat, id] = k.split(':');
+      s.deco.use[cat] = id;
+    }
+    reward.deco = r.deco;
+  }
+  pushLog(s, c.now, { kind: 'reward', text: `${title}: ${passRewardText(r)}` });
+  grant(s, c, reward);
+}
+
 function rollover(s, c, type) {
   accrueField(s, c);
+  rolloverPass(s, c);
   if (s.raid.day !== c.today) {
     const days = diffDays(s.raid.day, c.today);
     if (days > 0) s.raid.tickets = Math.min(RAID.ticketMax, s.raid.tickets + days);
@@ -1868,6 +2091,7 @@ function settleFieldBoss(s, c, p) {
   };
   pushLog(s, c.now, { kind: 'fieldBoss', text: `필드 보스 딜 ${rank}위 (${tier.label} 보상)` });
   grant(s, c, { gold, source: 'fieldBoss', title: '필드 보스' });
+  s.adx.chest = { kind: 'fieldBoss', day: c.today, label: `필드 보스 ${tier.label} 보상`, gold, gems: tier.gems, item: tier.item || 0, weights: tier.weights || null };
   c.events.push({ type: 'fieldBossResult', ...fb.result, item });
 }
 
@@ -1887,8 +2111,8 @@ function raidItem(rng, s, tier, now) {
 }
 
 /** 레이드 보물상자: 레이드 전용 장비 1개(+확률로 1개 더), 골드·보석·경험치, 확률로 황금 상자 장비 */
-function grantRaidChest(s, c, tier) {
-  const rng = createRng(`${s.profile.seed}|raidchest|${s.raid.clears}`);
+function grantRaidChest(s, c, tier, salt = '') {
+  const rng = createRng(`${s.profile.seed}|raidchest|${s.raid.clears}${salt}`);
   // 장비는 확률로: 레이드 장비 (45% + 단계마다 3%), 한 개 더 (2% + 단계마다 0.5%), 덤 장비 8%
   const items = [];
   if (rng.chance(0.45 + 0.03 * tier)) items.push(raidItem(rng, s, tier, c.now));

@@ -50,7 +50,10 @@ public class HeroWidgetProvider extends AppWidgetProvider {
         }
         v.setTextViewText(R.id.wh_name, hero.optString("name", "용사") + "  Lv." + hero.optInt("level", 1));
         v.setProgressBar(R.id.wh_xp, Math.max(1, hero.optInt("xpNext", 1)), hero.optInt("xp"), false);
-        v.setTextViewText(R.id.wh_gold, field.describe());
+        // 오늘 광고 보상이 남았으면 함께 보여 준다 (스냅샷이 오늘 것일 때만)
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+        int ads = today.equals(snap.optString("today")) ? hero.optInt("ads", 0) : 0;
+        v.setTextViewText(R.id.wh_gold, field.describe() + (ads < 7 ? "  ·  광고 " + ads + "/7" : ""));
         return v;
     }
 }

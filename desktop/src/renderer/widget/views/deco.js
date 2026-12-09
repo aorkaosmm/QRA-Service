@@ -124,8 +124,11 @@ function card(ctx, cat, it) {
   const owned = decoOwns(s, cat, it.id);
   const using = s.deco.use[cat] === it.id;
   const trying = v.try && v.try.cat === cat && v.try.id === it.id;
-  const btn = using
-    ? `<span class="dc-on">${uiIcon('check', 1)} 사용 중</span>`
+  const until = it.limited && s.deco.limited ? s.deco.limited[`${cat}:${it.id}`] : null;
+  const btn = it.limited && !owned
+    ? `<button class="btn small pass-tag" data-act="go-pass">${uiIcon('crown', 1)} 패스 한정</button>`
+    : using
+    ? `<span class="dc-on">${uiIcon('check', 1)} 사용 중${until ? ` · ~${until.slice(5).replace('-', '/')}` : ''}</span>`
     : owned
       ? `<button class="btn small primary" data-act="deco-use" data-cat="${cat}" data-id="${it.id}">쓰기</button>`
       : `<button class="btn small gold" data-act="deco-buy" data-cat="${cat}" data-id="${it.id}" ${s.deco.pieces >= it.price ? '' : 'disabled'}>${uiIcon('piece', 1)} ${fmt(it.price)}</button>`;
@@ -158,6 +161,7 @@ export function decoSignature(ctx) {
 }
 
 export const decoActions = {
+  'go-pass': (_el, ctx) => ctx.switchTab ? ctx.switchTab('pass') : null,
   'deco-ex': async (el, ctx) => {
     await ctx.act('deco/exchange', { via: el.dataset.via });
   },

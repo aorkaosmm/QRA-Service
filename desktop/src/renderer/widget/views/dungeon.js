@@ -13,6 +13,7 @@ import { bossSkills, bossSkillTimes } from '../../../core/boss-moves.js';
 import { fieldBossRoomFor, partyMembers } from '../../../core/engine.js';
 import { uiIcon, gemIcon, heroImg, chestIcon, bossImg, slimeImg } from '../../shared/sprite-canvas.js';
 import { openChest } from '../chest-open.js';
+import { offerExtraChest } from '../ads.js';
 import { esc, toast, openModal, confirmDialog } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
 import { fieldWhere } from './field.js';
@@ -679,7 +680,9 @@ function showFieldBossResult(ctx, r, practice) {
     // 보상 장비는 상자로: 확인을 눌러도 열어 보고 닫힌다
     const chest = () => {
       close();
-      if (item && !practice) openChest(ctx, { kind: 'gold', title: '필드 보스 보상 상자', sub: `${r.rank}위 · ${reward.label} 보상`, items: [item] });
+      const more = () => { if (!practice) offerExtraChest(ctx); };
+      if (item && !practice) openChest(ctx, { kind: 'gold', title: '필드 보스 보상 상자', sub: `${r.rank}위 · ${reward.label} 보상`, items: [item], onClose: more });
+      else more();
     };
     const btn = el.querySelector('[data-a=chest]');
     if (btn) btn.addEventListener('click', chest);
@@ -768,6 +771,7 @@ function showRaidResult(ctx, ev) {
     gold: c.gold,
     xp: c.xp,
     gems: c.gems,
+    onClose: () => offerExtraChest(ctx),
   });
 }
 

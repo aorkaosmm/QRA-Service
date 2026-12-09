@@ -1,5 +1,5 @@
 // 위젯 진입점: 상태 구독, 머리말(용사 정보), 탭 전환(아래 탭 4묶음 + 작은 탭), 보상 연출
-import { RARITIES } from '../../core/constants.js';
+import { RARITIES, AD_EXTRA } from '../../core/constants.js';
 import { dayKey, parseKey } from '../../core/dates.js';
 import { heroStats } from '../../core/progression.js';
 import { dailiesForDay, isDailyDone, tasksForDay, isTaskDone } from '../../core/selectors.js';
@@ -15,6 +15,8 @@ import { calendarView } from './views/calendar.js';
 import { todayView } from './views/today.js';
 import { bagView } from './views/bag.js';
 import { shopView, auctionView, forgeView, decoView } from './views/shop.js';
+import { passView } from './views/pass.js';
+import { passRewardText } from '../../core/pass.js';
 import { settingsViews, syncStatusText } from './views/settings.js';
 import { dungeonView, dungeonBack } from './views/dungeon.js';
 import { fieldView } from './views/field.js';
@@ -39,6 +41,7 @@ const SUBS = {
   calendar: { label: '캘린더', icon: 'calendar', view: calendarView },
   today: { label: '오늘', icon: 'sword', view: todayView },
   deco: { label: '꾸미기', icon: 'piece', view: decoView },
+  pass: { label: '패스', icon: 'pass', view: passView },
   dungeon: { label: '던전', icon: 'dungeon', view: dungeonView },
   field: { label: '사냥터', icon: 'slime', view: fieldView },
   ranking: { label: '랭킹', icon: 'trophy', view: rankingView },
@@ -56,7 +59,7 @@ const SUBS = {
 };
 /** 아래 탭 5개 = 묶음. 묶음을 누르면 그 묶음에서 마지막으로 본 작은 탭으로 */
 const GROUPS = [
-  { key: 'plan', label: '일정', icon: 'calendar', subs: ['calendar', 'today', 'deco'] },
+  { key: 'plan', label: '일정', icon: 'calendar', subs: ['calendar', 'today', 'pass', 'deco'] },
   { key: 'adventure', label: '모험', icon: 'dungeon', subs: ['dungeon', 'field', 'ranking'] },
   { key: 'social', label: '소셜', icon: 'party', subs: ['guild', 'party', 'friends'] },
   { key: 'hero', label: '용사', icon: 'bag', subs: ['bag', 'forge', 'shop', 'auction'] },
@@ -507,7 +510,7 @@ async function main() {
           if (ev.source === 'perfect') toast(`${uiIcon('crown', 1)} 퍼펙트 데이! 오늘의 일일임무를 모두 끝냈어요${ev.pieces ? ` · ${uiIcon('piece', 1)} 달력조각 +${ev.pieces}` : ''}`, { kind: 'level', life: 3600 });
           if (ev.pieces) pulse('pieces-wrap');
           if (ev.item) {
-            const title = ev.source === 'ad' ? ev.title : ev.source === 'shop' || ev.source === 'reward' ? `${ev.title} 개봉!` : ev.source === 'fieldBoss' || ev.source === 'raid' ? `${ev.title} 보상!` : ev.source === 'fieldStage' ? `${ev.title}!` : `「${ev.title}」 완료 보상!`;
+            const title = ev.source === 'ad' || ev.source === 'pass' ? ev.title : ev.source === 'shop' || ev.source === 'reward' ? `${ev.title} 개봉!` : ev.source === 'fieldBoss' || ev.source === 'raid' ? `${ev.title} 보상!` : ev.source === 'fieldStage' ? `${ev.title}!` : `「${ev.title}」 완료 보상!`;
             lootQueue.push({ item: ev.item, title, kind: chestKindFor(ev.source, ev.key) });
           }
           if (ev.soldOverflow) toast(`가방이 가득 차서 자동 판매 (+${ev.soldOverflow}G)`);
@@ -519,6 +522,10 @@ async function main() {
           sfx('uncheck');
           break;
         }
+        case 'adExtraChest':
+          lootQueue.push({ items: ev.items || [], title: `${ev.label} 한 번 더!`, sub: '광고 보상', kind: ev.kind === 'raid' ? 'raid' : 'gold', gold: ev.gold, gems: ev.gems });
+          pumpLoot();
+          break;
         case 'adChest': {
           const runeLine = ev.runes && ev.runes.length ? ` · 룬 ${ev.runes.join(', ')}` : '';
           lootQueue.push({ items: ev.items, title: `${ev.name}!`, sub: `오늘 광고를 모두 봤어요${runeLine}`, kind: ev.kind, gold: ev.gold, gems: ev.gems });
@@ -538,6 +545,23 @@ async function main() {
           sfx('coin');
           pulse('pieces-wrap');
           toast(`${uiIcon('piece', 1)} 달력조각 +${ev.n}${ev.left ? ` · 오늘 ${ev.left}번 더 바꿀 수 있어요` : ' · 오늘 교환은 여기까지'}`, { life: 2400 });
+          break;
+        case 'passCheckin': {
+          sfx('check');
+          const ms = ev.ms && ev.ms.length ? ` · ${ev.ms.join('·')}일 개근 보상!` : '';
+          toast(`${uiIcon('stamp', 1)} ${ev.day}일째 출석! ${esc(passRewardText(ev.free))}${ev.paid ? ` · 패스 ${esc(passRewardText(ev.paid))}` : ''}${ms}`, { kind: ev.ms && ev.ms.length ? 'level' : '', life: 3200 });
+          break;
+        }
+        case 'passBought':
+          sfx('buy');
+          toast(`${uiIcon('pass', 1)} 캘린더 패스를 열었어요!${ev.days ? ` 지난 출석 ${ev.days}일 보상을 받았어요` : ''}`, { kind: 'level', life: 3600 });
+          break;
+        case 'passFill':
+          sfx('check');
+          toast(`${uiIcon('ticket', 1)} ${ev.day}일째를 메웠어요${ev.ms && ev.ms.length ? ` · ${ev.ms.join('·')}일 개근 보상!` : ''}`, { life: 2600 });
+          break;
+        case 'passTicket':
+          toast(`${uiIcon('ticket', 1)} 레이드에서 결석-출석권을 얻었어요!`, { kind: 'level', life: 3000 });
           break;
         case 'decoBought':
           sfx('buy');
@@ -573,7 +597,7 @@ async function main() {
           // 앱을 안 보던 동안 계산된 속도(1분 피해 ÷ 몬스터 체력)로 사냥한 몫
           const m = Math.round(ev.sec / 60);
           const t = m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`;
-          toast(`${uiIcon('slime', 1)} 안 보는 ${t} 동안 <b>${ev.kills.toLocaleString('ko-KR')}마리</b> 사냥 · +${ev.coins.toLocaleString('ko-KR')}G`, { life: 3600 });
+          toast(`${uiIcon('slime', 1)} 안 보는 ${t} 동안 <b>${ev.kills.toLocaleString('ko-KR')}마리</b> 사냥 · +${ev.coins.toLocaleString('ko-KR')}G${m >= AD_EXTRA.idle.minMin ? '<br>용사 › 상점에서 광고로 한 번 더 받을 수 있어요' : ''}`, { life: m >= AD_EXTRA.idle.minMin ? 5200 : 3600 });
           break;
         }
         case 'dayChanged':

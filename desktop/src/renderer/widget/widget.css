@@ -1853,3 +1853,127 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .ad-box .nm small { color: var(--muted); }
 .ad-box .ds { font-size: 10px; color: var(--muted); }
 .ad-box.on { opacity: 1; background: rgba(255, 212, 71, .1); border: 1px solid rgba(255, 212, 71, .45); }
+.ad-panel.adx { margin-top: 10px; }
+.adx-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px dashed var(--line, rgba(0,0,0,.15)); }
+.adx-row:first-of-type { border-top: 0; }
+.adx-row .ico { flex: none; width: 28px; display: grid; place-items: center; }
+.adx-row .info { flex: 1; min-width: 0; }
+.adx-row .nm { font-weight: 700; }
+.adx-row .nm small { font-weight: 400; color: var(--muted); margin-left: 4px; }
+.adx-row .ds { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.adx-row .btn { flex: none; white-space: nowrap; }
+.field-boost { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: #ffd45a; color: #3a2a00; font-size: 11px; font-weight: 700; }
+
+/* ── 캘린더 패스 (도트) ─────────────────────────────── */
+.pass-view { --px: 2px; --ps-gold: #ffd447; --ps-gold-d: #c88a12; --ps-night: #1b1440; --ps-night2: #2d2170; display: flex; flex-direction: column; gap: 10px; }
+.pass-view .px, .pass-view img { image-rendering: pixelated; }
+/* 도트 액자: 각진 모서리 + 두 겹 테두리 */
+.ps-banner, .ps-today, .ps-cell, .ps-ms-box, .ps-buy, .ps-check, .ps-foot, .ps-rail-bar {
+  border-radius: 0;
+  box-shadow: 0 calc(-1 * var(--px)) 0 0 var(--ink), 0 var(--px) 0 0 var(--ink), calc(-1 * var(--px)) 0 0 0 var(--ink), var(--px) 0 0 0 var(--ink);
+}
+.ps-banner { position: relative; overflow: hidden; margin: 2px; padding: 12px; color: #fff4d6;
+  background:
+    linear-gradient(180deg, transparent 72%, rgba(94,242,198,.18) 72% 76%, transparent 76% 84%, rgba(255,212,71,.14) 84% 88%, transparent 88%),
+    linear-gradient(160deg, var(--ps-night) 0%, var(--ps-night2) 55%, #4b2a7a 100%); }
+.ps-banner.owned { background:
+    linear-gradient(180deg, transparent 72%, rgba(255,212,71,.25) 72% 76%, transparent 76%),
+    linear-gradient(160deg, #3a2406 0%, #7a4a0c 55%, #b47512 100%); }
+.ps-sky { position: absolute; inset: 0; pointer-events: none; }
+.ps-sky i { position: absolute; width: 2px; height: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.25); animation: ps-tw 1.6s steps(2) infinite; }
+.ps-sky i:nth-child(3n) { background: var(--ps-gold); width: 4px; height: 4px; }
+@keyframes ps-tw { 50% { opacity: .25; } }
+.ps-ban-in { position: relative; display: flex; align-items: center; gap: 10px; }
+.ps-emblem { flex: none; animation: bob 1.4s steps(2) infinite; filter: drop-shadow(2px 2px 0 rgba(0,0,0,.5)); }
+.ps-ban-tx { flex: 1; min-width: 0; }
+.ps-kicker { font-family: var(--font-small); font-size: 10px; color: #c9b8ff; letter-spacing: .02em; }
+.ps-banner.owned .ps-kicker { color: #ffe3a0; }
+.ps-title { font-family: var(--font); font-size: 22px; line-height: 1.1; color: var(--ps-gold); text-shadow: 2px 2px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+.ps-sub { font-size: 11px; margin-top: 2px; }
+.ps-buy { flex: none; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 6px 10px; border: 0; cursor: pointer; color: #3a2406;
+  background: linear-gradient(180deg, #fff3a8 0 18%, var(--ps-gold) 18% 72%, var(--ps-gold-d) 72%); font-family: var(--font); animation: ps-glow 1.2s steps(2) infinite; }
+.ps-buy small { font-size: 9px; font-family: var(--font-small); }
+.ps-buy b { font-size: 16px; line-height: 1.1; }
+.ps-buy span { font-size: 10px; }
+.ps-buy:active { transform: translate(1px, 1px); }
+@keyframes ps-glow { 50% { filter: brightness(1.15) drop-shadow(0 0 4px #ffd447); } }
+.ps-owned { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--ps-gold); font-size: 11px; }
+.ps-pitch { position: relative; margin-top: 10px; padding: 6px 8px; background: rgba(0,0,0,.35); font-size: 11px; line-height: 1.5; }
+.ps-pitch small { color: #c9b8ff; }
+
+/* 개근 단계 레일 */
+.ps-rail { position: relative; height: 58px; margin: 6px 14px 0; }
+.ps-rail-bar { position: absolute; left: 0; right: 0; top: 34px; height: 8px; background: var(--panel-2); overflow: hidden; }
+.ps-rail-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, var(--ps-gold) 0 6px, var(--ps-gold-d) 6px 8px); }
+.ps-rail-bar u { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,.35); }
+.ps-ms { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.ps-ms-box { position: relative; width: 28px; height: 28px; display: grid; place-items: center; background: var(--panel); margin: 2px; }
+.ps-ms.got .ps-ms-box { background: #3b3010; }
+.ps-ms.next .ps-ms-box { background: var(--panel-2); animation: bob 1s steps(2) infinite; }
+.ps-ms.lock .ps-ms-box, .ps-ms.broken .ps-ms-box { filter: grayscale(.85); opacity: .6; }
+.ps-ms-box em { position: absolute; right: -6px; bottom: -6px; }
+.ps-ms-d { margin-top: 12px; font-family: var(--font-small); font-size: 10px; color: var(--muted); }
+.ps-ms.got .ps-ms-d { color: var(--gold); }
+.ps-ms-list { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-size: 10px; color: var(--muted); margin-top: 2px; }
+.ps-ms-list span.got { color: var(--gold); }
+.ps-ms-list b { color: var(--text); font-weight: normal; font-family: var(--font); }
+
+/* 오늘 카드 */
+.ps-today { display: flex; align-items: center; gap: 10px; margin: 2px; padding: 10px; background: var(--panel); }
+.ps-today.done { background: color-mix(in srgb, var(--panel) 80%, #e8394f 20%); }
+.ps-today-d { flex: none; display: flex; flex-direction: column; align-items: center; width: 44px; line-height: 1; }
+.ps-today-d b { font-family: var(--font); font-size: 26px; color: var(--accent); }
+.ps-today-d small { font-size: 9px; color: var(--muted); }
+.ps-today-rw { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.ps-line { display: flex; align-items: center; gap: 6px; font-size: 11px; min-width: 0; }
+.ps-line span { flex: 1; min-width: 0; }
+.ps-line small { display: inline-block; margin-right: 4px; padding: 0 3px; font-size: 9px; background: var(--panel-2); color: var(--muted); }
+.ps-line.paid small { background: var(--ps-gold); color: #3a2406; }
+.ps-line.paid.locked { opacity: .55; }
+.ps-check { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 10px; border: 0; cursor: pointer; color: #fff;
+  background: linear-gradient(180deg, #ff8a96 0 18%, #e8394f 18% 72%, #a51f33 72%); font-family: var(--font); font-size: 12px; animation: bob .9s steps(2) infinite; }
+.ps-check:active { transform: translate(1px, 1px); }
+.ps-stamp.big { flex: none; position: relative; display: grid; place-items: center; transform: rotate(-12deg); }
+.ps-stamp.big b { position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); white-space: nowrap; color: #e8394f; font-family: var(--font); font-size: 12px; }
+
+/* 30일 출석판 */
+.ps-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 2px; }
+.ps-cell { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--panel); margin: 2px; }
+.ps-cn { position: absolute; left: 2px; top: 1px; font-family: var(--font-small); font-size: 9px; color: var(--muted); z-index: 1; }
+.ps-free { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 12px 0 2px; min-height: 40px; }
+.ps-free small, .ps-paid small { font-size: 9px; line-height: 1; font-family: var(--font-small); }
+.ps-paid { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 2px 0; color: #3a2406;
+  background: linear-gradient(180deg, #fff3a8 0 14%, var(--ps-gold) 14% 80%, var(--ps-gold-d) 80%); }
+.ps-cell.nopass .ps-paid { filter: grayscale(1) brightness(.7); }
+.ps-cell.ms { background: color-mix(in srgb, var(--panel) 75%, var(--ps-gold) 25%); }
+.ps-flag { position: absolute; right: 1px; top: 1px; }
+.ps-cell.future { opacity: .82; }
+.ps-cell.today { animation: ps-ring 1s steps(2) infinite; }
+@keyframes ps-ring { 50% { box-shadow: 0 -2px 0 0 var(--accent), 0 2px 0 0 var(--accent), -2px 0 0 0 var(--accent), 2px 0 0 0 var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); } }
+.ps-stamp { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; transform: rotate(-14deg); opacity: .92; animation: ps-thump .25s steps(3) 1; }
+.ps-stamp.fill { transform: rotate(8deg); }
+@keyframes ps-thump { from { transform: scale(1.6) rotate(-14deg); opacity: 0; } }
+.ps-cell.att .ps-free, .ps-cell.fill .ps-free { opacity: .45; }
+.ps-cell.miss { background: repeating-linear-gradient(135deg, var(--panel) 0 4px, var(--panel-2) 4px 8px); }
+.ps-cell.miss .ps-free, .ps-cell.miss .ps-paid { opacity: .35; }
+.ps-x { position: absolute; left: 0; right: 0; top: 42%; text-align: center; font-size: 10px; font-family: var(--font); color: var(--muted); }
+.ps-cell.miss[data-act] { cursor: pointer; }
+.ps-cell.miss[data-act] .ps-x { color: #b46cff; }
+.ps-rune { display: inline-grid; place-items: center; width: 16px; height: 16px; color: #7fe3ff; background: #4a4f5c; font-family: var(--font); font-size: 11px; text-shadow: 0 0 3px #3aa6d6; box-shadow: inset -2px -2px 0 #2f333d, inset 2px 2px 0 #6c7383; }
+.ps-rune.s1 { width: 10px; height: 10px; font-size: 8px; box-shadow: inset -1px -1px 0 #2f333d; }
+.ps-deco { display: inline-grid; place-items: center; flex: none; box-shadow: 0 0 0 2px var(--ink); }
+.ps-deco.th { background-color: var(--bg, #0b1630); background-image: radial-gradient(circle, #fff 1px, transparent 1.5px), radial-gradient(circle, #5ef2c6 1px, transparent 1.6px); background-size: 7px 7px, 11px 11px; background-position: 0 0, 3px 4px; }
+.ps-deco.ft { background: #fff4d6; color: #1b1440; line-height: 1; }
+.ps-deco.mk { background: linear-gradient(180deg, transparent 35%, var(--mk) 35% 75%, transparent 75%), #fff4d6; }
+
+/* 아래: 출석권 · 한정 꾸미기 */
+.ps-foot { margin: 2px; padding: 10px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+.ps-tk { display: flex; align-items: center; gap: 8px; }
+.ps-tk div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ps-tk small { font-size: 10px; color: var(--muted); }
+.ps-lim { display: flex; flex-wrap: wrap; gap: 8px; }
+.ps-lim span { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--panel-2); font-size: 11px; }
+.ps-lim small { color: var(--muted); }
+.btn.pass-tag { background: #3a2406; color: var(--ps-gold, #ffd447); }
+@media (max-width: 380px) { .ps-board { grid-template-columns: repeat(5, minmax(0, 1fr)); } .ps-title { font-size: 19px; } }
+@media (prefers-reduced-motion: reduce) { .pass-view * { animation: none !important; } }

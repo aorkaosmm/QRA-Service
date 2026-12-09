@@ -15,6 +15,11 @@ export function isDailyDone(daily, day) {
   return Boolean(daily.history && daily.history[day] && daily.history[day].done);
 }
 
+/** 광고로 연속 기록을 지킨 날 (완료는 아니다) */
+export function isDailySaved(daily, day) {
+  return Boolean(daily.history && daily.history[day] && daily.history[day].saved);
+}
+
 /**
  * 연속 달성 일수. day 당일이 아직 미완료면 당일은 건너뛰고(끊지 않고) 이전부터 센다.
  */
@@ -24,7 +29,7 @@ export function computeStreak(daily, day) {
   for (let i = 0; i < 400; i++) {
     if (daily.startDay && cursor < daily.startDay) break;
     if (isDailyScheduled(daily, cursor)) {
-      if (isDailyDone(daily, cursor)) streak++;
+      if (isDailyDone(daily, cursor) || isDailySaved(daily, cursor)) streak++;
       else if (cursor !== day) break;
     }
     cursor = addDays(cursor, -1);

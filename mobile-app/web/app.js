@@ -83,6 +83,8 @@ function buildSnapshot(state, hp) {
       name: state.profile.name, level: st.level, xp: st.xp, xpNext: st.xpNext,
       hp: hp ? Math.min(hp.hp, st.maxHp) : st.maxHp, maxHp: st.maxHp, gold: state.hero.gold,
       slimes: state.stats.slimesDefeated,
+      // 홈 화면 용사 위젯: 오늘 본 광고 보상 수 (7번 다 보면 표시 안 함)
+      ads: state.daily && state.daily.day === today ? state.daily.ads || 0 : 0,
     },
     gear,
     deco: widgetDeco(state.deco && state.deco.use),

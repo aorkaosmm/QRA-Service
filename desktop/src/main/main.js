@@ -367,6 +367,14 @@ function checkReminders(today) {
     const n = new Notification({ title: '⚔ 필드 보스', body, icon: NOTIFY_ICON, silent: false });
     n.on('click', () => showWidget());
     n.show();
+  }  // 광고 보상 알림: 오후 9시 30분 ~ 9시 39분, 오늘 광고 보상이 남았으면 하루 한 번
+  const adKey = `${today}|ads`;
+  const adLeft = 7 - (((state.daily && state.daily.day === today && state.daily.ads) || 0));
+  if (!notified.has(adKey) && adLeft > 0 && nowMin >= 21 * 60 + 30 && nowMin < 21 * 60 + 40) {
+    notified.add(adKey);
+    const n = new Notification({ title: '🎁 오늘의 광고 보상', body: `광고 보상이 ${adLeft}번 남았어요. 7번 모두 보면 광고 보상 상자와 달력조각!`, icon: NOTIFY_ICON, silent: true });
+    n.on('click', () => showWidget());
+    n.show();
   }
 }
 

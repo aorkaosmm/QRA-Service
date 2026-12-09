@@ -603,6 +603,16 @@ export const UI_ICONS = {
     rows: ['..oooooo..', '.owwwwwwo.', 'owwwwwwwwo', 'owwkwkwkwo', 'owwwwwwwwo', '.owwwwwwo.', '.oowoooo..', '.owo......', '.oo.......', '..........'],
     palette: { o: INK, w: '#f4f1ea', k: '#4a4458' },
   },
+  // 캘린더 패스: 금박 카드 + 별
+  pass: {
+    rows: ['oooooooooo', 'oyyyyyyyYo', 'oyowoyyyYo', 'oowwwoyyYo', 'oyowoyyyYo', 'oyyyyyyyYo', 'oyrrrrryYo', 'oyyyyyyyYo', 'oYYYYYYYYo', 'oooooooooo'],
+    palette: { o: INK, y: '#ffd447', Y: '#c88a12', w: '#ffffff', r: '#ff5c6c' },
+  },
+  // 출석 도장 (빨간 동그라미 인주)
+  stamp: {
+    rows: ['..oooooo..', '.orrrrrro.', 'orwwwwwwro', 'orwrrrrwro', 'orwrrrwwro', 'orwwrwwrro', 'orwrwwrwro', 'orwwwwwwro', '.orrrrrro.', '..oooooo..'],
+    palette: { o: '#8a1b2b', r: '#e8394f', w: '#ffe3e6' },
+  },
   ticket: {
     rows: ['..........', 'oooooooooo', 'oyyyyyoyyo', '.oyrryoyyo', '.oyrryoyyo', 'oyyyyyoyyo', 'oooooooooo', '..........', '..........', '..........'],
     palette: { o: INK, y: '#b46cff', r: '#ffd447' },

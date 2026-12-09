@@ -1,5 +1,5 @@
 // 사냥터 (모험 › 사냥터): 지금 단계 · 처치 수 · 몬스터 · 필드 보스 · 보상표. 용사는 필드에서 늘 사냥한다
-import { RARITIES, RARITY_ORDER } from '../../../core/constants.js';
+import { RARITIES, RARITY_ORDER, AD_EXTRA } from '../../../core/constants.js';
 import {
   FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, fieldProgress,
 } from '../../../core/field-stages.js';
@@ -57,7 +57,18 @@ function fieldStatus(ctx) {
   const r = fieldRate(ctx.state);
   const eta = r.kpm > 0 ? `지금 속도로 약 ${span((left / r.kpm) * 60)}` : '';
   const pace = `<br><span class="muted small">1분 피해 ${fmt(r.dpm)} · 1분에 ${r.kpm.toFixed(1)}마리 · ${fmt(r.gpm)}G — 앱을 꺼 둬도 이 속도로 사냥해요. 용사가 화면에서 더 많이 잡으면 그만큼 더 쳐 줘요</span>`;
-  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(st.target)}마리 · 남은 ${fmt(left)}마리${eta ? ` (${eta})` : ''}${cpNote}${pace}` };
+  return { ratio, ready: false, html: `<b>${fmt(fp.kills)}</b> / ${fmt(st.target)}마리 · 남은 ${fmt(left)}마리${eta ? ` (${eta})` : ''}${cpNote}${pace}${boostLine(ctx)}` };
+}
+
+/** 사냥 부스터 (광고): 켜져 있으면 남은 시간, 아니면 켜면 얼마나 빨라지는지 */
+function boostLine(ctx) {
+  const s = ctx.state;
+  const min = Math.max(0, Math.ceil((((s.adx && s.adx.boostUntil) || 0) - Date.now()) / 60000));
+  const left = AD_EXTRA.boost.perDay - ((s.daily && s.daily.adBoost) || 0);
+  const cut = AD_EXTRA.boost.minutes * AD_EXTRA.boost.xp * left;
+  if (min > 0) return `<br><span class="field-boost">사냥 부스터 ${min}분 남음</span> <span class="muted small">경험치 · 장비 · 룬 드롭 +${Math.round(AD_EXTRA.boost.xp * 100)}%</span>`;
+  if (left <= 0) return '';
+  return `<br><span class="muted small">${uiIcon('sword', 1)} 광고 사냥 부스터 ${left}번을 모두 켜면 사냥 ${span(cut * 60)} 몫의 경험치를 더 받아요 (용사 › 상점)</span>`;
 }
 
 function fieldCard(ctx) {

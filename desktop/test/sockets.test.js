@@ -53,13 +53,22 @@ test('홈 뚫기: 골드가 들고 부위 최대까지, 박힌 뒤에는 더 못
   const c0 = socketCost(it);
   s = act(s, 'socket/add', { id: it.id }).state;
   assert.equal(s.hero.gold, g0 - c0);
-  for (let i = 1; i < 4; i++) s = act(s, 'socket/add', { id: it.id }).state;
-  assert.equal(s.inventory.find((x) => x.id === it.id).sockets.length, 4);
-  assert.throws(() => act(s, 'socket/add', { id: it.id }), /최대 4개/);
-  // 투구는 1개
+  s.hero.gold = 1e9;
+  for (let i = 1; i < 6; i++) s = act(s, 'socket/add', { id: it.id }).state;
+  assert.equal(s.inventory.find((x) => x.id === it.id).sockets.length, 6);
+  assert.throws(() => act(s, 'socket/add', { id: it.id }), /최대 6개/);
+  assert.deepEqual(SOCKET_MAX, { weapon: 6, armor: 6, helmet: 4, cape: 4 });
+  // 5 · 6번째 홈은 1.5배씩 (4번째까지는 두 배씩)
+  assert.equal(socketCost(it, 4) / socketCost(it, 3), 1.5);
+  // 투구는 4개
   const h = withItem(s, { slot: 'helmet', def: 5, atk: 0 });
-  s = act(s, 'socket/add', { id: h.id }).state;
-  assert.throws(() => act(s, 'socket/add', { id: h.id }), /최대 1개/);
+  for (let i = 0; i < 4; i++) s = act(s, 'socket/add', { id: h.id }).state;
+  assert.throws(() => act(s, 'socket/add', { id: h.id }), /최대 4개/);
+  // 부위마다 최대 홈 수 룬워드가 낮은 단계 · 높은 단계에 하나씩
+  for (const [sl, n] of Object.entries(SOCKET_MAX)) {
+    const lv = RUNEWORDS.filter((r) => r.slots.includes(sl) && r.runes.length === n).map(runewordLevel).sort((a, b) => a - b);
+    assert.ok(lv.length >= 2 && lv[0] <= 25 && lv[lv.length - 1] >= 120, `${sl} ${n}홈 ${lv}`);
+  }
   // 신발은 없다
   assert.equal(SOCKET_MAX.shoes, undefined);
 });

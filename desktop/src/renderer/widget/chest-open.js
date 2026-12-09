@@ -18,7 +18,7 @@ export function chestKindFor(source, key = '') {
   if (source === 'raid') return 'raid';
   if (source === 'reward') return key === 'best' ? 'raid' : key === 'great' ? 'gold' : 'wood';
   if (source === 'shop') return key === 'goldChest' ? 'gold' : 'wood';
-  if (source === 'perfect' || source === 'levelup' || source === 'fieldBoss') return 'gold';
+  if (source === 'perfect' || source === 'levelup' || source === 'fieldBoss' || source === 'pass') return 'gold';
   // 사냥터 단계 보스 보상은 레이드처럼 보랏빛 큰 상자
   if (source === 'fieldStage') return 'raid';
   return 'wood';

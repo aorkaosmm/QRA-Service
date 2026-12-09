@@ -1,5 +1,5 @@
 // 홈(소켓) · 룬 · 룬워드 · 보석.
-// - 홈 뚫기: 골드로 장비에 홈을 하나씩 (무기 4 · 갑옷 4 · 망토 2 · 투구 1). 무언가 박힌 뒤에는 더 뚫을 수 없다.
+// - 홈 뚫기: 골드로 장비에 홈을 하나씩 (무기 6 · 갑옷 6 · 투구 4 · 망토 4). 무언가 박힌 뒤에는 더 뚫을 수 없다.
 // - 박기: 빈 홈에 앞에서부터 룬 또는 보석을 하나씩. 홈 수와 룬 순서가 룬워드와 같고 일반 등급 장비면 룬워드 장비가 된다.
 // - 룬: A ~ Z (26종, 뒤로 갈수록 귀하고 강하다). 같은 룬 3개 + 골드 → 다음 룬 (N부터는 보석도 1개).
 // - 보석: 보상으로 받는 것은 보석 조각(s.gems). 조각 10 → 보석, 보석 10 → 상급(실패 10%), 상급 100 → 완벽한 보석(실패 20%). 모두 골드가 든다.
@@ -11,7 +11,9 @@ import { sumMods } from './mods.js';
 /* ── 홈 ─────────────────────────────── */
 
 /** 부위별 최대 홈 수 */
-export const SOCKET_MAX = { weapon: 4, armor: 4, cape: 2, helmet: 1 };
+export const SOCKET_MAX = { weapon: 6, armor: 6, helmet: 4, cape: 4 };
+/** n번째(0부터) 홈 비용 배율: 4번째까지 두 배씩, 5 · 6번째는 1.5배씩 */
+const SOCKET_COST_MULT = [1, 2, 4, 8, 12, 18];
 
 export const socketsOf = (item) => (item && Array.isArray(item.sockets) ? item.sockets : []);
 /** 비어 있는 홈 수 */
@@ -23,7 +25,7 @@ export const socketFilled = (item) => socketsOf(item).some(Boolean);
 export function socketCost(item, n = socketsOf(item).length) {
   const base = 1500 + 75 * Math.max(1, item.level || 1);
   const rare = 1 + 0.25 * RARITIES[item.rarity].rank;
-  return Math.round((base * 2 ** n * rare) / 100) * 100;
+  return Math.round((base * (SOCKET_COST_MULT[n] ?? 2 ** n) * rare) / 100) * 100;
 }
 
 /** 홈을 비우는(안의 것은 사라진다) 골드 */
@@ -127,6 +129,7 @@ export const emptyGemStones = () => Object.fromEntries(GEM_ORDER.map((g) => [g, 
 const W = ['weapon'];
 const A = ['armor'];
 const C = ['cape'];
+const H = ['helmet'];
 /**
  * 룬워드: 홈 수 = 룬 수인 일반 등급 장비에 룬을 순서대로 박으면 완성된다.
  * 옵션은 룬 자체 옵션에 더해진다. 요구 레벨 = 가장 높은 룬의 레벨.
@@ -152,6 +155,9 @@ export const RUNEWORDS = [
   { id: 'kingsfall', name: '왕의 몰락', runes: 'WTQ', slots: W, mods: { boss: 60, atkPct: 40, critDmg: 45, leech: 3 } },
   { id: 'abyss', name: '심연', runes: 'VXU', slots: W, mods: { lightning: 200, multicast: 12, skillDmg: 60, cdr: 12 } },
   { id: 'eternalflame', name: '영원의 불꽃', runes: 'YOZW', slots: W, mods: { fire: 250, atkPct: 60, atk: 80, boss: 50, aspd: 20 } },
+  // 무기 홈 6개 (낮은 단계 · 높은 단계)
+  { id: 'dawnbanner', name: '여명의 군기', runes: 'ADGBHE', slots: W, mods: { atkPct: 35, fire: 25, cold: 20, aspd: 14, crit: 5, onKill: 3 } },
+  { id: 'doomsday', name: '종말의 날', runes: 'ZYXWVU', slots: W, mods: { atk: 120, atkPct: 100, skillDmg: 90, multicast: 18, critDmg: 90, boss: 60 } },
   { id: 'laststar', name: '최후의 별', runes: 'ZXYV', slots: W, mods: { atkPct: 75, skillDmg: 75, multicast: 15, crit: 10, critDmg: 70, cdr: 15 } },
   // 갑옷
   { id: 'ward', name: '수호', runes: 'AB', slots: A, mods: { def: 20, hpPct: 10, regen: 0.5 } },
@@ -168,6 +174,12 @@ export const RUNEWORDS = [
   { id: 'heaven', name: '천상의 갑옷', runes: 'XYZ', slots: A, mods: { hpPct: 40, defPct: 40, atkPct: 25, multicast: 6, leech: 3 } },
   { id: 'dragonscale', name: '용비늘', runes: 'NSVY', slots: A, mods: { def: 300, hp: 900, crit: 6, critDmg: 40, boss: 30 } },
   { id: 'timemail', name: '시간의 갑주', runes: 'LUXZ', slots: A, mods: { cdr: 18, multicast: 10, skillDmg: 50, aspd: 15, xp: 12 } },
+  // 갑옷 홈 6개 (낮은 단계 · 높은 단계)
+  { id: 'pioneer', name: '개척자의 갑옷', runes: 'BAEDGH', slots: A, mods: { hpPct: 30, defPct: 30, def: 60, regen: 2, dodge: 6, move: 10 } },
+  { id: 'twilightgods', name: '신들의 황혼', runes: 'ZYXVWP', slots: A, mods: { hpPct: 55, defPct: 55, def: 400, atkPct: 35, multicast: 8, leech: 4, cdr: 12 } },
+  // 투구 홈 4개 (낮은 단계 · 높은 단계)
+  { id: 'watcheye', name: '파수꾼의 눈', runes: 'CEGH', slots: H, mods: { luck: 12, xp: 8, hpPct: 10, dodge: 4, cdr: 4 } },
+  { id: 'crownless', name: '왕관 없는 왕', runes: 'WXYZ', slots: H, mods: { boss: 35, crit: 8, critDmg: 50, cdr: 12, xp: 15 } },
   // 망토
   { id: 'traveler', name: '여행자', runes: 'AC', slots: C, mods: { move: 10, luck: 8, gold: 10 } },
   { id: 'shade', name: '그늘', runes: 'BG', slots: C, mods: { dodge: 6, hp: 60 } },
@@ -179,6 +191,9 @@ export const RUNEWORDS = [
   { id: 'starlight', name: '별빛', runes: 'TU', slots: C, mods: { skillDmg: 30, multicast: 6, critDmg: 25 } },
   { id: 'sovereign', name: '군주', runes: 'WX', slots: C, mods: { boss: 40, atkPct: 25, leech: 2 } },
   { id: 'sky', name: '창공', runes: 'YZ', slots: C, mods: { atkPct: 35, skillDmg: 35, multicast: 8, cdr: 8 } },
+  // 망토 홈 4개 (낮은 단계 · 높은 단계)
+  { id: 'pilgrim', name: '순례자의 망토', runes: 'ACGH', slots: C, mods: { move: 15, dodge: 6, luck: 12, gold: 20, hpPct: 8 } },
+  { id: 'galaxy', name: '은하', runes: 'TUYZ', slots: C, mods: { atkPct: 45, skillDmg: 45, multicast: 10, cdr: 12, critDmg: 40 } },
 ];
 const RW_BY_ID = new Map(RUNEWORDS.map((r) => [r.id, r]));
 export const runewordById = (id) => RW_BY_ID.get(id) || null;

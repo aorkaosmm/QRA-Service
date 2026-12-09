@@ -38,7 +38,7 @@ test('꾸미기 상품표: 분류마다 첫 항목은 무료 기본, 나머지�
     assert.equal(DECO_DEFAULT_USE[key], list[0].id);
     assert.equal(new Set(list.map((x) => x.id)).size, list.length, `${key}: id 중복`);
     assert.equal(new Set(list.map((x) => x.name)).size, list.length, `${key}: 이름 중복`);
-    for (const it of list.slice(1)) assert.ok(Number.isInteger(it.price) && it.price > 0, `${key}.${it.id} 가격`);
+    for (const it of list.slice(1)) assert.ok(it.limited ? it.price === 0 : Number.isInteger(it.price) && it.price > 0, `${key}.${it.id} 가격`);
   }
   // 테마: 바탕 · 무늬 · 색 13가지가 모두 있다
   for (const t of DECO_THEMES.slice(1)) {
@@ -64,7 +64,8 @@ test('꾸미기 상품표: 분류마다 첫 항목은 무료 기본, 나머지�
 
 test('글꼴: 파일 · @font-face · 무료 글꼴 저작권(OFL) 안내가 모두 있다', () => {
   const fonts = path.join(here, '..', 'assets', 'fonts');
-  const css = fs.readFileSync(path.join(here, '..', 'src', 'renderer', 'widget', 'widget.css'), 'utf8');
+  const css = fs.readFileSync(path.join(here, '..', 'src', 'renderer', 'widget', 'widget.css'), 'utf8')
+    + fs.readFileSync(path.join(here, '..', 'src', 'renderer', 'shared', 'base.css'), 'utf8');
   for (const f of DECO_FONTS.slice(1)) {
     const file = path.join(fonts, f.file);
     assert.ok(fs.existsSync(file), f.file);
@@ -178,7 +179,7 @@ test('저장 데이터: 예전 저장은 기본 꾸미기, 모르는 항목 · �
   const old = JSON.parse(JSON.stringify(fresh()));
   delete old.deco;
   const a = migrate(old, NOW);
-  assert.deepEqual(a.deco, { pieces: 0, owned: [], use: DECO_DEFAULT_USE });
+  assert.deepEqual(a.deco, { pieces: 0, owned: [], use: DECO_DEFAULT_USE, limited: {} });
   const bad = JSON.parse(JSON.stringify(fresh()));
   bad.deco = {
     pieces: '12.7',
@@ -190,6 +191,7 @@ test('저장 데이터: 예전 저장은 기본 꾸미기, 모르는 항목 · �
     pieces: 12,
     owned: ['theme:kraft', 'marker:mid'],
     use: { theme: 'kraft', font: 'galmuri', text: 'basic', marker: 'mid', markerColor: 'yellow' },
+    limited: {},
   });
   assert.equal(migrate({ ...bad, deco: { pieces: -3 } }, NOW).deco.pieces, 0);
   assert.equal(migrate({ ...bad, deco: { pieces: 1e12 } }, NOW).deco.pieces, ADMIN_LIMITS.pieces);
@@ -211,9 +213,9 @@ test('관리자: 달력조각 수 · 꾸미기 모두 갖기 · 비우기 · 오
   assert.equal(s.deco.pieces, 777);
   assert.equal(act(s, 'admin/deco', { pieces: -1 }).state.deco.pieces, 0);
   s = act(s, 'admin/deco', { owned: 'all' }).state;
-  const paid = DECO_CATS.reduce((n, { key }) => n + DECO_ITEMS[key].length - 1, 0);
+  const paid = DECO_CATS.reduce((n, { key }) => n + DECO_ITEMS[key].filter((it, i) => i > 0 && !it.limited).length, 0);
   assert.equal(s.deco.owned.length, paid);
-  for (const { key } of DECO_CATS) for (const it of DECO_ITEMS[key]) assert.ok(decoOwns(s, key, it.id));
+  for (const { key } of DECO_CATS) for (const it of DECO_ITEMS[key].filter((x) => !x.limited)) assert.ok(decoOwns(s, key, it.id));
   s = act(s, 'deco/use', { cat: 'theme', id: 'royal' }).state;
   s = act(s, 'admin/deco', { owned: 'none' }).state;
   assert.deepEqual(s.deco.owned, []);

@@ -127,6 +127,16 @@ export const DECO_THEMES = [
     ],
     c: { panel: '#2a152f', panel2: '#351c3c', line: '#8a6a2a', soft: '#4a2f45', text: '#fbefd5', muted: '#d6bf8f', faint: '#9e8866', accent: '#ffcf4a', accentInk: '#2a1a00', sun: '#ff8a80', sat: '#9ec0ff', select: '#4a2a50', ink: '#0d050e' },
   },
+  {
+    id: 'passwinter', name: '겨울 별자리', price: 0, limited: true, light: false, desc: '캘린더 패스 30일 개근 한정 · 오로라와 별자리가 흐르는 겨울밤',
+    bg: '#0b1630',
+    pattern: [
+      'radial-gradient(circle at 50% 50%, rgba(255,255,255,.95) 0.9px, transparent 1.5px) 0 0 / 29px 29px',
+      'radial-gradient(circle at 50% 50%, rgba(140,255,220,.85) 1.1px, transparent 1.9px) 13px 9px / 47px 47px',
+      'linear-gradient(170deg, rgba(94,242,198,.10), transparent 40%, rgba(150,120,255,.12) 80%)',
+    ],
+    c: { panel: '#13234a', panel2: '#1a2e5c', line: '#2f5b8a', soft: '#20386b', text: '#eaf6ff', muted: '#9fc3e0', faint: '#6a8fb3', accent: '#5ef2c6', accentInk: '#06261d', sun: '#ff9db3', sat: '#9ec9ff', select: '#21406f', ink: '#050b1a' },
+  },
 ];
 
 /**
@@ -145,6 +155,7 @@ export const DECO_FONTS = [
   { id: 'nanumpen', name: '나눔손글씨 펜', price: 19, desc: '볼펜으로 슥슥 쓴 손글씨', family: 'Nanum Pen Script', file: 'NanumPenScript.woff2', scale: 1.42 },
   { id: 'gamja', name: '감자꽃', price: 22, desc: '포근한 연필 손글씨', family: 'Gamja Flower', file: 'GamjaFlower.woff2', scale: 1.1 },
   { id: 'himelody', name: '하이멜로디', price: 22, desc: '또박또박 다정한 손글씨', family: 'Hi Melody', file: 'HiMelody.woff2', scale: 1.17 },
+  { id: 'passdohyeon', name: '도현', price: 0, limited: true, desc: '캘린더 패스 30일 개근 한정 · 굵고 반듯한 제목 글씨', family: 'Do Hyeon', file: 'DoHyeon-Regular.woff2', scale: 1.1 },
 ];
 
 /** 글색: dark = 어두운 바탕용, light = 밝은 바탕용. grad = 무지개처럼 글자에 흐르는 색 (왼→오) */
@@ -191,6 +202,7 @@ export const DECO_MARKER_COLORS = [
   { id: 'mint', name: '민트', price: 6, c: '#5ee6c2' },
   { id: 'coral', name: '산호', price: 6, c: '#ff8a7a' },
   { id: 'neon', name: '형광 초록', price: 9, c: '#c6ff1a' },
+  { id: 'passmint', name: '오로라 민트', price: 0, limited: true, c: '#5ef2c6' },
 ];
 
 export const DECO_ITEMS = {
@@ -213,6 +225,8 @@ export function decoItem(cat, id) {
 export function decoOwns(state, cat, id) {
   const it = decoItem(cat, id);
   if (!it) return false;
+  // 패스 한정 꾸미기: 받은 날부터 쓸 수 있는 기간 동안만 (기간이 지나면 엔진이 정리한다)
+  if (it.limited) return Boolean(state.deco && state.deco.limited && state.deco.limited[`${cat}:${id}`]);
   return it.price === 0 || Boolean(state.deco && state.deco.owned.includes(`${cat}:${id}`));
 }
 

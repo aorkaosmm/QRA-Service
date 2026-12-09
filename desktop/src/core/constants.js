@@ -76,6 +76,20 @@ export const AD_CHESTS = [
   { tier: 2, minLv: 40, name: '빛나는 광고 상자', kind: 'gold', items: 1, weights: { uncommon: 35, rare: 48, epic: 15, legendary: 2 }, gold: 3000, gems: 5, runeChance: 1, runes: 1 },
   { tier: 3, minLv: 90, name: '전설의 광고 상자', kind: 'raid', items: 2, weights: { rare: 50, epic: 42, legendary: 8 }, gold: 8000, gems: 8, runeChance: 1, runes: 2 },
 ];
+/**
+ * 광고 보상 7단계 말고 따로 보는 광고 (모두 사용자가 버튼을 눌러야 시작)
+ * boost: 사냥 부스터 (minutes 동안 사냥 경험치 · 장비 · 룬 드롭 +xp/+drop, 남은 시간에 이어 붙는다)
+ * idle: 자리를 비운 동안(minMin 분 이상) 사냥한 경험치 · 골드를 한 번 더
+ * raid: 레이드 입장권 +1 · chest: 레이드 · 필드 보스 보상 뒤 "상자 하나 더"
+ * streak: 일일임무를 놓친 어제 하루를 연속 기록에서 지킨다 (everyDays 일에 한 번, 보상 · 퍼펙트 데이는 없음)
+ */
+export const AD_EXTRA = {
+  boost: { perDay: 4, minutes: 30, xp: 0.3, drop: 0.3 },
+  idle: { perDay: 1, minMin: 240, mult: 0.5 },
+  raid: { perDay: 1 },
+  chest: { perDay: 2 },
+  streak: { everyDays: 7 },
+};
 export const adChestFor = (level) => [...AD_CHESTS].reverse().find((c) => (level || 1) >= c.minLv) || AD_CHESTS[0];
 
 /** 전투(작업표시줄) 관련 */
