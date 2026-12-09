@@ -762,7 +762,8 @@ public class NativeTest {
         }
         View v = sm.getViewFor(id);
         assertEquals("용사  Lv.7", ((TextView) v.findViewById(R.id.wh_name)).getText().toString());
-        assertEquals(f.describe(), ((TextView) v.findViewById(R.id.wh_gold)).getText().toString());
+        // 홈 위젯은 현재 상태(describe) 뒤에 오늘 남은 광고 보상 횟수를 붙여 보여 준다
+        assertEquals(f.describe() + "  ·  광고 0/7", ((TextView) v.findViewById(R.id.wh_gold)).getText().toString());
         Bitmap first = ((BitmapDrawable) ((ImageView) v.findViewById(R.id.wh_f0)).getDrawable()).getBitmap();
         assertEquals(WidgetFrames.CAM_W * WidgetFrames.scale(ctx), first.getWidth());
         int changes = 0;
