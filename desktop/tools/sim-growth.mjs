@@ -67,7 +67,7 @@ const act = (type, payload, now) => {
   const x0 = totalXp();
   const r = applyAction(s, { type, payload }, { now });
   s = r.state;
-  const k = type.split('/')[0] === 'system' ? 'field' : type.split('/')[0];
+  const k = type.split('/')[0] === 'system' ? 'field' : type.startsWith('ad/') ? type : type.split('/')[0];
   xpFrom[k] = (xpFrom[k] || 0) + totalXp() - x0;
   return r.events;
 };

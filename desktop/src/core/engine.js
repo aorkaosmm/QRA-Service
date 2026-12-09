@@ -582,7 +582,7 @@ const HANDLERS = {
     s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
     s.adx.chest = null;
     if (o.kind === 'raid') {
-      const chest = grantRaidChest(s, c, o.tier, `|ad${s.daily.adChest}`);
+      const chest = grantRaidChest(s, c, o.tier, `|ad${s.daily.adChest}`, true);
       c.events.push({ type: 'adExtraChest', kind: 'raid', label: o.label, ...chest });
       return;
     }
@@ -2112,7 +2112,8 @@ function raidItem(rng, s, tier, now) {
 }
 
 /** 레이드 보물상자: 레이드 전용 장비 1개(+확률로 1개 더), 골드·보석·경험치, 확률로 황금 상자 장비 */
-function grantRaidChest(s, c, tier, salt = '') {
+/** 레이드 보상 상자. noXp = 광고로 한 번 더 열 때 (경험치는 클리어 보상이라 두 번 주지 않는다) */
+function grantRaidChest(s, c, tier, salt = '', noXp = false) {
   const rng = createRng(`${s.profile.seed}|raidchest|${s.raid.clears}${salt}`);
   // 장비는 확률로: 레이드 장비 (45% + 단계마다 3%), 한 개 더 (2% + 단계마다 0.5%), 덤 장비 8%
   const items = [];
@@ -2125,7 +2126,7 @@ function grantRaidChest(s, c, tier, salt = '') {
   const gold = Math.round(150 * tier * rng.range(0.8, 1.2));
   const colors = [rng.pick(GEM_ORDER), rng.pick(GEM_ORDER)];
   const gems = randomGems(rng, Math.max(1, Math.round((3 + 2 * tier) * 2 * GEM_DROP_RATE)), colors);
-  const xp = 30 * tier;
+  const xp = noXp ? 0 : 30 * tier;
   for (const it of items) addItem(s, c, it);
   addGems(s, gems);
   // 룬: 40% + 단계마다 5% (사냥터 최고 단계보다 한 단계 높은 룬까지)
