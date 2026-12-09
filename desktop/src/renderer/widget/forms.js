@@ -100,7 +100,12 @@ export function mountGroupPicker(holder, ctx, selectedId) {
   });
   if (!holder.dataset.outsideBound) {
     holder.dataset.outsideBound = '1';
-    document.addEventListener('mousedown', (e) => { if (!holder.contains(e.target)) close(); });
+    // 칸이 화면에서 사라지면 문서 리스너도 뗀다 (다시 그릴 때마다 리스너 · 지난 칸이 남지 않게)
+    const outside = (e) => {
+      if (!holder.isConnected) { document.removeEventListener('mousedown', outside); return; }
+      if (!holder.contains(e.target)) close();
+    };
+    document.addEventListener('mousedown', outside);
   }
 }
 

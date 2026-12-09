@@ -1,5 +1,5 @@
 // 상점 · 경매장 · 대장간 · 꾸미기: 아래 탭 묶음의 작은 탭 하나씩 (용사 › 대장간 · 상점 · 경매장, 일정 › 꾸미기)
-import { SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS, AD_EXTRA } from '../../../core/constants.js';
+import { SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS, AD_EXTRA, adBoostPct, adIdleMult } from '../../../core/constants.js';
 import { fieldRate } from '../../../core/engine.js';
 import { fieldStage, xpPerKill } from '../../../core/field-stages.js';
 import { watchAd, adExtraState } from '../ads.js';
@@ -47,7 +47,10 @@ function shopBody(ctx) {
     </div>`;
   const x = adExtraState(state, ctx.today, Date.now());
   const xpMin = fieldRate(state).kpm * xpPerKill(fieldStage(stage));
-  const boostXp = Math.round(xpMin * AD_EXTRA.boost.minutes * AD_EXTRA.boost.xp);
+  const bPct = adBoostPct(state.hero.level);
+  const iMult = adIdleMult(state.hero.level);
+  const early = state.hero.level < AD_EXTRA.earlyLv ? ` <small class="muted">(Lv${AD_EXTRA.earlyLv}부터 두 배)</small>` : '';
+  const boostXp = Math.round(xpMin * AD_EXTRA.boost.minutes * bPct);
   const row = (icon, name, desc, btn, type, can) => `
       <div class="adx-row"><div class="ico">${icon}</div><div class="info"><div class="nm">${name}</div><div class="ds">${desc}</div></div>
       <button class="btn small ${can ? 'primary' : ''}" data-act="adx" data-type="${type}" ${can ? '' : 'disabled'}>${btn}</button></div>`;
@@ -56,10 +59,10 @@ function shopBody(ctx) {
     <div class="ad-panel adx">
       <div class="ad-head"><b>광고로 더 받기</b> <span>원할 때만</span></div>
       ${row(uiIcon('sword', 2), `사냥 부스터 <small>${x.boostLeft}/${AD_EXTRA.boost.perDay}</small>`,
-        `${AD_EXTRA.boost.minutes}분 동안 사냥 경험치 · 장비 · 룬 드롭 +${Math.round(AD_EXTRA.boost.xp * 100)}%. 지금 속도로 한 번에 경험치 약 +${boostXp.toLocaleString('ko-KR')}${x.boostMin ? ` · <b>${x.boostMin}분 남음</b>` : ''}`,
+        `${AD_EXTRA.boost.minutes}분 동안 사냥 경험치 · 장비 · 룬 드롭 +${Math.round(bPct * 100)}%${early}. 지금 속도로 한 번에 경험치 약 +${boostXp.toLocaleString('ko-KR')}${x.boostMin ? ` · <b>${x.boostMin}분 남음</b>` : ''}`,
         x.boostMin ? '시간 늘리기' : '켜기', 'ad/boost', x.boostLeft > 0)}
-      ${row(uiIcon('slime', 2), `자리 비운 동안 사냥 +${Math.round(AD_EXTRA.idle.mult * 100)}%`,
-        x.idle ? `${idleH}시간 동안 얻은 경험치 · 골드의 ${Math.round(AD_EXTRA.idle.mult * 100)}%를 더: 경험치 +${Math.round(x.idle.xp * AD_EXTRA.idle.mult).toLocaleString('ko-KR')} · 골드 +${Math.round(x.idle.coins * AD_EXTRA.idle.mult).toLocaleString('ko-KR')}` : `${AD_EXTRA.idle.minMin / 60}시간 넘게 앱을 안 열었다가 열면 생겨요 (하루 ${AD_EXTRA.idle.perDay}번)`,
+      ${row(uiIcon('slime', 2), `자리 비운 동안 사냥 +${Math.round(iMult * 100)}%`,
+        x.idle ? `${idleH}시간 동안 얻은 경험치 · 골드의 ${Math.round(iMult * 100)}%를 더: 경험치 +${Math.round(x.idle.xp * iMult).toLocaleString('ko-KR')} · 골드 +${Math.round(x.idle.coins * iMult).toLocaleString('ko-KR')}${early}` : `${AD_EXTRA.idle.minMin / 60}시간 넘게 앱을 안 열었다가 열면 생겨요 (하루 ${AD_EXTRA.idle.perDay}번)`,
         '더 받기', 'ad/idle', Boolean(x.idle))}
       ${row(uiIcon('ticket', 2), '레이드 입장권 +1',
         x.raidFull ? '입장권이 가득 차 있어요' : `하루 ${AD_EXTRA.raid.perDay}번 · 지금 ${state.raid.tickets}장`,

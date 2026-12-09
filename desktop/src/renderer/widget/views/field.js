@@ -1,5 +1,5 @@
 // 사냥터 (모험 › 사냥터): 지금 단계 · 처치 수 · 몬스터 · 필드 보스 · 보상표. 용사는 필드에서 늘 사냥한다
-import { RARITIES, RARITY_ORDER, AD_EXTRA } from '../../../core/constants.js';
+import { RARITIES, RARITY_ORDER, AD_EXTRA, adBoostPct } from '../../../core/constants.js';
 import {
   FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, fieldProgress,
 } from '../../../core/field-stages.js';
@@ -65,8 +65,9 @@ function boostLine(ctx) {
   const s = ctx.state;
   const min = Math.max(0, Math.ceil((((s.adx && s.adx.boostUntil) || 0) - Date.now()) / 60000));
   const left = AD_EXTRA.boost.perDay - ((s.daily && s.daily.adBoost) || 0);
-  const cut = AD_EXTRA.boost.minutes * AD_EXTRA.boost.xp * left;
-  if (min > 0) return `<br><span class="field-boost">사냥 부스터 ${min}분 남음</span> <span class="muted small">경험치 · 장비 · 룬 드롭 +${Math.round(AD_EXTRA.boost.xp * 100)}%</span>`;
+  const pct = adBoostPct(s.hero.level);
+  const cut = AD_EXTRA.boost.minutes * pct * left;
+  if (min > 0) return `<br><span class="field-boost">사냥 부스터 ${min}분 남음</span> <span class="muted small">경험치 · 장비 · 룬 드롭 +${Math.round(pct * 100)}%</span>`;
   if (left <= 0) return '';
   return `<br><span class="muted small">${uiIcon('sword', 1)} 광고 사냥 부스터 ${left}번을 모두 켜면 사냥 ${span(cut * 60)} 몫의 경험치를 더 받아요 (용사 › 상점)</span>`;
 }
@@ -141,6 +142,8 @@ export const fieldView = {
   },
   // 처치 수: 필드가 보고할 때마다 숫자 · 막대만 1초마다 바꾼다
   afterRender(el, ctx) {
+    // 같은 화면을 다시 그릴 때마다 타이머가 쌓이지 않게 앞의 것을 먼저 끈다
+    clearInterval(timer);
     timer = setInterval(() => {
       if (!el.isConnected || !el.querySelector('[data-field-status]')) { clearInterval(timer); return; }
       const fs = el.querySelector('[data-field-status]');

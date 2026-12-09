@@ -536,7 +536,7 @@ test('보상형 광고: 하루 7번 (골드 5 · 보석 조각 · 달력조각 1
   assert.ok(act(s, 'ad/reward', {}, NOW + 86400e3).events.some((e) => e.source === 'ad'));
 });
 
-test('광고 보상 상자: Lv40부터 2단계, Lv90부터 3단계(장비 2개 · 희귀 이상)', () => {
+test('광고 보상 상자: Lv40부터 2단계, Lv90부터 3단계(장비 3개 · 희귀 이상)', () => {
   assert.equal(adChestFor(1).tier, 1);
   assert.equal(adChestFor(39).tier, 1);
   assert.equal(adChestFor(40).tier, 2);
@@ -547,7 +547,7 @@ test('광고 보상 상자: Lv40부터 2단계, Lv90부터 3단계(장비 2개 �
   let c = null;
   for (let i = 0; i < 7; i++) { const r = act(s, 'ad/reward', {}); s = r.state; c = r.events.find((e) => e.type === 'adChest') || c; }
   assert.equal(c.tier, 3);
-  assert.equal(c.items.length, 2);
+  assert.equal(c.items.length, 3);
   assert.ok(c.items.every((it) => ['rare', 'epic', 'legendary'].includes(it.rarity)));
   assert.equal(c.runes.length, 2);
 });

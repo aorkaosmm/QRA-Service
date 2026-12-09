@@ -1977,3 +1977,25 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .btn.pass-tag { background: #3a2406; color: var(--ps-gold, #ffd447); }
 @media (max-width: 380px) { .ps-board { grid-template-columns: repeat(5, minmax(0, 1fr)); } .ps-title { font-size: 19px; } }
 @media (prefers-reduced-motion: reduce) { .pass-view * { animation: none !important; } }
+
+/* ── 달력 터치 효과 (꾸미기 › 터치) ─────────────────────── */
+.cfx { position: fixed; z-index: 9999; width: 0; height: 0; pointer-events: none; }
+.cfx > span { position: absolute; left: 0; top: 0; display: grid; place-items: center; transform: translate(-50%, -50%); animation: cfx-fly .8s steps(8) both; }
+.cfx img { image-rendering: pixelated; display: block; }
+.cfx .px-dot { display: block; width: 4px; height: 4px; background: var(--c); box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+@keyframes cfx-fly {
+  0% { transform: translate(-50%, -50%) scale(.4); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--r)) scale(1); opacity: 0; }
+}
+.cfx-stamp > span { animation: cfx-stamp .8s steps(6) both; }
+@keyframes cfx-stamp { 0% { transform: translate(-50%, -50%) scale(2.2) rotate(var(--r)); opacity: 0; } 25% { transform: translate(-50%, -50%) scale(1) rotate(var(--r)); opacity: .95; } 80% { opacity: .9; } 100% { transform: translate(-50%, -50%) scale(1) rotate(var(--r)); opacity: 0; } }
+.cfx-slime > span { animation: cfx-boing .8s steps(8) both; }
+@keyframes cfx-boing { 0% { transform: translate(-50%, -20%) scale(1.4, .5); opacity: 0; } 30% { transform: translate(-50%, -110%) scale(.8, 1.25); opacity: 1; } 60% { transform: translate(-50%, -60%) scale(1.2, .85); } 100% { transform: translate(-50%, -140%) scale(1); opacity: 0; } }
+.cfx-ring { display: block; width: 8px; height: 8px; border: 3px solid; border-color: #ff5c6c #ffd447 #6fdc8c #4aa8ff; animation: cfx-ring .8s steps(8) both; }
+.cfx-ring.r2 { border-color: #b46cff #ff5c6c #ffd447 #6fdc8c; animation-delay: .12s; }
+.cfx-rainbow > span { animation: none; }
+@keyframes cfx-ring { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(7); opacity: 0; } }
+.dc-sw.sw-click { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1; background: var(--panel-2); cursor: pointer; }
+.dc-sw.sw-click b { font-family: var(--font); font-size: 18px; color: var(--text); }
+.dc-sw.sw-click small { font-size: 9px; color: var(--muted); }

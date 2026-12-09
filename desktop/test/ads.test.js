@@ -20,8 +20,9 @@ test('사냥 부스터: 하루 4번, 30분씩 이어 붙고 그동안 사냥 경
   assert.throws(() => act(s, 'ad/boost', {}), /하루 4번/);
   // 같은 1시간: 부스터 켠 쪽이 경험치를 더 받는다 (레벨 1 고정 비교를 위해 총 경험치로 본다)
   const xpOf = (st) => st.hero.level * 1e6 + st.hero.xp;
-  const plain = act(fresh(), 'ad/reward', {}, NOW + HOUR).state; // 아무 동작으로 정산
-  let b = act(fresh(), 'ad/boost', {}).state;
+  const lv90 = () => { const f = fresh(); f.hero.level = AD_EXTRA.earlyLv; return f; }; // Lv90부터 효과 그대로
+  const plain = act(lv90(), 'ad/reward', {}, NOW + HOUR).state; // 아무 동작으로 정산
+  let b = act(lv90(), 'ad/boost', {}).state;
   b = act(b, 'ad/boost', {}).state;
   b = act(b, 'ad/reward', {}, NOW + HOUR).state;
   assert.ok(xpOf(b) > xpOf(plain), '부스터 1시간 경험치가 더 많다');
@@ -39,7 +40,7 @@ test('밤사이 사냥 보상 +50%: 4시간 넘게 비운 뒤 한 번, 경험치
   assert.ok(it && it.min >= AD_EXTRA.idle.minMin && it.xp > 0);
   const gold0 = s.hero.gold;
   const r = act(s, 'ad/idle', {}, NOW + 9 * HOUR);
-  assert.equal(r.state.hero.gold, gold0 + Math.round(it.coins * AD_EXTRA.idle.mult));
+  assert.equal(r.state.hero.gold, gold0 + Math.round(it.coins * AD_EXTRA.idle.mult * (s.hero.level < AD_EXTRA.earlyLv ? AD_EXTRA.earlyScale : 1)));
   assert.equal(r.state.adx.idle, null);
   assert.throws(() => act(r.state, 'ad/idle', {}, NOW + 9 * HOUR), /보상이 없어요/);
 });

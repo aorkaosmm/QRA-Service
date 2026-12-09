@@ -25,6 +25,7 @@ export const DECO_CATS = [
   { key: 'text', label: '글색', short: '글색' },
   { key: 'marker', label: '싸인펜 강도', short: '싸인펜' },
   { key: 'markerColor', label: '싸인펜 색', short: '펜 색' },
+  { key: 'click', label: '달력 터치 효과', short: '터치' },
 ];
 
 /**
@@ -34,7 +35,7 @@ export const DECO_CATS = [
 export const DECO_THEMES = [
   { id: 'basic', name: '기본', price: 0, desc: '앱 테마(다크 · 라이트)를 그대로 따라요' },
   {
-    id: 'kraft', name: '크래프트지', price: 14, light: true, desc: '누런 종이 결이 보이는 다이어리',
+    id: 'kraft', name: '크래프트지', price: 12, light: true, desc: '누런 종이 결이 보이는 다이어리',
     bg: '#d8b98a',
     pattern: [
       'repeating-linear-gradient(32deg, rgba(110,72,30,.07) 0 1px, transparent 1px 7px)',
@@ -43,7 +44,7 @@ export const DECO_THEMES = [
     c: { panel: '#ead3ac', panel2: '#e0c395', line: '#a47e4f', soft: '#c9a574', text: '#3b2814', muted: '#6e5233', faint: '#94754e', accent: '#9a4f1c', accentInk: '#fff4e2', sun: '#b3372b', sat: '#2d5f9a', select: '#f4e0bd', ink: '#3b2814' },
   },
   {
-    id: 'grid', name: '모눈종이', price: 14, light: true, desc: '파란 모눈이 깔린 공책',
+    id: 'grid', name: '모눈종이', price: 12, light: true, desc: '파란 모눈이 깔린 공책',
     bg: '#f8f8f2',
     pattern: [
       'linear-gradient(90deg, rgba(47,111,208,.11) 1px, transparent 1px) 0 0 / 10px 10px',
@@ -54,7 +55,7 @@ export const DECO_THEMES = [
     c: { panel: '#ffffff', panel2: '#eef3fa', line: '#b3c6de', soft: '#d9e4f1', text: '#1f2a3a', muted: '#5b6b80', faint: '#93a1b4', accent: '#2f6fd0', accentInk: '#ffffff', sun: '#d8424f', sat: '#2f6fd0', select: '#e2ecfb', ink: '#1f2a3a' },
   },
   {
-    id: 'sakura', name: '벚꽃', price: 20, light: true, desc: '분홍 꽃잎이 흩날리는 봄',
+    id: 'sakura', name: '벚꽃', price: 17, light: true, desc: '분홍 꽃잎이 흩날리는 봄',
     bg: '#fde9ef',
     pattern: [
       'radial-gradient(ellipse 4px 3px at 30% 30%, rgba(240,140,170,.55) 98%, transparent) 0 0 / 46px 46px',
@@ -64,7 +65,7 @@ export const DECO_THEMES = [
     c: { panel: '#fff6f8', panel2: '#fbe1e8', line: '#e2a2b6', soft: '#f3cbd6', text: '#4a2a35', muted: '#8a5a69', faint: '#b98d9b', accent: '#de5f88', accentInk: '#ffffff', sun: '#d93a5f', sat: '#4f7fd6', select: '#ffd9e4', ink: '#4a2a35' },
   },
   {
-    id: 'snow', name: '눈꽃', price: 20, light: true, desc: '하얀 눈송이가 내리는 겨울',
+    id: 'snow', name: '눈꽃', price: 17, light: true, desc: '하얀 눈송이가 내리는 겨울',
     bg: '#eaf3fd',
     pattern: [
       'radial-gradient(circle at 50% 50%, rgba(255,255,255,.95) 1.6px, transparent 2.2px) 0 0 / 28px 28px',
@@ -74,7 +75,7 @@ export const DECO_THEMES = [
     c: { panel: '#ffffff', panel2: '#e1edfa', line: '#a6c3e6', soft: '#d2e2f4', text: '#1d3350', muted: '#57749a', faint: '#93abc8', accent: '#3489dc', accentInk: '#ffffff', sun: '#e0465a', sat: '#2f7de1', select: '#d8e8fd', ink: '#1d3350' },
   },
   {
-    id: 'ocean', name: '바다', price: 20, light: false, desc: '물결이 일렁이는 깊은 바다',
+    id: 'ocean', name: '바다', price: 17, light: false, desc: '물결이 일렁이는 깊은 바다',
     bg: '#0c2a46',
     pattern: [
       'radial-gradient(ellipse 14px 5px at 50% 100%, transparent 70%, rgba(120,200,255,.13) 72% 86%, transparent 88%) 0 0 / 28px 12px',
@@ -83,7 +84,7 @@ export const DECO_THEMES = [
     c: { panel: '#123a5e', panel2: '#194771', line: '#2f6a9c', soft: '#1e4f7b', text: '#e6f4ff', muted: '#9cc3e0', faint: '#6c93b3', accent: '#5fd4ff', accentInk: '#06233a', sun: '#ff8392', sat: '#8fc7ff', select: '#1f5a8a', ink: '#061829' },
   },
   {
-    id: 'forest', name: '숲', price: 20, light: false, desc: '나뭇잎이 쌓인 고요한 숲',
+    id: 'forest', name: '숲', price: 17, light: false, desc: '나뭇잎이 쌓인 고요한 숲',
     bg: '#13251a',
     pattern: [
       'radial-gradient(ellipse 5px 2.5px at 50% 50%, rgba(120,190,110,.22) 98%, transparent) 0 0 / 30px 26px',
@@ -92,7 +93,7 @@ export const DECO_THEMES = [
     c: { panel: '#1b3323', panel2: '#23412d', line: '#3d6b47', soft: '#2a4a33', text: '#e8f5e4', muted: '#a9c9a5', faint: '#74937a', accent: '#8fdc6a', accentInk: '#10240f', sun: '#ff8a7a', sat: '#8ec5ff', select: '#2c5a38', ink: '#0a140d' },
   },
   {
-    id: 'sunset', name: '노을', price: 26, light: false, desc: '보랏빛에서 주홍으로 물드는 저녁',
+    id: 'sunset', name: '노을', price: 22, light: false, desc: '보랏빛에서 주홍으로 물드는 저녁',
     bg: '#40204f',
     pattern: [
       'linear-gradient(180deg, rgba(34,20,66,.9) 0%, rgba(120,44,92,.55) 55%, rgba(196,92,58,.6) 100%)',
@@ -100,7 +101,7 @@ export const DECO_THEMES = [
     c: { panel: '#3d2451', panel2: '#4a2b5e', line: '#8a4f7a', soft: '#5a3466', text: '#fff1e6', muted: '#e5bcc4', faint: '#ad8799', accent: '#ffb35c', accentInk: '#3a1500', sun: '#ff8a8a', sat: '#a6c4ff', select: '#5c3068', ink: '#1a0e22' },
   },
   {
-    id: 'night', name: '밤하늘', price: 26, light: false, desc: '별이 반짝이는 남색 밤',
+    id: 'night', name: '밤하늘', price: 22, light: false, desc: '별이 반짝이는 남색 밤',
     bg: '#0e0f2e',
     pattern: [
       'radial-gradient(circle at 50% 50%, rgba(255,255,255,.95) 0.8px, transparent 1.4px) 0 0 / 23px 23px',
@@ -110,7 +111,7 @@ export const DECO_THEMES = [
     c: { panel: '#181944', panel2: '#212357', line: '#3a3c80', soft: '#292b61', text: '#eef0ff', muted: '#a9acdb', faint: '#7175aa', accent: '#ffd86b', accentInk: '#241a00', sun: '#ff8fa3', sat: '#9ab8ff', select: '#2e3175', ink: '#07081c' },
   },
   {
-    id: 'retro', name: '레트로 게임', price: 32, light: false, desc: '초록 주사선이 흐르는 옛날 모니터',
+    id: 'retro', name: '레트로 게임', price: 28, light: false, desc: '초록 주사선이 흐르는 옛날 모니터',
     bg: '#0a120a',
     pattern: [
       'repeating-linear-gradient(180deg, rgba(125,255,107,.06) 0 1px, transparent 1px 3px)',
@@ -119,7 +120,7 @@ export const DECO_THEMES = [
     c: { panel: '#0f1f0f', panel2: '#162e16', line: '#2f6b2f', soft: '#1f421f', text: '#b8ffb0', muted: '#6fcf6a', faint: '#4a8f47', accent: '#7dff6b', accentInk: '#052005', sun: '#ff6b6b', sat: '#6bd3ff', select: '#1d4a1d', ink: '#031003' },
   },
   {
-    id: 'royal', name: '황금 궁전', price: 40, light: false, desc: '금빛 격자무늬가 새겨진 왕실 달력',
+    id: 'royal', name: '황금 궁전', price: 35, light: false, desc: '금빛 격자무늬가 새겨진 왕실 달력',
     bg: '#1c0e1f',
     pattern: [
       'repeating-linear-gradient(45deg, rgba(212,165,58,.16) 0 1px, transparent 1px 14px)',
@@ -145,16 +146,16 @@ export const DECO_THEMES = [
  */
 export const DECO_FONTS = [
   { id: 'galmuri', name: '갈무리 (기본)', price: 0, desc: '게임 기본 도트 글꼴', family: null, scale: 1 },
-  { id: 'condensed', name: '갈무리 좁은꼴', price: 8, desc: '폭이 좁아 긴 일정도 한눈에', family: 'Galmuri11 Condensed', file: 'Galmuri11-Condensed.woff2', scale: 1 },
-  { id: 'mono', name: '갈무리 모노', price: 9, desc: '글자 폭이 모두 같은 도트 글꼴', family: 'GalmuriMono11', file: 'GalmuriMono11.woff2', scale: 1 },
-  { id: 'big', name: '갈무리 큰 도트', price: 10, desc: '크고 또렷한 14px 도트', family: 'Galmuri14', file: 'Galmuri14.woff2', scale: 1.17, bar: 1 },
-  { id: 'singleday', name: '싱글데이', price: 13, desc: '하트가 콕콕 박힌 귀여운 글씨', family: 'Single Day', file: 'SingleDay.woff2', scale: 1.08 },
-  { id: 'dongle', name: '동글', price: 13, desc: '동글동글 말랑한 글씨', family: 'Dongle', file: 'Dongle.woff2', scale: 1.6 },
-  { id: 'gaegu', name: '개구', price: 16, desc: '장난스러운 손글씨', family: 'Gaegu', file: 'Gaegu.woff2', scale: 1.17 },
-  { id: 'poorstory', name: '푸어스토리', price: 16, desc: '삐뚤빼뚤 일기장 글씨', family: 'Poor Story', file: 'PoorStory.woff2', scale: 1.08 },
-  { id: 'nanumpen', name: '나눔손글씨 펜', price: 19, desc: '볼펜으로 슥슥 쓴 손글씨', family: 'Nanum Pen Script', file: 'NanumPenScript.woff2', scale: 1.42 },
-  { id: 'gamja', name: '감자꽃', price: 22, desc: '포근한 연필 손글씨', family: 'Gamja Flower', file: 'GamjaFlower.woff2', scale: 1.1 },
-  { id: 'himelody', name: '하이멜로디', price: 22, desc: '또박또박 다정한 손글씨', family: 'Hi Melody', file: 'HiMelody.woff2', scale: 1.17 },
+  { id: 'condensed', name: '갈무리 좁은꼴', price: 7, desc: '폭이 좁아 긴 일정도 한눈에', family: 'Galmuri11 Condensed', file: 'Galmuri11-Condensed.woff2', scale: 1 },
+  { id: 'mono', name: '갈무리 모노', price: 8, desc: '글자 폭이 모두 같은 도트 글꼴', family: 'GalmuriMono11', file: 'GalmuriMono11.woff2', scale: 1 },
+  { id: 'big', name: '갈무리 큰 도트', price: 9, desc: '크고 또렷한 14px 도트', family: 'Galmuri14', file: 'Galmuri14.woff2', scale: 1.17, bar: 1 },
+  { id: 'singleday', name: '싱글데이', price: 11, desc: '하트가 콕콕 박힌 귀여운 글씨', family: 'Single Day', file: 'SingleDay.woff2', scale: 1.08 },
+  { id: 'dongle', name: '동글', price: 11, desc: '동글동글 말랑한 글씨', family: 'Dongle', file: 'Dongle.woff2', scale: 1.6 },
+  { id: 'gaegu', name: '개구', price: 13, desc: '장난스러운 손글씨', family: 'Gaegu', file: 'Gaegu.woff2', scale: 1.17 },
+  { id: 'poorstory', name: '푸어스토리', price: 13, desc: '삐뚤빼뚤 일기장 글씨', family: 'Poor Story', file: 'PoorStory.woff2', scale: 1.08 },
+  { id: 'nanumpen', name: '나눔손글씨 펜', price: 16, desc: '볼펜으로 슥슥 쓴 손글씨', family: 'Nanum Pen Script', file: 'NanumPenScript.woff2', scale: 1.42 },
+  { id: 'gamja', name: '감자꽃', price: 18, desc: '포근한 연필 손글씨', family: 'Gamja Flower', file: 'GamjaFlower.woff2', scale: 1.1 },
+  { id: 'himelody', name: '하이멜로디', price: 19, desc: '또박또박 다정한 손글씨', family: 'Hi Melody', file: 'HiMelody.woff2', scale: 1.17 },
   { id: 'passdohyeon', name: '도현', price: 0, limited: true, desc: '캘린더 패스 30일 개근 한정 · 굵고 반듯한 제목 글씨', family: 'Do Hyeon', file: 'DoHyeon-Regular.woff2', scale: 1.1 },
 ];
 
@@ -183,10 +184,10 @@ export const DECO_TEXTS = [
  */
 export const DECO_MARKERS = [
   { id: 'none', name: '없음', price: 0, h: 0, a: 0, desc: '싸인펜을 칠하지 않아요' },
-  { id: 'soft', name: '살짝', price: 6, h: 40, a: 0.45, desc: '글자 아래만 살짝' },
-  { id: 'mid', name: '보통', price: 9, h: 60, a: 0.55, desc: '글자 반쯤 쓱' },
-  { id: 'bold', name: '진하게', price: 12, h: 84, a: 0.7, desc: '글자를 거의 다 덮게 진하게' },
-  { id: 'heavy', name: '꾹꾹', price: 16, h: 100, a: 0.78, twice: true, desc: '두 번 꾹꾹 덧칠' },
+  { id: 'soft', name: '살짝', price: 5, h: 40, a: 0.45, desc: '글자 아래만 살짝' },
+  { id: 'mid', name: '보통', price: 8, h: 60, a: 0.55, desc: '글자 반쯤 쓱' },
+  { id: 'bold', name: '진하게', price: 10, h: 84, a: 0.7, desc: '글자를 거의 다 덮게 진하게' },
+  { id: 'heavy', name: '꾹꾹', price: 14, h: 100, a: 0.78, twice: true, desc: '두 번 꾹꾹 덧칠' },
 ];
 export const MARKER_DARK_MUL = 0.7;
 
@@ -205,12 +206,28 @@ export const DECO_MARKER_COLORS = [
   { id: 'passmint', name: '오로라 민트', price: 0, limited: true, c: '#5ef2c6' },
 ];
 
+
+/** 달력 터치 효과: 날짜를 누르면 그 자리에서 터지는 도트 효과 (renderer/widget/click-fx.js) */
+export const DECO_CLICKS = [
+  { id: 'none', name: '없음', price: 0, desc: '효과 없이 조용히' },
+  { id: 'sparkle', name: '반짝 별', price: 4, desc: '노란 별이 톡톡 튀어요' },
+  { id: 'heart', name: '하트 뿅', price: 5, desc: '하트가 뿅뿅 떠올라요' },
+  { id: 'petal', name: '벚꽃 잎', price: 6, desc: '분홍 꽃잎이 살랑 떨어져요' },
+  { id: 'stamp', name: '도장 쾅', price: 6, desc: '빨간 도장이 쾅 찍혀요' },
+  { id: 'coin', name: '동전 짤랑', price: 7, desc: '금화가 짤랑 튀어 올라요' },
+  { id: 'snow', name: '눈송이', price: 7, desc: '하얀 눈이 사르르 흩날려요' },
+  { id: 'slime', name: '슬라임 통통', price: 8, desc: '슬라임이 통통 튀어나와요' },
+  { id: 'firework', name: '불꽃놀이', price: 9, desc: '알록달록 폭죽이 펑' },
+  { id: 'rainbow', name: '무지개 물결', price: 10, desc: '무지개 고리가 퍼져 나가요' },
+];
+
 export const DECO_ITEMS = {
   theme: DECO_THEMES,
   font: DECO_FONTS,
   text: DECO_TEXTS,
   marker: DECO_MARKERS,
   markerColor: DECO_MARKER_COLORS,
+  click: DECO_CLICKS,
 };
 
 /** 처음 쓰는 꾸미기 (각 분류의 첫 항목 = 무료 기본) */

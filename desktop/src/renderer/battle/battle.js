@@ -354,6 +354,8 @@ function textSprite(text, color, scale = 1) {
   plot(color, 0, 0);
   if (textCache.size > 300) textCache.clear();
   textCache.set(key, c);
+  // 피해 숫자는 끝없이 달라지므로 오래된 글자 그림은 버린다
+  if (textCache.size > 400) textCache.delete(textCache.keys().next().value);
   return c;
 }
 

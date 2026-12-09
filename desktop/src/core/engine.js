@@ -6,7 +6,7 @@ import {
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
   GEM_DROP_RATE,
-  questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA,
+  questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA, adExtraScale,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
@@ -560,7 +560,8 @@ const HANDLERS = {
     s.daily.adIdle = (s.daily.adIdle || 0) + 1;
     s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
     s.adx.idle = null;
-    grant(s, c, { xp: Math.round(it.xp * AD_EXTRA.idle.mult), gold: Math.round(it.coins * AD_EXTRA.idle.mult), source: 'ad', title: `자리 비운 ${Math.floor(it.min / 60)}시간 사냥 보상 +${Math.round(AD_EXTRA.idle.mult * 100)}%` });
+    const mult = AD_EXTRA.idle.mult * adExtraScale(s.hero.level);
+    grant(s, c, { xp: Math.round(it.xp * mult), gold: Math.round(it.coins * mult), source: 'ad', title: `자리 비운 ${Math.floor(it.min / 60)}시간 사냥 보상 +${Math.round(mult * 100)}%` });
   },
   /* 레이드 입장권 광고 (하루 1번) */
   'ad/raidTicket'(s, p, c) {
@@ -853,7 +854,7 @@ const HANDLERS = {
       const extra = Math.floor(fieldKills - kpm * (visSec / 60));
       if (extra > 0) {
         const boosted = c.now < (s.adx.boostUntil || 0);
-        const acc = { kills: 0, coins: 0, loot: [], sold: 0, xpMul: boosted ? 1 + AD_EXTRA.boost.xp : 1, dropMul: boosted ? 1 + AD_EXTRA.boost.drop : 1 };
+        const acc = { kills: 0, coins: 0, loot: [], sold: 0, xpMul: boosted ? 1 + AD_EXTRA.boost.xp * adExtraScale(s.hero.level) : 1, dropMul: boosted ? 1 + AD_EXTRA.boost.drop * adExtraScale(s.hero.level) : 1 };
         creditFieldKills(s, c, extra, acc);
         fieldLootEvent(s, c, acc);
       }
@@ -1817,8 +1818,8 @@ function accrueField(s, c) {
     // 사냥 부스터가 켜져 있던 몫만큼 경험치 · 드롭이 늘어난다
     const on = Math.max(0, Math.min(t0 + m * 60000, s.adx.boostUntil || 0) - t0) / (m * 60000);
     t0 += m * 60000;
-    acc.xpMul = 1 + AD_EXTRA.boost.xp * on;
-    acc.dropMul = 1 + AD_EXTRA.boost.drop * on;
+    acc.xpMul = 1 + AD_EXTRA.boost.xp * adExtraScale(s.hero.level) * on;
+    acc.dropMul = 1 + AD_EXTRA.boost.drop * adExtraScale(s.hero.level) * on;
     const kpm = killsPerMinuteByDamage(heroStats(s), fieldStage(f.stage).monsters).byDamage;
     const raw = kpm * m + (f.killFrac || 0);
     const k = Math.floor(raw);

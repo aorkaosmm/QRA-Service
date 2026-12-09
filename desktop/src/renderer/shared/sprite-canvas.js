@@ -12,8 +12,15 @@ import { GEMS, GEM_ORDER } from '../../core/constants.js';
 import { itemArt, itemArtKey, ART, wornKey } from '../../shared/item-art.js';
 import { setFxParts, setFxOutline } from '../../shared/set-fx.js';
 
-const canvasCache = new Map();
-const urlCache = new Map();
+/** 크기 제한이 있는 캐시: 넘치면 가장 먼저 넣은 것부터 버린다 (오래 켜 두는 위젯 · 필드에서 메모리가 계속 늘지 않게) */
+function capped(max) {
+  const m = new Map();
+  const set = m.set.bind(m);
+  m.set = (k, v) => { set(k, v); if (m.size > max) m.delete(m.keys().next().value); return m; };
+  return m;
+}
+const canvasCache = capped(2500);
+const urlCache = capped(4000);
 
 function toCanvas(img) {
   const c = document.createElement('canvas');

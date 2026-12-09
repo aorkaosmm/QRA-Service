@@ -7,6 +7,7 @@ import { uiIcon, gemIcon, catIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
 import { decoLook, styleOf, markText } from '../deco-look.js';
+import { clickFx } from '../click-fx.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const catOf = (key) => DECO_CATS.find((c) => c.key === key);
@@ -107,6 +108,9 @@ function swatch(ctx, cat, it) {
   if (cat === 'font') {
     return `<div class="dc-sw sw-font" style="${it.family ? `font-family:'${it.family}', var(--font);font-size:${Math.round(13 * it.scale)}px` : ''}">가나다 Aa 12</div>`;
   }
+  if (cat === 'click') {
+    return `<div class="dc-sw sw-click"><b>16</b><small>${it.id === 'none' ? '효과 없음' : '눌러 보기'}</small></div>`;
+  }
   if (cat === 'text') {
     const look = decoLook({ text: it.id });
     return `<div class="dc-sw sw-line ${look.cls.join(' ')}" style="${styleOf(look.vars)}"><span class="q-title">${markText('오늘의 일정')}</span></div>`;
@@ -172,6 +176,7 @@ export const decoActions = {
   'deco-try': (el, ctx) => {
     const v = dv(ctx);
     const { cat, id } = el.dataset;
+    if (cat === 'click') clickFx(id, el.querySelector('.dc-sw') || el);
     v.try = ctx.state.deco.use[cat] === id || (v.try && v.try.cat === cat && v.try.id === id) ? null : { cat, id };
     ctx.rerender(true);
   },

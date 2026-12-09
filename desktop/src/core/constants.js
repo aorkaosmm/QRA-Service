@@ -74,7 +74,7 @@ export const AD_REWARD = { perDay: 7, goldBase: 100, goldPerStage: 100, gems: 5,
 export const AD_CHESTS = [
   { tier: 1, minLv: 1, name: '광고 보물 상자', kind: 'wood', items: 1, weights: AD_CHEST_WEIGHTS, gold: 1000, gems: 3, runeChance: 0.5, runes: 1 },
   { tier: 2, minLv: 40, name: '빛나는 광고 상자', kind: 'gold', items: 1, weights: { uncommon: 35, rare: 48, epic: 15, legendary: 2 }, gold: 3000, gems: 5, runeChance: 1, runes: 1 },
-  { tier: 3, minLv: 90, name: '전설의 광고 상자', kind: 'raid', items: 2, weights: { rare: 50, epic: 42, legendary: 8 }, gold: 8000, gems: 8, runeChance: 1, runes: 2 },
+  { tier: 3, minLv: 90, name: '전설의 광고 상자', kind: 'raid', items: 3, weights: { rare: 50, epic: 42, legendary: 8 }, gold: 8000, gems: 8, runeChance: 1, runes: 2 },
 ];
 /**
  * 광고 보상 7단계 말고 따로 보는 광고 (모두 사용자가 버튼을 눌러야 시작)
@@ -89,7 +89,13 @@ export const AD_EXTRA = {
   raid: { perDay: 1 },
   chest: { perDay: 2 },
   streak: { everyDays: 7 },
+  // 3차 전직(Lv90) 전에는 부스터 · 비운 동안 보상 효과 절반 (초반 레벨업이 광고로 너무 빨라지지 않게)
+  earlyLv: 90, earlyScale: 0.5,
 };
+/** 광고 부스터 · 비운 동안 보상 배율 (레벨별) */
+export const adExtraScale = (level) => ((level || 1) < AD_EXTRA.earlyLv ? AD_EXTRA.earlyScale : 1);
+export const adBoostPct = (level) => AD_EXTRA.boost.xp * adExtraScale(level);
+export const adIdleMult = (level) => AD_EXTRA.idle.mult * adExtraScale(level);
 export const adChestFor = (level) => [...AD_CHESTS].reverse().find((c) => (level || 1) >= c.minLv) || AD_CHESTS[0];
 
 /** 전투(작업표시줄) 관련 */

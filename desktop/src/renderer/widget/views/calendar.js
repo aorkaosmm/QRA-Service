@@ -9,6 +9,7 @@ import { addDays, formatKo, parseKey } from '../../../core/dates.js';
 import { holidayName as holName } from '../../../core/holidays.js';
 import { uiIcon, catIcon } from '../../shared/sprite-canvas.js';
 import { esc, openModal } from '../ui.js';
+import { clickFx } from '../click-fx.js';
 import { taskRow, dailyRow, rowActions } from './rows.js';
 import { openTaskForm, openDailyForm } from '../forms.js';
 import { markText, paintDeco } from '../deco-look.js';
@@ -108,7 +109,10 @@ export const calendarView = {
 
   actions: {
     // 날짜 칸(빈 곳 · 날짜 숫자): 빈 날이면 바로 추가 창, 일정이 있으면 그날 목록 창
-    'select-day': (el, ctx) => openDay(ctx, el.dataset.day),
+    'select-day': (el, ctx, e) => {
+      clickFx(ctx.state.deco && ctx.state.deco.use.click, e && Number.isFinite(e.clientX) && e.clientX ? { x: e.clientX, y: e.clientY } : el);
+      openDay(ctx, el.dataset.day);
+    },
     // +N 더보기: 그날 목록 창
     'day-list': (el, ctx) => {
       selectDay(ctx, el.dataset.day);
@@ -116,6 +120,7 @@ export const calendarView = {
     },
     // 일정 막대: 누른 자리의 날짜를 고르고 그 일정을 바로 연다 (수정 창)
     bar: (el, ctx, e) => {
+      if (e && e.clientX) clickFx(ctx.state.deco && ctx.state.deco.use.click, { x: e.clientX, y: e.clientY });
       const day = dayUnder(el, e);
       if (day) selectDay(ctx, day);
       const task = ctx.state.tasks.find((t) => t.id === el.dataset.id);

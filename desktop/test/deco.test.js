@@ -30,7 +30,7 @@ const rich = () => {
 };
 
 test('꾸미기 상품표: 분류마다 첫 항목은 무료 기본, 나머지는 조각으로 산다', () => {
-  assert.deepEqual(DECO_CATS.map((c) => c.key), ['theme', 'font', 'text', 'marker', 'markerColor']);
+  assert.deepEqual(DECO_CATS.map((c) => c.key), ['theme', 'font', 'text', 'marker', 'markerColor', 'click']);
   for (const { key } of DECO_CATS) {
     const list = DECO_ITEMS[key];
     assert.ok(list.length >= 5, key);
@@ -122,16 +122,16 @@ test('꾸미기 한 벌(분류마다 1개, 평균 가격)은 광고 + 퍼펙트 
   assert.ok(avgSet / withEx >= 19 && avgSet / withEx <= 21);
   // 전부 모으기는 반년 넘게
   assert.ok(DECO_TOTAL_PRICE / withEx > 170, `${DECO_TOTAL_PRICE}개 / 하루 ${withEx}개`);
-  assert.equal(Math.max(...DECO_THEMES.map((t) => t.price)), 40);
+  assert.equal(Math.max(...DECO_THEMES.map((t) => t.price)), 35);
 });
 
 test('사기 · 쓰기: 조각을 내고 바로 쓰고, 산 것끼리 바꿔 쓸 수 있다', () => {
   let s = fresh();
-  assert.throws(() => act(s, 'deco/buy', { cat: 'theme', id: 'kraft' }), /달력조각이 부족해요. \(14개 더 필요\)/);
+  assert.throws(() => act(s, 'deco/buy', { cat: 'theme', id: 'kraft' }), /달력조각이 부족해요. \(12개 더 필요\)/);
   s.deco.pieces = 300;
   let r = act(s, 'deco/buy', { cat: 'theme', id: 'kraft' });
   s = r.state;
-  assert.equal(s.deco.pieces, 286);
+  assert.equal(s.deco.pieces, 288);
   assert.deepEqual(s.deco.owned, ['theme:kraft']);
   assert.equal(s.deco.use.theme, 'kraft');
   assert.deepEqual(r.events, [{ type: 'decoBought', cat: 'theme', id: 'kraft', name: '크래프트지', label: '달력 테마' }]);
@@ -144,12 +144,12 @@ test('사기 · 쓰기: 조각을 내고 바로 쓰고, 산 것끼리 바꿔 쓸
   assert.equal(s.deco.use.theme, 'basic');
   s = act(s, 'deco/use', { cat: 'theme', id: 'kraft' }).state;
   assert.equal(s.deco.use.theme, 'kraft');
-  assert.equal(s.deco.pieces, 286);
+  assert.equal(s.deco.pieces, 288);
   assert.throws(() => act(s, 'deco/use', { cat: 'font', id: 'nanumpen' }), /아직 사지 않은 꾸미기/);
   // 다섯 분류를 하나씩
-  for (const [cat, id] of [['font', 'nanumpen'], ['text', 'blue'], ['marker', 'mid'], ['markerColor', 'pink']]) s = act(s, 'deco/buy', { cat, id }).state;
-  assert.deepEqual(s.deco.use, { theme: 'kraft', font: 'nanumpen', text: 'blue', marker: 'mid', markerColor: 'pink' });
-  assert.equal(s.deco.pieces, 286 - 19 - 4 - 9 - 4);
+  for (const [cat, id] of [['font', 'nanumpen'], ['text', 'blue'], ['marker', 'mid'], ['markerColor', 'pink'], ['click', 'heart']]) s = act(s, 'deco/buy', { cat, id }).state;
+  assert.deepEqual(s.deco.use, { theme: 'kraft', font: 'nanumpen', text: 'blue', marker: 'mid', markerColor: 'pink', click: 'heart' });
+  assert.equal(s.deco.pieces, 288 - 16 - 4 - 8 - 4 - 5);
   assert.ok(decoOwns(s, 'markerColor', 'yellow') && decoOwns(s, 'markerColor', 'pink') && !decoOwns(s, 'markerColor', 'neon'));
 });
 
@@ -190,7 +190,7 @@ test('저장 데이터: 예전 저장은 기본 꾸미기, 모르는 항목 · �
   assert.deepEqual(b.deco, {
     pieces: 12,
     owned: ['theme:kraft', 'marker:mid'],
-    use: { theme: 'kraft', font: 'galmuri', text: 'basic', marker: 'mid', markerColor: 'yellow' },
+    use: { theme: 'kraft', font: 'galmuri', text: 'basic', marker: 'mid', markerColor: 'yellow', click: 'none' },
     limited: {},
   });
   assert.equal(migrate({ ...bad, deco: { pieces: -3 } }, NOW).deco.pieces, 0);
