@@ -116,16 +116,16 @@ test('룬워드는 일반 등급만 · 순서가 다르면 안 된다', () => {
   assert.equal(matchRuneword(s.inventory.find((x) => x.id === white.id)), null);
 });
 
-test('룬 레벨 제한 · 없는 룬 · 빈 홈 없음', () => {
+test('룬 · 룬워드는 레벨 제한 없음 · 없는 룬 · 빈 홈 없음', () => {
   let s = fresh();
   s.hero.level = 5;
   const it = withItem(s);
   s = act(s, 'socket/add', { id: it.id }).state;
   s.runes = { Z: 1 };
-  assert.throws(() => act(s, 'socket/insert', { id: it.id, kind: 'rune', rune: 'Z' }), /레벨 130/);
   assert.throws(() => act(s, 'socket/insert', { id: it.id, kind: 'rune', rune: 'A' }), /없어요/);
+  // Lv5 용사도 Z 룬(예전 Lv130)을 박을 수 있다
+  s = act(s, 'socket/insert', { id: it.id, kind: 'rune', rune: 'Z' }).state;
   s.runes = { A: 2 };
-  s = act(s, 'socket/insert', { id: it.id, kind: 'rune', rune: 'A' }).state;
   assert.throws(() => act(s, 'socket/insert', { id: it.id, kind: 'rune', rune: 'A' }), /빈 홈이 없어요/);
 });
 

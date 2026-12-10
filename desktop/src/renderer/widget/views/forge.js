@@ -2,7 +2,7 @@
 import { RARITIES, SLOTS, SLOT_ORDER, GEMS, GEM_ORDER } from '../../../core/constants.js';
 import {
   SOCKET_MAX, socketsOf, socketCost, socketClearCost, cantAddSocket, RUNES, RUNE_IDS, runeUpgradeCost, nextRune,
-  GEM_TIERS, gemName, gemMods, RUNEWORDS, runewordLevel, runewordsFor, socketMods, socketLabel,
+  GEM_TIERS, gemName, gemMods, RUNEWORDS, runewordsFor, socketMods, socketLabel,
 } from '../../../core/sockets.js';
 import { modText } from '../../../core/mods.js';
 import {
@@ -209,12 +209,12 @@ function socketTab(ctx, it) {
     ${Object.keys(sm).length ? `<div class="small sock-mods">${esc(modsLine(sm))}</div>` : ''}
     ${addCost ? `<div class="fg-act"><span class="small muted">${so.length + 1}번째 홈</span>${costHtml(s, addCost)}<button class="btn gold" data-act="fg-sock-add" ${affordable(s, addCost) ? '' : 'disabled'}>홈 뚫기</button></div>` : `<div class="small muted">${esc(why)}</div>`}
     ${empty ? `<div class="section-title small">빈 홈에 박기 (앞에서부터)</div>
-      <div class="sock-pick">${runes.map((id) => `<button class="sock-opt" data-act="fg-sock-put" data-kind="rune" data-rune="${id}" ${s.hero.level >= RUNES[id].lv ? '' : 'disabled'} title="${esc(modsLine(it.slot === 'weapon' ? RUNES[id].w : RUNES[id].a))} · Lv ${RUNES[id].lv}">${runeChip(id)}<small>×${s.runes[id]}</small></button>`).join('')}
+      <div class="sock-pick">${runes.map((id) => `<button class="sock-opt" data-act="fg-sock-put" data-kind="rune" data-rune="${id}" title="${esc(modsLine(it.slot === 'weapon' ? RUNES[id].w : RUNES[id].a))}">${runeChip(id)}<small>×${s.runes[id]}</small></button>`).join('')}
       ${gems.map(([g, t, n]) => `<button class="sock-opt" data-act="fg-sock-put" data-kind="gem" data-color="${g}" data-tier="${t}" title="${esc(gemName(g, t))} · ${esc(modsLine(gemMods(g, t, it.slot)))}">${gemIcon(g, 1)}<i>${t}</i><small>×${n}</small></button>`).join('')}
       ${runes.length || gems.length ? '' : '<span class="muted small">룬이나 보석이 없어요. 사냥터 · 단계 보스 · 레이드에서 룬을, [룬·보석] 탭에서 보석을 만들 수 있어요.</span>'}</div>` : ''}
     ${filled.length || it.rw ? `<div class="fg-act"><span class="small muted">홈 비우기 (안의 룬 · 보석은 사라져요)</span>${costHtml(s, { gold: socketClearCost(it) })}<button class="btn ghost" data-act="fg-sock-clear" ${s.hero.gold >= socketClearCost(it) ? '' : 'disabled'}>비우기</button></div>` : ''}
     ${it.rarity === 'common' && !it.rw && rws.length ? `<details class="rw-list"><summary class="small">이 장비로 만들 수 있는 룬워드 ${rws.length}개 (홈 수 = 룬 수, 순서대로)</summary>
-      ${rws.map((r) => `<div class="rw-row"><b>${esc(r.name)}</b> ${[...r.runes].map((id) => runeChip(id)).join('')} <small class="muted">Lv ${runewordLevel(r)}</small><div class="small">${esc(modsLine(r.mods))}</div></div>`).join('')}</details>`
+      ${rws.map((r) => `<div class="rw-row"><b>${esc(r.name)}</b> ${[...r.runes].map((id) => runeChip(id)).join('')}<div class="small">${esc(modsLine(r.mods))}</div></div>`).join('')}</details>`
       : it.rarity !== 'common' ? '<div class="muted small">룬워드는 일반(흰색) 장비에만 만들 수 있어요. 이 장비에는 룬 · 보석 옵션만 붙어요.</div>' : ''}
   </div>`;
 }
@@ -246,7 +246,7 @@ function runeTab(ctx) {
     <div class="fg-big">보석 <span class="muted small">조각 10 → 보석 · 10 → 상급(실패 ${GEM_TIERS[1].fail * 100}%) · 10 → 완벽한(실패 ${GEM_TIERS[2].fail * 100}%)</span></div>
     ${GEM_ORDER.map(gemRow).join('')}
     <details class="rw-list"><summary class="small">룬워드 도감 (${RUNEWORDS.length}개 · 일반 장비 + 홈 수 = 룬 수)</summary>
-      ${['weapon', 'armor', 'cape'].map((sl) => `<div class="section-title small">${SLOTS[sl].label}</div>${RUNEWORDS.filter((r) => r.slots.includes(sl)).map((r) => `<div class="rw-row"><b>${esc(r.name)}</b> ${[...r.runes].map((id) => runeChip(id)).join('')} <small class="muted">Lv ${runewordLevel(r)}</small><div class="small">${esc(modsLine(r.mods))}</div></div>`).join('')}`).join('')}
+      ${['weapon', 'armor', 'cape'].map((sl) => `<div class="section-title small">${SLOTS[sl].label}</div>${RUNEWORDS.filter((r) => r.slots.includes(sl)).map((r) => `<div class="rw-row"><b>${esc(r.name)}</b> ${[...r.runes].map((id) => runeChip(id)).join('')}<div class="small">${esc(modsLine(r.mods))}</div></div>`).join('')}`).join('')}
     </details>
   </div>`;
 }

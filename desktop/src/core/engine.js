@@ -701,7 +701,6 @@ const HANDLERS = {
       const r = RUNES[p.rune];
       if (!r) throw new ActionError('어떤 룬인지 골라 주세요.');
       if (!(s.runes[r.id] > 0)) throw new ActionError(`${r.name}이(가) 없어요.`);
-      if (s.hero.level < r.lv) throw new ActionError(`${r.name}은(는) 레벨 ${r.lv}부터 박을 수 있어요.`);
       s.runes[r.id] -= 1;
       if (!s.runes[r.id]) delete s.runes[r.id];
       put = { t: 'rune', id: r.id };
