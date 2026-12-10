@@ -163,6 +163,12 @@ export const RUNEWORDS = [
   { id: 'dawnbanner', name: '여명의 군기', runes: 'ADGBHE', slots: W, mods: { atkPct: 35, fire: 25, cold: 20, aspd: 14, crit: 5, onKill: 3 } },
   { id: 'doomsday', name: '종말의 날', runes: 'ZYXWVU', slots: W, mods: { atk: 120, atkPct: 100, skillDmg: 90, multicast: 18, critDmg: 90, boss: 60 } },
   { id: 'laststar', name: '최후의 별', runes: 'ZXYV', slots: W, mods: { atkPct: 75, skillDmg: 75, multicast: 15, crit: 10, critDmg: 70, cdr: 15 } },
+  // 무기 추가 (홈 4 · 5 · 6, 저 · 중 · 고)
+  { id: 'ironvow', name: '강철 맹세', runes: 'BCADE', slots: W, mods: { atkPct: 22, aspd: 10, crit: 3, fire: 10, onKill: 2 } },
+  { id: 'moonblade', name: '달빛 칼날', runes: 'IKJML', slots: W, mods: { atkPct: 40, critDmg: 35, skillDmg: 30, cold: 50, aspd: 12 } },
+  { id: 'starfall', name: '별똥비', runes: 'VWXYU', slots: W, mods: { atk: 100, atkPct: 85, lightning: 220, multicast: 15, critDmg: 75, boss: 50 } },
+  { id: 'ashcrown', name: '잿빛 왕관', runes: 'LMNO', slots: W, mods: { fire: 110, atkPct: 38, crit: 6, boss: 20 } },
+  { id: 'warbanner', name: '전쟁 깃발', runes: 'KLMNOP', slots: W, mods: { atk: 70, atkPct: 60, aspd: 18, crit: 8, critDmg: 50, onKill: 4 } },
   // 갑옷
   { id: 'ward', name: '수호', runes: 'AB', slots: A, mods: { def: 20, hpPct: 10, regen: 0.5 } },
   { id: 'breeze', name: '바람결', runes: 'CG', slots: A, mods: { dodge: 5, move: 10, luck: 10, defPct: 8 } },
@@ -181,9 +187,22 @@ export const RUNEWORDS = [
   // 갑옷 홈 6개 (낮은 단계 · 높은 단계)
   { id: 'pioneer', name: '개척자의 갑옷', runes: 'BAEDGH', slots: A, mods: { hpPct: 30, defPct: 30, def: 60, regen: 2, dodge: 6, move: 10 } },
   { id: 'twilightgods', name: '신들의 황혼', runes: 'ZYXVWP', slots: A, mods: { hpPct: 55, defPct: 55, def: 400, atkPct: 35, multicast: 8, leech: 4, cdr: 12 } },
+  // 갑옷 추가 (홈 4 · 5 · 6, 저 · 중 · 고)
+  { id: 'leathercoat', name: '가죽 외투', runes: 'CBDEF', slots: A, mods: { hpPct: 18, defPct: 18, def: 40, regen: 1, dodge: 4 } },
+  { id: 'knightplate', name: '기사 판금', runes: 'MNLOP', slots: A, mods: { hp: 700, hpPct: 30, defPct: 35, def: 180, onKill: 3 } },
+  { id: 'eclipse', name: '일식의 갑주', runes: 'WVXUY', slots: A, mods: { hpPct: 50, defPct: 50, def: 350, skillDmg: 40, cdr: 12, leech: 3 } },
+  { id: 'bastion', name: '보루', runes: 'OMPN', slots: A, mods: { def: 200, defPct: 35, hpPct: 22, regen: 1.5 } },
+  { id: 'oathguard', name: '서약의 수호', runes: 'JLKNMO', slots: A, mods: { hpPct: 38, defPct: 38, def: 200, dodge: 8, regen: 2, cdr: 6 } },
   // 투구 홈 4개 (낮은 단계 · 높은 단계)
   { id: 'watcheye', name: '파수꾼의 눈', runes: 'CEGH', slots: H, mods: { luck: 12, xp: 8, hpPct: 10, dodge: 4, cdr: 4 } },
   { id: 'crownless', name: '왕관 없는 왕', runes: 'WXYZ', slots: H, mods: { boss: 35, crit: 8, critDmg: 50, cdr: 12, xp: 15 } },
+  { id: 'leafband', name: '잎사귀 띠', runes: 'BD', slots: H, mods: { hpPct: 6, xp: 5, luck: 6 } },
+  { id: 'ironhelm', name: '무쇠 투구', runes: 'NO', slots: H, mods: { def: 120, hpPct: 15, crit: 3 } },
+  { id: 'halo', name: '후광', runes: 'XW', slots: H, mods: { hpPct: 25, cdr: 10, skillDmg: 30, xp: 10 } },
+  { id: 'brightmind', name: '총명', runes: 'ACE', slots: H, mods: { xp: 8, cdr: 3, hpPct: 8, luck: 8 } },
+  { id: 'wolfhelm', name: '늑대 투구', runes: 'MPO', slots: H, mods: { crit: 5, critDmg: 30, hpPct: 18, dodge: 6 } },
+  { id: 'stormcrown', name: '폭풍관', runes: 'UVW', slots: H, mods: { lightning: 120, multicast: 8, cdr: 10, boss: 25 } },
+  { id: 'farsight', name: '천리안', runes: 'KMNL', slots: H, mods: { luckPct: 15, drop: 15, crit: 5, xp: 10, cdr: 6 } },
   // 망토
   { id: 'traveler', name: '여행자', runes: 'AC', slots: C, mods: { move: 10, luck: 8, gold: 10 } },
   { id: 'shade', name: '그늘', runes: 'BG', slots: C, mods: { dodge: 6, hp: 60 } },
@@ -198,6 +217,10 @@ export const RUNEWORDS = [
   // 망토 홈 4개 (낮은 단계 · 높은 단계)
   { id: 'pilgrim', name: '순례자의 망토', runes: 'ACGH', slots: C, mods: { move: 15, dodge: 6, luck: 12, gold: 20, hpPct: 8 } },
   { id: 'galaxy', name: '은하', runes: 'TUYZ', slots: C, mods: { atkPct: 45, skillDmg: 45, multicast: 10, cdr: 12, critDmg: 40 } },
+  { id: 'mossveil', name: '이끼 망토', runes: 'BDF', slots: C, mods: { dodge: 5, move: 10, hp: 80, regen: 0.5 } },
+  { id: 'nightcloak', name: '밤의 장막', runes: 'LNO', slots: C, mods: { dodge: 10, aspd: 10, atkPct: 18, crit: 4 } },
+  { id: 'aurora', name: '오로라', runes: 'VWX', slots: C, mods: { atkPct: 35, skillDmg: 40, multicast: 9, boss: 30 } },
+  { id: 'merchant', name: '상인의 망토', runes: 'JLMO', slots: C, mods: { gold: 40, drop: 20, luckPct: 15, move: 12 } },
 ];
 const RW_BY_ID = new Map(RUNEWORDS.map((r) => [r.id, r]));
 export const runewordById = (id) => RW_BY_ID.get(id) || null;
