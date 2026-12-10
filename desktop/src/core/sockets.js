@@ -1,5 +1,5 @@
 // 홈(소켓) · 룬 · 룬워드 · 보석.
-// - 홈 뚫기: 골드로 장비에 홈을 하나씩 (무기 6 · 갑옷 6 · 투구 4 · 망토 4). 무언가 박힌 뒤에는 더 뚫을 수 없다.
+// - 홈 뚫기: 골드로 장비에 홈을 하나씩 (무기 6 · 갑옷 6 · 투구 4 · 망토 4). 보석만 박혀 있으면 더 뚫을 수 있고, 룬이 박혔거나 룬워드면 더 뚫을 수 없다.
 // - 박기: 빈 홈에 앞에서부터 룬 또는 보석을 하나씩. 홈 수와 룬 순서가 룬워드와 같고 일반 등급 장비면 룬워드 장비가 된다.
 // - 룬: A ~ Z (26종, 뒤로 갈수록 귀하고 강하다). 같은 룬 3개 + 골드 → 다음 룬 (N부터는 보석도 1개).
 // - 보석: 보상으로 받는 것은 보석 조각(s.gems). 조각 10 → 보석, 보석 10 → 상급(실패 10%), 상급 100 → 완벽한 보석(실패 20%). 모두 골드가 든다.
@@ -20,12 +20,16 @@ export const socketsOf = (item) => (item && Array.isArray(item.sockets) ? item.s
 export const emptySockets = (item) => socketsOf(item).filter((x) => !x).length;
 /** 무언가 박혀 있나 */
 export const socketFilled = (item) => socketsOf(item).some(Boolean);
+/** 룬이 박혀 있나 (룬워드는 홈 수가 맞아야 해서, 룬이 있으면 홈을 더 뚫지 않는다) */
+export const socketHasRune = (item) => socketsOf(item).some((x) => x && x.t === 'rune');
+/** 홈 뚫기 비용 배율 (절반) */
+const SOCKET_COST_SCALE = 0.5;
 
 /** n번째(0부터) 홈을 뚫는 골드: 장비 레벨이 높을수록 · 홈이 늘수록 크게 오른다 */
 export function socketCost(item, n = socketsOf(item).length) {
   const base = 1500 + 75 * Math.max(1, item.level || 1);
   const rare = 1 + 0.25 * RARITIES[item.rarity].rank;
-  return Math.round((base * (SOCKET_COST_MULT[n] ?? 2 ** n) * rare) / 100) * 100;
+  return Math.round((base * (SOCKET_COST_MULT[n] ?? 2 ** n) * rare * SOCKET_COST_SCALE) / 100) * 100;
 }
 
 /** 홈을 비우는(안의 것은 사라진다) 골드 */
@@ -35,7 +39,7 @@ export const socketClearCost = (item) => Math.round((2000 + 60 * Math.max(1, ite
 export function cantAddSocket(item) {
   const max = SOCKET_MAX[item.slot] || 0;
   if (socketsOf(item).length >= max) return `이 부위는 홈이 최대 ${max}개예요.`;
-  if (socketFilled(item) || item.rw) return '무언가 박힌 장비에는 홈을 더 뚫을 수 없어요. 먼저 홈을 비워 주세요.';
+  if (socketHasRune(item) || item.rw) return '룬이 박힌 장비에는 홈을 더 뚫을 수 없어요. 먼저 홈을 비워 주세요. (보석만 박혀 있으면 뚫을 수 있어요)';
   return null;
 }
 

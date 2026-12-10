@@ -228,3 +228,25 @@ test('저장 버전 2 → 3: 예전 장비 능력치 · 옵션을 장비 힘 배
   const again = migrate(JSON.parse(JSON.stringify(m)), NOW);
   assert.equal(again.inventory.find((y) => y.id === it.id).def, x.def);
 });
+
+test('홈 뚫기: 비용은 예전의 절반, 보석만 박혀 있으면 더 뚫을 수 있고 룬이 박히면 못 뚫는다', () => {
+  let s = fresh();
+  s.hero.gold = 1e9;
+  s.hero.level = 99;
+  const it = withItem(s);
+  // Lv30 일반 장비 첫 홈: 예전 3,800G → 1,900G
+  assert.equal(socketCost({ level: 30, rarity: 'common' }, 0), 1900);
+  s = act(s, 'socket/add', { id: it.id }).state;
+  // 보석 박기 → 그래도 더 뚫림
+  s.gemStones.ruby = [5, 0, 0];
+  s = act(s, 'socket/insert', { id: it.id, kind: 'gem', color: 'ruby', tier: 1 }).state;
+  s = act(s, 'socket/add', { id: it.id }).state;
+  const cur = s.inventory.find((x) => x.id === it.id);
+  assert.equal(cur.sockets.length, 2);
+  assert.equal(cur.sockets[0].t, 'gem');
+  assert.equal(cur.sockets[1], null);
+  // 룬 박기 → 더 못 뚫음
+  s.runes.A = 1;
+  s = act(s, 'socket/insert', { id: it.id, kind: 'rune', rune: 'A' }).state;
+  assert.throws(() => act(s, 'socket/add', { id: it.id }), /룬이 박힌/);
+});

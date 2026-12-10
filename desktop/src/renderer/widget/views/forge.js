@@ -279,7 +279,7 @@ export function forgeRender(ctx) {
     <div class="fg-pick">${equipped.map(pick).join('') || '<span class="muted small">없음</span>'}</div>
     <div class="section-title">${uiIcon('bag', 1)} 가방</div>
     <div class="fg-pick">${others.map(pick).join('')}</div>
-    <p class="muted small rank-note">강화 +10부터 부위 보석 조각(무기 루비 · 투구 토파즈 · 갑옷 에메랄드 · 망토 사파이어)이 들어가요. 실패할 때마다 다음 확률이 5%p 올라요(장인의 기운). 홈은 무기 4 · 갑옷 4 · 망토 2 · 투구 1개까지 뚫을 수 있어요.</p>`;
+    <p class="muted small rank-note">강화 +10부터 부위 보석 조각(무기 루비 · 투구 토파즈 · 갑옷 에메랄드 · 망토 사파이어)이 들어가요. 실패할 때마다 다음 확률이 5%p 올라요(장인의 기운). 홈은 무기 6 · 갑옷 6 · 투구 4 · 망토 4개까지 뚫을 수 있고, 보석만 박혀 있으면 더 뚫을 수 있어요(룬이 박히면 불가).</p>`;
 }
 
 export function forgeBind(root, ctx) {
