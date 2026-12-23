@@ -6,7 +6,7 @@ import {
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
   GEM_DROP_RATE,
-  questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA, adExtraScale, guildAdTier,
+  GEAR_SHOP, questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA, adExtraScale, guildAdTier,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
@@ -31,7 +31,7 @@ import {
 import { findPlayer, playersById, guildById } from './world.js';
 import { normalizeUrl, URL_MAX } from './links.js';
 import { CIRCLE_KEYS, FRIEND_MAX, SHARED_MAX, SHARED_KEEP_DAYS, circleLabel } from './social.js';
-import { AUCTION, listingValue } from './market.js';
+import { AUCTION, listingValue, marketValue } from './market.js';
 import {
   ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, POT_OPTIONS, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
   canAwakenRarity, awakenCost, potUnlockCost, rollUnlockGrade, rollPotLines, cubeCost, rollCube, potLineCount,
@@ -116,6 +116,8 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
       auctionSold: 0, auctionBought: 0, piecesEarned: 0,
     },
     daily: { day: today, coins: 0 },
+    // 떠돌이 장비 상인: 물건이 들어온 시간대 · 물건 [{ item, price, sold }]
+    gearShop: { slot: '', items: [] },
     // 따로 보는 광고: 사냥 부스터 끝 시각 · 연속 기록을 지킨 날 · 받을 수 있는 밤사이 사냥 보상 · 상자 하나 더
     adx: { boostUntil: 0, streakSavedOn: null, idle: null, chest: null, guildWeek: '', guildGot: [] },
     // 월간 캘린더 패스: 시즌 시작일 · 산 여부 · 출석('a') / 메움('f') · 받은 패스 보상 · 받은 개근 보상 · 결석-출석권
@@ -193,6 +195,7 @@ export function migrate(raw, now = Date.now()) {
     pity: { ...base.pity, ...(raw.pity || {}) },
     stats: { ...base.stats, ...(raw.stats || {}) },
     daily: { ...base.daily, ...(raw.daily || {}) },
+    gearShop: raw.gearShop && Array.isArray(raw.gearShop.items) ? { slot: String(raw.gearShop.slot || ''), items: raw.gearShop.items.filter((g) => g && g.item && RARITIES[g.item.rarity] && SLOTS[g.item.slot] && g.price > 0) } : base.gearShop,
     adx: { ...base.adx, ...(raw.adx || {}) },
     pass: cleanPass(raw.pass, base.pass),
     gems: { ...base.gems, ...(raw.gems || {}) },
@@ -208,7 +211,8 @@ export function migrate(raw, now = Date.now()) {
     forge: { ...base.forge, ...(raw.forge || {}) },
     field: { ...base.field, ...(raw.field || {}) },
     deco: cleanDeco(raw.deco),
-    settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}), spawnRate: 'high' },
+    // 예전에는 알림 스위치가 하나였다: 꺼 두었던 사람은 보스 · 광고 알림도 꺼진 채로
+    settings: { ...DEFAULT_SETTINGS, ...((raw.settings || {}).notifications === false ? { notifyBoss: false, notifyAds: false } : {}), ...(raw.settings || {}), spawnRate: 'high' },
     admin: adminGate.enabled && raw.admin && raw.admin.on && raw.admin.key === ADMIN_KEY_ID ? { on: true, since: Number(raw.admin.since) || now, key: ADMIN_KEY_ID } : null,
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
@@ -298,6 +302,7 @@ export function applyAction(state, action, ctx = {}) {
     pruneShared(s, today);
     events.push({ type: 'dayChanged', day: today });
   }
+  if (s.gearShop.slot !== gearShopSlot(now).key) stockGearShop(s, now, gearShopSlot(now).key);
   const c = { now, today, events };
   rollover(s, c, action.type);
   handler(s, action.payload || {}, c);
@@ -505,6 +510,26 @@ const HANDLERS = {
     pushLog(s, c.now, { kind: 'shop', text: `${prod.label} 구매 (-${prod.price}G)` });
     c.events.push({ type: 'potion' });
   },
+  /* 떠돌이 장비 상인에게서 사기 (i: 자리, id: 화면에서 본 그 장비가 맞는지) */
+  'gearShop/buy'(s, p, c) {
+    const g = s.gearShop.items[p.i];
+    if (!g || g.item.id !== p.id) throw new ActionError('상인의 물건이 바뀌었어요. 다시 골라 주세요.');
+    if (g.sold) throw new ActionError('이미 산 장비예요.');
+    if (s.inventory.length >= INVENTORY_CAP) throw new ActionError('가방이 가득 찼어요. 장비를 정리한 뒤 사 주세요.');
+    spendGold(s, g.price);
+    g.sold = true;
+    addItem(s, c, { ...structuredClone(g.item), createdAt: c.now });
+    c.events.push({ type: 'gearBought', item: g.item, price: g.price });
+  },
+  /* 광고를 보고 상인의 물건을 바로 바꾸기 (하루 GEAR_SHOP.rerolls 번) */
+  'gearShop/reroll'(s, p, c) {
+    const n = s.daily.gearReroll || 0;
+    if (n >= GEAR_SHOP.rerolls) throw new ActionError(`오늘은 더 바꿀 수 없어요. (하루 ${GEAR_SHOP.rerolls}번)`);
+    s.daily.gearReroll = n + 1;
+    s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
+    stockGearShop(s, c.now, `${c.today}|r${n + 1}`);
+    c.events.push({ type: 'gearReroll', left: GEAR_SHOP.rerolls - n - 1 });
+  },
   /* 보상형 광고 한 번 다 봤을 때 (하루 AD_REWARD.perDay 번, 모두 보면 일반 보물 상자) */
   'ad/reward'(s, p, c) {
     const n = s.daily.ads || 0;
@@ -654,9 +679,13 @@ const HANDLERS = {
   /* 캘린더 패스 구매: 결제가 끝난 뒤 (또는 테스트 기간) 앱이 보낸다. 지난 출석의 패스 보상도 한꺼번에 */
   'pass/buy'(s, p, c) {
     const ps = s.pass;
+    // 실제 결제: 같은 결제 토큰은 한 번만 (지급한 뒤 소비 처리 전에 앱이 꺼진 경우)
+    const token = p.token ? hashString(String(p.token)).toString(36) : null;
+    if (token && (ps.tokens || []).includes(token)) return;
     if (ps.bought) throw new ActionError('이번 시즌 패스를 이미 가지고 있어요.');
     ps.bought = true;
     ps.boughtAt = c.now;
+    if (token) ps.tokens = [...(ps.tokens || []), token].slice(-20);
     s.stats.passBought = (s.stats.passBought || 0) + 1;
     const days = Object.keys(ps.att).map(Number).filter((d) => ps.att[d] === 'a').sort((a, b) => a - b);
     for (const d of days) claimPaid(s, c, d);
@@ -1345,9 +1374,11 @@ const HANDLERS = {
   'data/reset'(s, p, c) {
     const keepSettings = s.settings;
     const keepAdmin = p && p.keepAdmin === false ? null : (s.admin || null);
+    const keepPass = s.pass && s.pass.bought ? s.pass : null; // 돈을 내고 연 패스는 초기화해도 남는다 (받은 기록도 그대로)
     const next = createInitialState(c.now);
     next.settings = { ...keepSettings };
     next.admin = keepAdmin;
+    if (keepPass) next.pass = keepPass;
     for (const k of Object.keys(s)) delete s[k];
     Object.assign(s, next);
     c.events.push({ type: 'replaced' });
@@ -1711,6 +1742,23 @@ function addItem(s, c, item) {
   return 0;
 }
 
+/** 상인의 물건이 바뀌는 시간대 (기기 시각 0시 · 12시) */
+export function gearShopSlot(now) {
+  const d = new Date(now);
+  const half = d.getHours() < 12 ? 0 : 1;
+  return { key: `${dayKey(now, 0)}|${half}`, end: new Date(d.getFullYear(), d.getMonth(), d.getDate(), (half + 1) * GEAR_SHOP.hours).getTime() };
+}
+/** 상인의 물건 10개를 새로 채운다 */
+function stockGearShop(s, now, salt) {
+  const rng = createRng(`${s.profile.seed}|gearshop|${salt}`);
+  const items = Array.from({ length: GEAR_SHOP.size }, () => {
+    const rarity = rng.weighted(GEAR_SHOP.weights);
+    const item = generateItem(rng, { level: fieldItemLevel(s), rarity, source: 'shop', now, weaponPref: classWeapon(s.job.path) });
+    return { item, price: Math.max(1, Math.round(marketValue(item) * GEAR_SHOP.priceMul[rarity])), sold: false };
+  });
+  s.gearShop = { slot: gearShopSlot(now).key, items };
+}
+
 function addPieces(s, n) {
   s.deco.pieces += n;
   s.stats.piecesEarned = (s.stats.piecesEarned || 0) + n;
@@ -1958,6 +2006,7 @@ function cleanPass(raw, base) {
     bought: Boolean(p.bought),
     boughtAt: p.boughtAt || null,
     att: obj(p.att), paid: obj(p.paid), ms: obj(p.ms),
+    tokens: Array.isArray(p.tokens) ? p.tokens.filter((t) => typeof t === 'string').slice(-20) : [],
     tickets: clampInt(p.tickets, 0, 99),
     season: clampInt(p.season ?? 1, 1, 100000),
   };
@@ -1967,7 +2016,7 @@ function cleanPass(raw, base) {
 function rolloverPass(s, c) {
   const ps = s.pass;
   if (passDay(ps, c.today) > PASS.days || passDay(ps, c.today) < 1) {
-    s.pass = { ...emptyPass(c.today), tickets: ps.tickets, season: (ps.season || 1) + 1 };
+    s.pass = { ...emptyPass(c.today), tokens: ps.tokens || [], tickets: ps.tickets, season: (ps.season || 1) + 1 };
   }
   const lim = s.deco.limited || (s.deco.limited = {});
   for (const [k, until] of Object.entries(lim)) {

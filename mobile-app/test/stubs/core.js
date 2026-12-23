@@ -19,6 +19,11 @@ export function registerPlugin(name) {
           if (args.enabled && !o.permission) return { running: false, permission: false };
           o.running = Boolean(args.enabled); o.wanted = Boolean(args.enabled);
           return { running: o.running, permission: o.permission };
+        case 'show': return { status: window.__ad || 'ok' };
+        case 'product': return window.__noProduct ? {} : { price: '₩3,900' };
+        case 'buy': return window.__buy || { status: 'ok', token: `T${Date.now()}` };
+        case 'unfinished': return { purchases: window.__unfinished || [] };
+        case 'consume': window.__unfinished = []; return { ok: true };
         default: return {};
       }
     },

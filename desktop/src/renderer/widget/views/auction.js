@@ -22,7 +22,7 @@ function left(ms) {
   return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`;
 }
 
-function statLine(it) {
+export function statLine(it) {
   const parts = [];
   if (it.atk) parts.push(`공격 ${it.atk}`);
   if (it.def) parts.push(`방어 ${it.def}`);
@@ -31,7 +31,7 @@ function statLine(it) {
   return parts.join(' · ');
 }
 
-function slotLabel(it) {
+export function slotLabel(it) {
   return it.slot === 'weapon' ? `무기(${WEAPON_LABELS[weaponTypeOf(it)]})` : SLOTS[it.slot].label;
 }
 

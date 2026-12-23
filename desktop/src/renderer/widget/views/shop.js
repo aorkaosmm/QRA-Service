@@ -1,14 +1,47 @@
 // 상점 · 경매장 · 대장간 · 꾸미기: 아래 탭 묶음의 작은 탭 하나씩 (용사 › 대장간 · 상점 · 경매장, 일정 › 꾸미기)
-import { SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS, AD_EXTRA, adBoostPct, adIdleMult } from '../../../core/constants.js';
-import { fieldRate } from '../../../core/engine.js';
+import { GEAR_SHOP, SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS, AD_EXTRA, adBoostPct, adIdleMult } from '../../../core/constants.js';
+import { fieldRate, gearShopSlot } from '../../../core/engine.js';
 import { fieldStage, xpPerKill } from '../../../core/field-stages.js';
 import { watchAd, adExtraState } from '../ads.js';
-import { uiIcon, shopIcon, chestIcon, gemIcon } from '../../shared/sprite-canvas.js';
+import { uiIcon, shopIcon, chestIcon, gemIcon, itemIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
-import { auctionRender, auctionSignature, auctionBind, auctionActions } from './auction.js';
+import { openItemDetail } from '../forms.js';
+import { statLine, slotLabel, auctionRender, auctionSignature, auctionBind, auctionActions } from './auction.js';
 import { forgeRender, forgeSignature, forgeActions, forgeBind } from './forge.js';
 import { decoRender, decoSignature, decoActions } from './deco.js';
+
+const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
+/** 다음 입고까지 남은 시간 */
+function restockText(now = Date.now()) {
+  const m = Math.max(1, Math.ceil((gearShopSlot(now).end - now) / 60000));
+  return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`;
+}
+/** 떠돌이 장비 상인: 무작위 장비 10개 */
+function gearShopBody(ctx) {
+  const { state } = ctx;
+  const gold = state.hero.gold;
+  const left = GEAR_SHOP.rerolls - ((state.daily && state.daily.gearReroll) || 0);
+  const rows = state.gearShop.items.map((g, i) => {
+    const it = g.item;
+    return `<li class="au-row gs-row${g.sold ? ' sold' : ''}" data-act="gs-view" data-i="${i}">${itemIcon(it, 2)}
+      <div class="au-info"><b class="t-${it.rarity}">${esc(it.name)}</b><small>${RARITIES[it.rarity].label} · ${slotLabel(it)} · Lv ${it.level}</small><small>${statLine(it)}</small></div>
+      <button class="btn small gold" data-act="gs-buy" data-i="${i}" ${g.sold || gold < g.price ? 'disabled' : ''}>${g.sold ? '팔림' : `${uiIcon('coin', 1)} ${fmt(g.price)}`}</button></li>`;
+  }).join('');
+  const odds = RARITY_ORDER.map((k) => `${RARITIES[k].label} ${GEAR_SHOP.weights[k]}%`).join(' · ');
+  return `
+    <div class="gs-head"><span class="muted small">새 물건까지 <b>${restockText()}</b></span>
+      <button class="btn small primary" data-act="gs-reroll" ${left > 0 ? '' : 'disabled'}>광고 보고 바꾸기 ${left}/${GEAR_SHOP.rerolls}</button></div>
+    <ul class="au-list">${rows}</ul>
+    <div class="muted small gs-odds">매일 낮 12시 · 밤 12시에 새 물건이 와요. 등급 확률: ${odds}</div>`;
+}
+async function buyGear(ctx, i) {
+  const g = ctx.state.gearShop.items[i];
+  if (!g) return false;
+  const res = await ctx.act('gearShop/buy', { i, id: g.item.id });
+  if (res.ok) { sfx('buy'); toast(`${uiIcon('bag', 1)} 「${esc(g.item.name)}」을(를) 샀어요. 가방에 넣어 뒀어요.`); }
+  return res.ok;
+}
 
 function shopBody(ctx) {
   const { state } = ctx;
@@ -105,6 +138,8 @@ function shopBody(ctx) {
     </div>
     <div class="section-title">${uiIcon('shop', 1)} 상점</div>
     ${products}
+    <div class="section-title">${uiIcon('sword', 1)} 떠돌이 장비 상인</div>
+    ${gearShopBody(ctx)}
     <div class="section-title">${chestIcon('gold', 1)} 광고 보상</div>
     ${adPanel}${extraPanel}
     <div class="section-title">${uiIcon('star', 1)} 나만의 보상</div>
@@ -115,11 +150,23 @@ function shopBody(ctx) {
 }
 
 const shopActions = {
+  'gs-view': async (el, ctx) => {
+    const i = Number(el.dataset.i);
+    const g = ctx.state.gearShop.items[i];
+    if (g && !g.sold) openItemDetail(ctx, g.item, { buy: { price: g.price, can: ctx.state.hero.gold >= g.price, run: () => buyGear(ctx, i) } });
+  },
+  'gs-buy': async (el, ctx) => { await buyGear(ctx, Number(el.dataset.i)); },
+  'gs-reroll': async (_el, ctx) => {
+    const best = ctx.state.gearShop.items.find((g) => !g.sold && RARITIES[g.item.rarity].rank >= 3);
+    if (best && !(await confirmDialog(`아직 안 산 ${RARITIES[best.item.rarity].label} 장비 「${esc(best.item.name)}」이(가) 있어요. 바꾸면 사라져요.`, { ok: '바꾸기', danger: true }))) return;
+    const res = await watchAd(ctx, 'gearShop/reroll');
+    if (res.ok) toast('상인이 새 물건 10개를 꺼냈어요!');
+  },
   buy: async (el, ctx) => {
     const res = await ctx.act('shop/buy', { key: el.dataset.key });
     if (res.ok) {
       sfx('buy');
-      if (el.dataset.key === 'potion') toast(`${uiIcon('heart', 1)} 체력 물약 사용! 작업표시줄 용사가 회복했어요.`);
+      if (el.dataset.key === 'potion') toast(`${uiIcon('heart', 1)} 체력 물약 사용! 용사가 회복했어요.`);
     }
   },
   'reward-buy': async (el, ctx) => {
@@ -158,7 +205,7 @@ const allActions = { ...shopActions, ...auctionActions, ...forgeActions, ...deco
 export const shopView = {
   signature(ctx) {
     const { state } = ctx;
-    return JSON.stringify([state.hero.gold, state.hero.level, state.field && state.field.stage, state.daily && state.daily.ads, state.rewards, state.adx, state.raid && state.raid.tickets, [state.daily && state.daily.adBoost, state.daily && state.daily.adIdle, state.daily && state.daily.adRaid, state.daily && state.daily.adChest], Math.ceil(((state.adx && state.adx.boostUntil) || 0) / 60000) > Date.now() / 60000, state.daily && state.daily.myReward, state.log.slice(0, 15).map((l) => l.id)]);
+    return JSON.stringify([state.gearShop.items.map((g) => [g.item.id, g.sold]), state.daily && state.daily.gearReroll, restockText(), state.hero.gold, state.hero.level, state.field && state.field.stage, state.daily && state.daily.ads, state.rewards, state.adx, state.raid && state.raid.tickets, [state.daily && state.daily.adBoost, state.daily && state.daily.adIdle, state.daily && state.daily.adRaid, state.daily && state.daily.adChest], Math.ceil(((state.adx && state.adx.boostUntil) || 0) / 60000) > Date.now() / 60000, state.daily && state.daily.myReward, state.log.slice(0, 15).map((l) => l.id)]);
   },
   render: (ctx) => shopBody(ctx),
   bind(root, ctx) {

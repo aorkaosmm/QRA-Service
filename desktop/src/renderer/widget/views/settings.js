@@ -43,10 +43,12 @@ function graphicHtml(ctx) {
 function notifyHtml(ctx) {
   const s = ctx.state.settings;
   const p = platformOf(ctx);
-  const where = p === 'win' ? 'Windows 알림으로' : p === 'android' ? '휴대폰 알림으로 (필드 보스 5분 전 알림도 함께)' : '알림으로';
+  const where = p === 'win' ? 'Windows 알림으로' : p === 'android' ? '휴대폰 알림으로' : '알림으로';
   return `${title('chat', '일정 알림')}
     ${row('일정 알림', `시간을 정한 일정 · 일일임무를 ${where}`, toggle('notifications', s.notifications))}
     ${row('알림 시점', '', `<select data-setting-select="notifyLeadMinutes">${[0, 5, 10, 15, 30].map((m) => `<option value="${m}" ${s.notifyLeadMinutes === m ? 'selected' : ''}>${m ? `${m}분 전` : '정각'}</option>`).join('')}</select>`)}
+    ${row('필드 보스 알림', '매일 오후 8시 55분', toggle('notifyBoss', s.notifyBoss))}
+    ${row('광고 보상 알림', '오늘 받을 광고 보상이 남았을 때 오후 8시 30분', toggle('notifyAds', s.notifyAds))}
     ${title('heart', '소리')}
     ${row('효과음', '임무 체크 · 보상 · 전투 소리', toggle('sound', s.sound))}`;
 }

@@ -231,7 +231,7 @@ function runeTab(ctx) {
       return `<button class="btn small" data-act="fg-gem" data-color="${g}" data-tier="${t}" ${ok ? '' : 'disabled'} title="${esc(gemName(g, t))}: 재료 ${T.need}개 + ${fmt(T.gold)}G${T.fail ? ` · 실패 ${T.fail * 100}% (재료 ${T.lose}개 · 골드를 잃어요)` : ''}">→${t}</button>`;
     };
     const cell = (label, n) => `<span class="gem-n"><small>${label}</small><b>${fmt(n)}</b></span>`;
-    return `<div class="gem-row"><div class="gem-nm">${gemIcon(g, 1)}<b>${esc(GEMS[g].name)}</b></div>
+    return `<div class="gemup-row"><div class="gem-nm">${gemIcon(g, 1)}<b>${esc(GEMS[g].name)}</b></div>
       <div class="gem-steps">${cell('조각', have[0])}${btn(1)}${cell('보석', have[1])}${btn(2)}${cell('상급', have[2])}${btn(3)}${cell('완벽', have[3])}</div></div>`;
   };
   return `<div class="fg-panel">

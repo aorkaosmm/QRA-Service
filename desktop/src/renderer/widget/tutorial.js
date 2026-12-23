@@ -41,7 +41,7 @@ const TEXT = {
     optWin: 'Ctrl+Alt+B 로 작업표시줄 용사를 켜고 꺼요',
     optWeb: '설정에서 테마 · 소리 · 알림을 바꿔요',
     last: '준비 끝! 첫 일정을 만들어 봐요',
-    next: 'next',
+    next: '다음',
     prev: '이전',
     end: '튜토리얼 끝내기',
     start: '시작하기',

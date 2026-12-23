@@ -1,5 +1,5 @@
 // 보상형 광고 공통: 네이티브 광고(AdMob)가 붙으면 window.CalendaAds.show() 로 끝까지 본 뒤에만 엔진 동작을 보낸다.
-// 테스트 기간(TEST_PERIOD)에는 광고 없이 바로 보상, 그 밖에는 출시 전 안내.
+// show() 는 'ok' | 'closed' | 'nofill' | 'error' | 'busy'. 광고가 없는 곳(Windows · 웹)은 테스트 기간에만 바로 보상.
 import { TEST_PERIOD } from '../../core/engine.js';
 import { AD_EXTRA, RAID } from '../../core/constants.js';
 import { addDays, diffDays } from '../../core/dates.js';
@@ -10,9 +10,12 @@ import { sfx } from '../shared/sfx.js';
 export async function watchAd(ctx, type, payload = {}) {
   const ads = typeof window !== 'undefined' ? window.CalendaAds : null;
   if (ads && typeof ads.show === 'function') {
-    let ok = false;
-    try { ok = await ads.show(); } catch { ok = false; }
-    if (!ok) { toast('광고를 끝까지 봐야 보상을 받아요.'); return { ok: false }; }
+    let r = 'error';
+    try { r = await ads.show(); } catch { r = 'error'; }
+    if (r !== 'ok') {
+      if (r !== 'busy') toast(r === 'closed' ? '광고를 끝까지 봐야 보상을 받아요.' : '지금은 보여 줄 광고가 없어요. 잠시 뒤 다시 눌러 주세요.');
+      return { ok: false };
+    }
   } else if (!TEST_PERIOD) {
     toast('광고는 앱 출시와 함께 열려요.');
     return { ok: false };

@@ -25,6 +25,8 @@ const SNAPSHOT_KEY = 'widget_snapshot';
 const PENDING_KEY = 'widget_pending';
 const native = Capacitor.isNativePlatform();
 const WidgetBridge = registerPlugin('WidgetBridge');
+const AdsNative = registerPlugin('CalendaAds');
+const BillingNative = registerPlugin('CalendaBilling');
 
 const local = {
   get(k) { try { return window.localStorage.getItem(k); } catch { return null; } },
@@ -174,14 +176,15 @@ function scheduleNotifications(state) {
       }
       const pending = await LocalNotifications.getPending();
       if (pending.notifications.length) await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
-      if (!notifyAllowed || !state.settings.notifications) return;
+      const st = state.settings;
+      if (!notifyAllowed || !(st.notifications || st.notifyBoss || st.notifyAds)) return;
       const lead = state.settings.notifyLeadMinutes || 0;
       const now = Date.now();
       const out = [];
       const today = dayKey(now, state.settings.dayStartHour);
       for (let i = 0; i < 7 && out.length < 60; i++) {
         const day = addDays(today, i);
-        for (const item of timedItemsForDay(state, day)) {
+        for (const item of st.notifications ? timedItemsForDay(state, day) : []) {
           const at = parseKey(day);
           const m = timeToMinutes(item.time) - lead;
           at.setHours(0, m, 0, 0);
@@ -197,7 +200,7 @@ function scheduleNotifications(state) {
         // 필드 보스 5분 전 (매일 오후 8시 55분)
         const fb = parseKey(day);
         fb.setHours(20, 55, 0, 0);
-        if (fb.getTime() > now + 30 * 1000 && out.length < 60) {
+        if (st.notifyBoss && fb.getTime() > now + 30 * 1000 && out.length < 60) {
           out.push({
             id: out.length + 1,
             title: '⚔ 필드 보스 5분 전',
@@ -206,12 +209,12 @@ function scheduleNotifications(state) {
             smallIcon: 'ic_stat_quest',
           });
         }
-        // 광고 보상 (매일 오후 9시 30분, 그날 남았을 때만 · 상태가 바뀔 때마다 다시 잡으니 다 보면 오늘 것은 빠진다)
+        // 광고 보상 (매일 오후 8시 30분: 밤 9시 뒤에는 광고성 알림을 보내지 않는다, 그날 남았을 때만 · 상태가 바뀔 때마다 다시 잡으니 다 보면 오늘 것은 빠진다)
         const adsDone = i === 0 && state.daily && state.daily.day === today ? state.daily.ads || 0 : 0;
         const adLeft = 7 - adsDone;
         const ad = parseKey(day);
-        ad.setHours(21, 30, 0, 0);
-        if (adLeft > 0 && ad.getTime() > now + 30 * 1000 && out.length < 60) {
+        ad.setHours(20, 30, 0, 0);
+        if (st.notifyAds && adLeft > 0 && ad.getTime() > now + 30 * 1000 && out.length < 60) {
           out.push({
             id: out.length + 1,
             title: '🎁 오늘의 광고 보상',
@@ -257,6 +260,15 @@ function scheduleNotifications(state) {
     return overlay;
   };
   if (native) {
+    // 보상형 광고 (ads.js) · 패스 결제 (billing.js)
+    window.CalendaAds = { show: async () => (await AdsNative.show()).status };
+    AdsNative.prepare().catch(() => {});
+    window.CalendaBilling = {
+      product: async (id) => { const r = await BillingNative.product({ id }); return r.price ? r : null; },
+      buy: (id) => BillingNative.buy({ id }),
+      unfinished: async () => (await BillingNative.unfinished()).purchases || [],
+      consume: async (token) => (await BillingNative.consume({ token })).ok,
+    };
     // 일정 링크 → 브라우저 앱 (열 앱이 없으면 false)
     api.openUrl = async (url) => {
       const r = await WidgetBridge.openUrl({ url });

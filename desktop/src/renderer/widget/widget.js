@@ -1,4 +1,5 @@
 // 위젯 진입점: 상태 구독, 머리말(용사 정보), 탭 전환(아래 탭 4묶음 + 작은 탭), 보상 연출
+import { restorePass } from './billing.js';
 import { RARITIES, AD_EXTRA } from '../../core/constants.js';
 import { dayKey, parseKey } from '../../core/dates.js';
 import { heroStats } from '../../core/progression.js';
@@ -718,7 +719,8 @@ async function main() {
         if (box) box.textContent = syncStatusText(ctx);
       },
     });
-    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => syncHeroName()).then(() => testGrant()).then(() => { if (ctx.live) ctx.live.start(); maybeTutorial(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
+    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => syncHeroName()).then(() => testGrant()).then(() => { restorePass(ctx); })
+      .then(() => { if (ctx.live) ctx.live.start(); maybeTutorial(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
   }
   /** 서버에 정해진 용사 이름(겹치지 않게 정리된 이름)을 기기 저장에 맞춘다 */
   async function syncHeroName() {
@@ -762,6 +764,8 @@ async function main() {
   const flushSync = () => { if (ctx.sync) ctx.sync.flush(); };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSync(); });
   window.addEventListener('beforeunload', flushSync);
+  // 결제만 되고 지급이 안 된 패스 (승인 대기 결제 포함): 앱을 다시 열 때마다 확인
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ctx.session) restorePass(ctx); });
   // 채팅(아래 한 줄 + 채팅 창), 안드로이드 뒤로 가기: 던전 전투 화면이면 허브로
   ctx.chat = mountChat(ctx, api, { openGuilds });
   window.__calendarRpgBack = () => (ctx.ui.tab === 'dungeon' && dungeonBack(ctx));

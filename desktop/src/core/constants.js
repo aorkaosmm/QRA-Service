@@ -50,7 +50,17 @@ export const SLOT_ORDER = ['weapon', 'helmet', 'armor', 'cape'];
 
 /** 상점 상품 */
 export const SHOP = {
-  potion:     { key: 'potion',     label: '체력 물약',      price: 30,  desc: '작업표시줄 용사의 체력을 모두 회복합니다.', icon: 'potion' },
+  potion:     { key: 'potion',     label: '체력 물약',      price: 30,  desc: '용사의 체력을 모두 회복합니다.', icon: 'potion' },
+};
+/**
+ * 떠돌이 장비 상인: 무작위 장비 10개를 골드로. 낮 12시 · 밤 12시에 새 물건으로 바뀌고, 광고를 보면 바로 바뀐다 (하루 10번).
+ * 희귀까지는 흔하고, 영웅은 희귀의 1/20, 전설은 영웅의 1/20. 천장(PITY)은 쓰지 않는다.
+ * priceMul: 경매장 시세의 몇 배에 파는지
+ */
+export const GEAR_SHOP = {
+  size: 10, hours: 12, rerolls: 10,
+  weights: { common: 38.95, uncommon: 36, rare: 23.8, epic: 1.19, legendary: 0.06 },
+  priceMul: { common: 1.5, uncommon: 2, rare: 4, epic: 8, legendary: 12 },
 };
 /** 레벨업 상자 (5레벨마다) · 레이드 덤 장비 */
 export const GOLD_CHEST_WEIGHTS = { common: 45, uncommon: 40, rare: 13, epic: 1.8, legendary: 0.2 };
@@ -141,6 +151,8 @@ export const DEFAULT_SETTINGS = {
   appTheme: 'system',       // 웹 · 안드로이드 앱 테마: system(기기 설정) · dark · light
   notifications: true,
   notifyLeadMinutes: 0,
+  notifyBoss: true,         // 필드 보스 5분 전 알림
+  notifyAds: true,          // 남은 광고 보상 알림 (저녁 8시 30분)
   launchAtLogin: false,
   sound: false,
 };

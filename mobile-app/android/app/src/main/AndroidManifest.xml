@@ -44,6 +44,11 @@
             </intent-filter>
         </activity>
 
+        <!-- 애드몹 앱 ID (build.gradle: ADMOB_APP_ID, 없으면 테스트 ID) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+
         <!-- 홈 화면 위젯 -->
         <receiver
             android:name=".QuestWidgetProvider"

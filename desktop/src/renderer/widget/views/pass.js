@@ -1,5 +1,6 @@
 // 일정 › 패스: 월간 캘린더 패스 출석판 (도트 그림)
 // 맨 위 시즌 배너(가격 · 구매) → 개근 단계 레일(7 · 14 · 21 · 30) → 오늘 출석 카드 → 30일 출석판 → 결석-출석권 · 한정 꾸미기
+import { passProduct, buyPass } from '../billing.js';
 import { TEST_PERIOD } from '../../../core/engine.js';
 import { GEM_ORDER } from '../../../core/constants.js';
 import { PASS, PASS_MILESTONES, passFree, passPaid, passDay, passEnd, passStreak, passRewardText } from '../../../core/pass.js';
@@ -155,11 +156,11 @@ export const passView = {
   actions: {
     'pass-checkin': async (_el, ctx) => { await ctx.act('pass/checkin', {}); },
     'pass-buy': async (_el, ctx) => {
-      const billing = typeof window !== 'undefined' ? window.CalendaBilling : null;
-      if (billing && typeof billing.buy === 'function') {
-        let ok = false;
-        try { ok = await billing.buy(PASS.productId); } catch { ok = false; }
-        if (ok) await ctx.act('pass/buy', {});
+      const left = PASS.days - passDay(ctx.state.pass, ctx.today) + 1;
+      const prod = await passProduct();
+      if (prod) {
+        const go = await confirmDialog(`캘린더 패스 <b>${esc(prod.price)}</b><br><small>이번 시즌이 끝날 때까지 <b>${left}일</b> 동안 써요. 지금까지 출석한 날의 패스 보상도 한꺼번에 받아요. 자동으로 다시 결제되지 않아요.</small>`, { ok: '결제하기' });
+        if (go) await buyPass(ctx);
         return;
       }
       if (!TEST_PERIOD) { toast('결제는 앱 출시와 함께 열려요.'); return; }

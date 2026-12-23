@@ -423,7 +423,7 @@ export function itemCardHtml(ctx, item, { compare = null, compact = false } = {}
     </div>`;
 }
 
-export function openItemDetail(ctx, item, { preview = false } = {}) {
+export function openItemDetail(ctx, item, { preview = false, buy = null } = {}) {
   const st = heroStats(ctx.state);
   const current = st.gear[item.slot];
   const equipped = current && current.id === item.id;
@@ -437,7 +437,7 @@ export function openItemDetail(ctx, item, { preview = false } = {}) {
     ${equipped ? '<div class="sub" style="color:var(--accent);margin-top:6px">장착 중</div>' : ''}
     ${compare ? `<div class="sub" style="margin-top:6px">현재 장착: <span class="t-${compare.rarity}">${esc(compare.name)}</span> ${better > 0 ? '<b class="up">더 좋아요</b>' : better < 0 ? '<b class="down">더 약해요</b>' : ''}</div>` : ''}
     ${wrongWeapon ? `<div class="sub" style="color:var(--warn);margin-top:6px">${esc(st.job.name)} 직업은 ${WEAPON_LABELS[need]}만 장착할 수 있어요 (경매장에 팔 수 있어요)</div>` : ''}
-    ${preview ? `<div class="modal-actions"><span class="muted small">경매장 매물 미리보기</span><span class="spacer"></span><button class="btn primary" data-a="close">닫기</button></div>` : `
+    ${buy ? `<div class="modal-actions"><button class="btn" data-a="close">닫기</button><span class="spacer"></span><button class="btn gold" data-a="buy" ${buy.can ? '' : 'disabled'}>${uiIcon('coin', 1)} ${buy.price.toLocaleString('ko-KR')} 구매</button></div>` : preview ? `<div class="modal-actions"><span class="muted small">경매장 매물 미리보기</span><span class="spacer"></span><button class="btn primary" data-a="close">닫기</button></div>` : `
     <div class="modal-actions">
       <button class="btn small ghost" data-a="lock">${uiIcon('lock', 1)} ${item.locked ? '잠금 해제' : '잠금'}</button>
       <button class="btn small" data-a="sell" ${item.locked || equipped ? 'disabled' : ''}>판매 <span class="price">${sellPrice(item)}G</span></button>
@@ -448,6 +448,7 @@ export function openItemDetail(ctx, item, { preview = false } = {}) {
   openModal(html, (el, close) => {
     const on = (a, fn) => { const b = el.querySelector(`[data-a=${a}]`); if (b) b.addEventListener('click', fn); };
     on('close', close);
+    on('buy', async () => { if (await buy.run()) close(); });
     on('forge', () => { close(); openForgeFor(ctx, item.id); });
     on('equip', async () => { if ((await ctx.act('item/equip', { id: item.id })).ok) close(); });
     on('unequip', async () => { if ((await ctx.act('item/unequip', { slot: item.slot })).ok) close(); });

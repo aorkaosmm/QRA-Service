@@ -13,12 +13,16 @@ import com.getcapacitor.BridgeActivity;
  */
 public class MainActivity extends BridgeActivity {
     static volatile MainActivity current;
+    /** 전면 광고 · 결제 창이 앱을 덮고 있다: 앱을 벗어난 것으로 치지 않아 '화면 위 용사'가 그 위로 나오지 않는다 */
+    static volatile boolean covered;
     FieldView fieldView;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         CrashLog.install(this);
         registerPlugin(WidgetBridgePlugin.class);
+        registerPlugin(AdsPlugin.class);
+        registerPlugin(BillingPlugin.class);
         super.onCreate(savedInstanceState);
         current = this;
         attachField();
@@ -86,7 +90,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onPause() {
-        Field.appShowing = false;
+        Field.appShowing = covered;
         if (fieldView != null) fieldView.pause();
         Field.get(this).save();
         WidgetFrames.flush(this);
@@ -96,6 +100,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         if (current == this) current = null;
+        covered = false;
+        Field.appShowing = false;
         super.onDestroy();
     }
 }

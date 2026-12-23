@@ -76,6 +76,22 @@ const tryAct = (type, payload, now) => { try { return act(type, payload, now); }
 // 일정 6개
 for (let i = 0; i < 6; i++) act('daily/add', { title: `습관 ${i + 1}`, difficulty: 'normal', days: [0,1,2,3,4,5,6] }, T0 + 1000);
 
+const GEAR = process.env.GEAR !== '0';
+const bought = { n: 0, gold: 0 };
+/** 상인에게서 전투력이 2% 넘게 오르는 물건을 산다 (가진 골드의 절반까지) */
+function shopGear(now) {
+  act('system/tick', {}, now);
+  const need = classWeapon(s.job.path);
+  for (let i = 0; i < s.gearShop.items.length; i++) {
+    const g = s.gearShop.items[i];
+    if (g.sold || g.price > s.hero.gold * 0.5) continue;
+    if (g.item.slot === 'weapon' && need && weaponTypeOf(g.item) !== need) continue;
+    const trial = { ...s, inventory: [...s.inventory, g.item], hero: { ...s.hero, equipment: { ...s.hero.equipment, [g.item.slot]: g.item.id } } };
+    if (combatPower(trial) < combatPower(s) * 1.02) continue;
+    if (tryAct('gearShop/buy', { i, id: g.item.id }, now)) { bought.n += 1; bought.gold += g.price; tryAct('item/equip', { id: g.item.id }, now); }
+  }
+}
+
 /** 장착 가장 좋게: 부위마다 전투력이 가장 높아지는 것 */
 function equipBest(now) {
   for (const slot of SLOT_ORDER) {
@@ -249,6 +265,8 @@ const stageCp = {};
 const milestones = {};
 for (let day = 0; day < DAYS; day++) {
   const D = T0 + day * 86400e3;
+  // 떠돌이 장비 상인: 하루 두 번 둘러보고, 광고를 보는 쪽은 10번 바꿔 가며 (GEAR=0 이면 끔)
+  if (GEAR) { for (const h of [7.2, 19.2]) shopGear(D + h * 3600e3); if (ADS) for (let i = 0; i < 10; i++) { const t = D + 20 * 3600e3 + i * 60e3; if (tryAct('gearShop/reroll', {}, t)) shopGear(t + 5000); } }
   // 아침: 일정 체크
   for (const d of s.dailies) tryAct('daily/toggle', { id: d.id }, D + 8 * 3600e3);
   // 광고: 아침에 연 순간 밤사이 사냥이 정산된다 → 두 배 받기 · 사냥 부스터 2번 (저녁에 2번 더)
@@ -311,5 +329,6 @@ const xt = Object.values(xpFrom).reduce((a, b) => a + b, 0) || 1;
 console.log('stage', JSON.stringify(Object.fromEntries(Object.entries(perStage).map(([n, p]) => [n, `${p.days}d kpm${(p.kpm / p.days).toFixed(1)} Lv${p.lv0}-${p.lv1}`]))));
 console.log('gear@clear', JSON.stringify(stageCp));
 console.log('xp%', JSON.stringify(Object.fromEntries(Object.entries(xpFrom).map(([k, v]) => [k, Math.round((v / xt) * 1000) / 10]))));
+console.log('gearShop', JSON.stringify(bought));
 console.log('myReward', MYREW, JSON.stringify(myChests));
 console.log(JSON.stringify({ ADS, weeks: Object.fromEntries(Object.entries(milestones).map(([k, v]) => [k, wk(v)])), final: { lv: s.hero.level, stage: s.field.stage, job: s.job.path } }));

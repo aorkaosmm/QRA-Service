@@ -117,7 +117,7 @@ function fieldCard(ctx) {
         </div>
       </div>
       <div class="fs-rew">
-        <div><span>경험치</span><b>100마리당 ${fmt(st.xpPer100)} EXP</b><small>왕 몬스터는 ${ELITE_WORTH}마리 몫</small></div>
+        <div><span>경험치</span><b>1,000마리당 ${fmt(st.xpPer100 * 10)} EXP</b><small>왕 몬스터는 ${ELITE_WORTH}마리 몫</small></div>
         <div><span>동전</span><b>한 닢 ${st.coin}G</b><small>하루 ${fmt(st.coinCap)}G까지</small></div>
         <div><span>장비 드롭</span><b>마리당 ${pctTxt(st.dropChance * 100)}%</b><small>장비 Lv.${st.itemLevel} 안팎</small></div>
         <div><span>등급 확률</span><b class="fs-rar">${rarityLine(st.weights)}</b></div>

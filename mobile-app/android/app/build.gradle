@@ -21,7 +21,15 @@ android {
         def playSig = (System.getenv("PLAY_APP_CERT_SHA256") ?: "").replaceAll("[^0-9A-Fa-f]", "").toLowerCase()
         def trustedSigs = playSig ? (testSig + "," + playSig) : testSig
         buildConfigField "String", "TRUSTED_SIGS", "\"${trustedSigs}\""
-        manifestPlaceholders = [kakaoNativeAppKey: kakaoKey]
+        // 애드몹 (공개 값). 둘 다 넣어야 실제 광고, 하나라도 없으면 구글 공개 테스트 광고
+        def adApp = (System.getenv("ADMOB_APP_ID") ?: "").trim()
+        def adUnit = (System.getenv("ADMOB_REWARDED_ID") ?: "").trim()
+        if (!(adApp ==~ /ca-app-pub-\d+~\d+/) || !(adUnit ==~ /ca-app-pub-\d+\/\d+/)) {
+            adApp = "ca-app-pub-3940256099942544~3347511713"
+            adUnit = "ca-app-pub-3940256099942544/5224354917"
+        }
+        buildConfigField "String", "ADMOB_REWARDED_ID", "\"${adUnit}\""
+        manifestPlaceholders = [kakaoNativeAppKey: kakaoKey, admobAppId: adApp]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -87,6 +95,9 @@ dependencies {
     implementation project(':capacitor-android')
     // 카카오 로그인: 카카오톡 앱(없으면 카카오계정 화면)으로 로그인해 ID 토큰을 받고, Supabase 에 넘긴다
     implementation "com.kakao.sdk:v2-user:2.26.0"
+    // 보상형 광고(애드몹) · 캘린더 패스 결제(Google Play)
+    implementation "com.google.android.gms:play-services-ads:25.6.0"
+    implementation "com.android.billingclient:billing:8.3.0"
     testImplementation "junit:junit:$junitVersion"
     // 네이티브 위젯·배경화면을 JVM에서 실제 픽셀로 그려 보는 테스트
     testImplementation "org.robolectric:robolectric:4.18.1"

@@ -338,11 +338,11 @@ function tick() {
 }
 
 function checkReminders(today) {
-  if (!state.settings.notifications || !Notification.isSupported()) return;
+  if (!Notification.isSupported()) return;
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const lead = state.settings.notifyLeadMinutes || 0;
-  for (const item of timedItemsForDay(state, today)) {
+  for (const item of state.settings.notifications ? timedItemsForDay(state, today) : []) {
     const at = timeToMinutes(item.time) - lead;
     const key = `${today}|${item.kind}|${item.id}|${item.time}`;
     if (notified.has(key)) continue;
@@ -361,16 +361,17 @@ function checkReminders(today) {
   const fbKey = `${today}|fieldBoss`;
   const fb = state.fieldBoss || {};
   const entered = fb.enteredAt && new Date(fb.enteredAt).toDateString() === now.toDateString();
-  if (!notified.has(fbKey) && !entered && nowMin >= openMin - 5 && nowMin < openMin + 5) {
+  if (state.settings.notifyBoss && !notified.has(fbKey) && !entered && nowMin >= openMin - 5 && nowMin < openMin + 5) {
     notified.add(fbKey);
     const body = nowMin < openMin ? `오후 9시에 ${FIELD_BOSS.name}이(가) 나타나요! (5분 · 20명)` : `${FIELD_BOSS.name} 출현! 위젯의 모험 › 던전에서 입장하세요`;
     const n = new Notification({ title: '⚔ 필드 보스', body, icon: NOTIFY_ICON, silent: false });
     n.on('click', () => showWidget());
     n.show();
-  }  // 광고 보상 알림: 오후 9시 30분 ~ 9시 39분, 오늘 광고 보상이 남았으면 하루 한 번
+  }
+  // 광고 보상 알림: 오후 8시 30분 ~ 8시 39분 (밤 9시 뒤에는 광고성 알림을 보내지 않는다), 오늘 광고 보상이 남았으면 하루 한 번
   const adKey = `${today}|ads`;
   const adLeft = 7 - (((state.daily && state.daily.day === today && state.daily.ads) || 0));
-  if (!notified.has(adKey) && adLeft > 0 && nowMin >= 21 * 60 + 30 && nowMin < 21 * 60 + 40) {
+  if (state.settings.notifyAds && !notified.has(adKey) && adLeft > 0 && nowMin >= 20 * 60 + 30 && nowMin < 20 * 60 + 40) {
     notified.add(adKey);
     const n = new Notification({ title: '🎁 오늘의 광고 보상', body: `광고 보상이 ${adLeft}번 남았어요. 7번 모두 보면 광고 보상 상자와 달력조각!`, icon: NOTIFY_ICON, silent: true });
     n.on('click', () => showWidget());
