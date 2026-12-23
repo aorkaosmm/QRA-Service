@@ -168,9 +168,9 @@ function setBadge(el, key, b) {
 }
 
 /** 장면 그림: 그 던전의 하늘 · 땅 색 위에 보스(몬스터) 한 마리 */
-function scene(theme, art, { big = false, cap = '', extra = '', badge = '' } = {}) {
-  return `<div class="dg-pic ${big ? 'big' : ''}" style="--sky1:${theme.sky[0]};--sky2:${theme.sky[1]};--ground:${theme.ground}">
-      ${badge}${extra}<span class="art">${art}</span>${cap ? `<span class="cap">${cap}</span>` : ''}
+function scene(theme, art, { big = false, cap = '', extra = '', badge = '', aura = null } = {}) {
+  return `<div class="dg-pic ${big ? 'big' : ''}" style="--sky1:${theme.sky[0]};--sky2:${theme.sky[1]};--ground:${theme.ground}${aura ? `;--au1:${aura[1]};--au2:${aura[2]}` : ''}">
+      ${badge}${extra}<span class="art ${aura ? 'lit' : ''}">${art}</span>${cap ? `<span class="cap">${cap}</span>` : ''}
     </div>`;
 }
 
@@ -208,7 +208,7 @@ function hub(ctx) {
   const cards = [
     {
       key: 'fb', cls: 'fb', hot: fb.hot, badge: fbBadge(fb),
-      theme: FB_THEME, art: bossImg(fbToday.color, { ...bossLook(fbToday), flip: true, scale: fbToday.art ? 2 : 3 }),
+      theme: FB_THEME, aura: fbToday.aura, art: bossImg(fbToday.color, { ...bossLook(fbToday), flip: true, scale: fbToday.art ? 2 : 3 }),
       how: '매일 밤 9시, 5분 동안 20명이 함께 공격',
       need: '누구나 · 파티 4명까지',
       reward: '딜 순위별 골드 · 보석 조각 · 장비',
@@ -222,7 +222,7 @@ function hub(ctx) {
     },
     {
       key: 'raid', cls: 'raid', hot: Boolean(s.raid.session), badge: raidBadge(s),
-      theme: RAID_THEMES[rb.color] || RAID_THEMES.green, art: bossImg(rb.color, { ...bossLook(rb), flip: true, scale: rb.art ? 2 : 3 }),
+      theme: RAID_THEMES[rb.color] || RAID_THEMES.green, aura: rb.aura, art: bossImg(rb.color, { ...bossLook(rb), flip: true, scale: rb.art ? 2 : 3 }),
       how: '파티로 60초 안에 보스 토벌',
       need: '입장권 1장 (성공할 때만)',
       reward: '레이드 장비 · 골드 · 보석 조각 · 룬',
@@ -231,7 +231,7 @@ function hub(ctx) {
   const picks = cards.map((c) => `
     <button type="button" class="dg-pick ${c.cls} ${c.hot ? 'hot' : ''}" data-act="dg-page" data-page="${c.key}">
       <b class="nm">${PAGE_TITLES[c.key]}</b>
-      ${scene(c.theme, c.art, { extra: c.extra || '', badge: badgeHtml(c.key, c.badge) })}
+      ${scene(c.theme, c.art, { aura: c.aura, extra: c.extra || '', badge: badgeHtml(c.key, c.badge) })}
       <dl class="dg-brief">
         <dt>수행 방법</dt><dd>${c.how}</dd>
         <dt>요구 사항</dt><dd>${c.need}</dd>
@@ -312,7 +312,7 @@ function fbPage(ctx) {
   return `
     <div class="dg-page fb">
       ${pageBar('fb', fbBadge(fb))}
-      ${scene(FB_THEME, bossImg(boss.color, { ...bossLook(boss), flip: true, scale: 4 }), { big: true, cap: esc(boss.name) })}
+      ${scene(FB_THEME, bossImg(boss.color, { ...bossLook(boss), flip: true, scale: 4 }), { big: true, cap: esc(boss.name), aura: boss.aura })}
       <div class="dg-card fb ${fb.hot ? 'hot' : ''}">
         <div class="dg-status" data-fb-status>${fb.text}</div>
         <div class="dg-btns">
@@ -374,7 +374,7 @@ function raidPage(ctx) {
   return `
     <div class="dg-page raid">
       ${pageBar('raid', raidBadge(s))}
-      ${scene(RAID_THEMES[boss.color] || RAID_THEMES.green, bossImg(boss.color, { ...bossLook(boss), flip: true, scale: 4 }), { big: true, cap: `${tier}단계 · ${esc(boss.name)}` })}
+      ${scene(RAID_THEMES[boss.color] || RAID_THEMES.green, bossImg(boss.color, { ...bossLook(boss), flip: true, scale: 4 }), { big: true, cap: `${tier}단계 · ${esc(boss.name)}`, aura: boss.aura })}
       <div class="dg-card raid">
         <div class="dg-head"><span class="dg-name">${uiIcon('ticket', 1)} 입장권 ${s.raid.tickets}/${RAID.ticketMax}</span><span class="dg-tag">매일 +1 · 성공할 때만 써요</span></div>
         <div class="tiers">${tiers}</div>

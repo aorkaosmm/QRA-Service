@@ -377,7 +377,8 @@ final class Field {
     }
 
     static final class Place {
-        String kind, key, name, gate, monster = "green", bossColor = "green", bossName = "", bossArt = "", bossMotion = "";
+        String kind, key, name, gate, monster = "green", bossColor = "green", bossName = "", bossArt = "", bossMotion = "", auraKind = "";
+        int auraA, auraB;
         int skyTop, skyBottom, ground, accent;
         String[] gems = {"ruby"};
         long arriveAt, startAt, endsAt;
@@ -2910,6 +2911,12 @@ final class Field {
             p.bossColor = boss.optString("color", "gold");
             p.bossArt = boss.optString("art", "");
             p.bossMotion = boss.optString("motion", "");
+            JSONArray au = boss.optJSONArray("aura");
+            if (au != null) {
+                p.auraKind = au.optString(0, "");
+                p.auraA = parse(au.optString(1, "#ffffff"), Color.WHITE);
+                p.auraB = parse(au.optString(2, "#ffffff"), Color.WHITE);
+            }
             p.crown = boss.optBoolean("crown", false);
             p.horns = boss.optBoolean("horns", false);
             JSONArray sk = boss.optJSONArray("skills");

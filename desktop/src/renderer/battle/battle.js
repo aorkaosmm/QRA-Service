@@ -2,7 +2,7 @@
 // 피격 시 뒤로 튕겨 나가고(넉백) 머리 위로 데미지 숫자가 떠오른다. 임무 보상은 하늘에서 상자로 떨어진다.
 import { resolveApi } from '../shared/api.js';
 import { heroStats, fieldBossLocked } from '../../core/progression.js';
-import { BATTLE, GEMS } from '../../core/constants.js';
+import { BATTLE, GEMS, STAGE_AURAS } from '../../core/constants.js';
 import { dayKey } from '../../core/dates.js';
 import {
   composeHero, SLIME_COLORS, CROWN, CROWN_PALETTE, CHEST_CLOSED, CHEST_OPEN,
@@ -15,6 +15,7 @@ import {
 import * as P from './places.js';
 import * as A from './activity.js';
 import { setSoundEnabled, sfx } from '../shared/sfx.js';
+import { bossAura, bossArea, BURST_AT } from './bossfx.js';
 import { BOSS_MOVE, BOSS_LAND, bossMoveAt, bossMotion, bossFace } from '../../core/boss-moves.js';
 import { AUTO_FIRST, PROJ_COLORS, ATTACKS, autoSkillOf, attackOf, elemGlow } from '../../core/skills.js';
 import * as FX from './skillfx.js';
@@ -2116,9 +2117,12 @@ function drawMob(s) {
   const spr = mobSprite(s.color, s.arch, frame, s.face < 0, s.flash > 0.06);
   const w = spr.width * s.size;
   const hh = spr.height * s.size;
-  if (s.dead) ctx.globalAlpha = Math.max(0, 1 - s.deadT / 0.25);
   const x0 = Math.round(s.x - w / 2);
   const y0 = H - hh - Math.round(s.y);
+  const aura = s.kind === 'boss' && !s.dead && s.skill ? STAGE_AURAS[game.stage.n - 1] : null;
+  const lit = (front) => aura && bossAura(LIGHT, s.x, y0 + hh / 2, H - 2, 32, game.time, aura, s.skill.color, '#fff3d0', front);
+  lit(false);
+  if (s.dead) ctx.globalAlpha = Math.max(0, 1 - s.deadT / 0.25);
   ctx.drawImage(spr, x0, y0, w, hh);
   // 왕관 · 뿔 (왕 · 보스)
   if (s.kind === 'king' || s.crown || s.horns) {
@@ -2135,6 +2139,7 @@ function drawMob(s) {
   }
   ctx.globalAlpha = 1;
   if (s.dead) return;
+  lit(true);
   if (st) FX.drawStatus({ x: s.x, y: s.y, w: Math.round(w * 0.7), h: Math.round(hh * 0.85), st, t: game.time + s.phase }, G);
   if (s.kind === 'boss') {
     // 보스 체력바 + 이름 (머리 위)
@@ -3411,9 +3416,15 @@ function drawPlaceActors() {
     const x = Math.round(p.bossX + pose.dx - wide / 2);
     const y = H - 4 - size + Math.round(2 * k) - pose.dy;
     if (pose.dy > 2) shadow(p.bossX + pose.dx, pose.dy, 22);
+    const au = !p.dead && p.boss.aura;
+    const ax = p.bossX + pose.dx;
+    const ay = y + size / 2 + (p.boss.art ? 0 : 5);
+    const aw = p.boss.art ? 46 : 30;
+    if (au) bossAura(LIGHT, ax, ay, H - 4, aw, t, au[0], au[1], au[2], false);
     ctx.globalAlpha = p.dead ? Math.max(0, 1 - p.deadT / 0.8) : 1;
     ctx.drawImage(p.hurt > 0.06 ? silhouette(spr) : spr, x, y, wide, size);
     ctx.globalAlpha = 1;
+    if (au) bossAura(LIGHT, ax, ay, H - 4, aw, t, au[0], au[1], au[2], true);
   }
   drawBar(r.x0 + r.w / 2, H - r.h + 3, Math.round(r.w * 0.55), p.left / p.hp, '#ff4d6d', 2);
   const clock = ft < 0 ? p.T : Math.max(0, p.T - ft);
@@ -3439,12 +3450,30 @@ function softGlow(x, y, r, color, a) {
   ctx.globalAlpha = 1;
 }
 
+/** 보스 빛 (bossfx.js): 겹칠수록 밝아지는 빛 */
+const LIGHT = {
+  px,
+  glow(x, y, r, color, a) {
+    if (a <= 0 || r <= 0) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color);
+    g.addColorStop(1, `${color}00`);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.restore();
+  },
+};
+
 /** 땅을 타고 왼쪽으로 밀려가는 충격파 (u = 0~1) */
 function shockFront(bx, gy, lo, u, c) {
   if (u <= 0 || u >= 1) return;
   const front = bx - 8 - (bx - 8 - (lo - 10)) * u;
   const a = 1 - u * 0.7;
-  for (let j = 0; j < 10; j++) px(front + Math.round(j * j * 0.05), gy - 1 - j, 2, 1, c, a * (1 - j / 12));
+  LIGHT.glow(front, gy - 6, 14, c, a * 0.8);
+  for (let j = 0; j < 18; j++) px(front + Math.round(j * j * 0.05), gy - 1 - j, 3, 1, j % 5 ? c : '#ffffff', a * (1 - j / 20));
   px(front, gy - 1, bx - 8 - front, 1, c, a * 0.5);
 }
 
@@ -3500,46 +3529,52 @@ function drawBossFx() {
   const pose = bossPose(p, t);
   const bx = p.bossX + pose.dx;
   const xs = [game.hero.x, ...game.allies.map((a) => a.x)];
-  const lo = Math.min(...xs) - 8;
-  const hi = Math.max(...xs) + 8;
-  if (mt < 0.75) softGlow(bx, gy - 9 - pose.dy, 16, c, 0.35 + 0.25 * Math.sin(mt * 28));
+  // 범위: 파티가 선 자리를 넉넉히 덮는다 (보스 몸 앞까지)
+  const lo = Math.min(...xs) - 20;
+  const hi = Math.max(lo + 44, Math.min(bx - 20, Math.max(...xs) + 14));
+  const spots = Array.from({ length: 6 }, (_, i) => lo + 4 + ((hi - lo - 8) * i) / 5);
+  bossArea(LIGHT, lo, hi, bx, gy - 18 - pose.dy, gy, top, mt, BURST_AT[def.fx] || 1, (i) => fxColor(def, i));
   switch (def.fx) {
     case 'orb': {
-      const n = def.n || 1;
+      const n = def.big ? 1 : 6;
       for (let i = 0; i < n; i++) {
-        const u = (mt - 0.7 - i * 0.06) / 0.4;
+        const u = (mt - 0.7 - i * 0.04) / 0.4;
         if (u < 0 || u >= 1) continue;
-        const tx = xs[i % xs.length];
+        const tx = def.big ? (lo + hi) / 2 : spots[(i * 5) % 6];
         const x = bx - 9 + (tx - (bx - 9)) * u;
-        const y = gy - 10 + 2 * u - Math.sin(u * Math.PI) * 10;
+        const y = gy - 10 + 2 * u - Math.sin(u * Math.PI) * 16;
         if (def.shape === 'spear') {
-          px(x - 3, y, 7, 1, c);
-          px(x - 4, y, 1, 1, '#ffffff');
+          LIGHT.glow(x, y, 8, c, 0.7);
+          px(x - 4, y - 1, 9, 2, c);
+          px(x - 6, y, 3, 1, '#ffffff');
           px(x + 3, y - 1, 2, 3, c, 0.6);
         } else {
-          const r = def.big ? 3 : 2;
-          softGlow(x, y, r * 3, c, 0.6);
+          const r = def.big ? 6 : 3;
+          LIGHT.glow(x, y, r * 3.5, c, 0.9);
+          LIGHT.glow(x + r * 2, y - 1, r * 2, c, 0.5);
           px(x - r, y - r, r * 2, r * 2, c);
-          px(x - r + 1, y - r + 1, 1, 1, '#ffffff');
+          px(x - r / 2, y - r / 2, r, r, '#ffffff', 0.8);
         }
       }
       break;
     }
     case 'rain': {
       if (mt > 0.3 && mt < 1.3) px(lo - 6, top, hi - lo + 12, 2, c, 0.3);
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 30; i++) {
         const u = (mt - 0.7 - ((i * 7) % 10) * 0.035) / 0.38;
         if (u < 0 || u > 1) continue;
+        if (i % 3 === 0) LIGHT.glow(lo + (((i * 53) % 97) / 97) * (hi - lo), top + (gy - top) * u, 7, c, 0.6);
         rainDrop(def.shape, Math.round(lo + (((i * 53) % 97) / 97) * (hi - lo)), top + (gy - top) * u, c);
       }
       break;
     }
     case 'pillar': {
       const rise = mt < 0.85 ? 0 : mt < 1.0 ? (mt - 0.85) / 0.15 : mt < 1.35 ? 1 : mt < 1.5 ? 1 - (mt - 1.35) / 0.15 : 0;
-      for (const x0 of xs) {
+      for (const x0 of spots) {
         const x = Math.round(x0);
         if (mt > 0.35 && mt < 0.9 && Math.floor(mt * 12) % 2) px(x - 4, gy - 1, 9, 1, c);
-        const hgt = Math.round(20 * rise);
+        const hgt = Math.round(30 * rise);
+        if (hgt > 0) LIGHT.glow(x, gy - hgt / 2, 13, c, 0.55 * rise);
         if (hgt > 0) pillarShape(def.shape, x, gy, hgt, c, mt);
       }
       break;
@@ -3547,16 +3582,18 @@ function drawBossFx() {
     case 'bolt': {
       if (mt > 0.2 && mt < 1.4) px(lo - 4, top, hi - lo + 8, 3, '#2a2a40', 0.75);
       if (mt >= 0.95 && mt < 1.3 && Math.floor(mt * 30) % 3 !== 2) {
-        xs.forEach((xx, i) => {
+        spots.forEach((xx, i) => {
           const x0 = Math.round(xx);
+          LIGHT.glow(x0, (top + gy) / 2, 12, c, 0.35);
           let cx = x0;
           for (let y = top + 3; y < gy; y += 3) {
             const nx = x0 + (((y * 7 + i * 3 + Math.floor(mt * 20)) % 5) - 2);
             px(Math.min(cx, nx), y, Math.abs(nx - cx) + 1, 1, c);
-            px(nx, y, 1, 3, c);
+            px(nx - 1, y, 3, 3, c, 0.5);
+            px(nx, y, 1, 3, '#ffffff');
             cx = nx;
           }
-          softGlow(x0, gy - 2, 7, c, 0.6);
+          LIGHT.glow(x0, gy - 2, 12, c, 0.9);
         });
       }
       break;
@@ -3566,7 +3603,8 @@ function drawBossFx() {
       const u = clamp((mt - 0.8) / 0.12, 0, 1);
       const x1 = bx - 10;
       const end = x1 - (x1 - (lo - 4)) * u;
-      const y = gy - 9 - pose.dy;
+      const y = gy - 11 - pose.dy;
+      for (let x = end; x < x1; x += 14) LIGHT.glow(x, y, 15, c, 0.55);
       if (def.shape === 'zigzag') {
         let yy = y;
         for (let x = Math.round(end); x < x1; x += 2) {
@@ -3577,7 +3615,8 @@ function drawBossFx() {
         softGlow(end, y, 6, c, 0.6);
       } else {
         for (let x = Math.round(end), k = 0; x < x1; x += 4, k++) px(x, y - 1, Math.min(4, x1 - x), 3, fxColor(def, k));
-        px(end, y, x1 - end, 1, '#ffffff');
+        px(end, y - 4, x1 - end, 9, c, 0.35);
+        px(end, y - 1, x1 - end, 3, '#ffffff', 0.85);
       }
       break;
     }
@@ -3589,11 +3628,11 @@ function drawBossFx() {
       const a = mt > 1.4 ? 1 - (mt - 1.4) / 0.15 : 1;
       for (let x = Math.round(front); x < x1; x++) {
         const d = x - front;
-        const hgt = Math.max(2, Math.round((d < 8 ? 9 - d * 0.6 : 4) + Math.sin((x + mt * 40) * 0.35) * 1.5));
-        px(x, gy - hgt, 1, hgt, c, a);
+        const hgt = Math.max(2, Math.round((d < 14 ? 18 - d * 0.85 : 6) + Math.sin((x + mt * 40) * 0.35) * 1.5));
+        px(x, gy - hgt, 1, hgt, c, a * 0.85);
+        px(x, gy - hgt, 1, 2, '#ffffff', a * 0.7);
       }
-      px(front, gy - 10, 3, 1, '#ffffff', a);
-      px(front + 1, gy - 9, 2, 1, '#ffffff', a);
+      LIGHT.glow(front + 5, gy - 10, 20, c, 0.7 * a);
       break;
     }
     case 'cloud': {
@@ -3602,6 +3641,7 @@ function drawBossFx() {
       for (let i = 0; i < 5; i++) {
         const x = lo + (hi - lo) * (i / 4) + Math.sin(mt * 3 + i) * 3;
         const y = gy - 20 + (i % 2) * 3;
+        LIGHT.glow(x, y + 6, 16, c, a * 0.7);
         px(x - 4, y - 1, 9, 3, c, a);
         px(x - 2, y - 3, 5, 7, c, a);
       }
@@ -3619,6 +3659,7 @@ function drawBossFx() {
       const a = mt > 1.6 ? (1.8 - mt) / 0.2 : 1;
       const w = (hi - lo + 8) * u;
       const cx = (lo + hi) / 2;
+      for (let j = 0; j < 4; j++) LIGHT.glow(cx + ((j - 1.5) * w) / 4, gy - 2, 14, c, 0.5 * a);
       px(cx - w / 2, gy - 1, w, 2, c, a);
       px(cx - w / 2 + 2, gy - 2, w - 4, 1, c, a * 0.7);
       for (let j = 0; j < 6; j++) {

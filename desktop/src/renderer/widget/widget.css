@@ -967,6 +967,14 @@ textarea { resize: vertical; min-height: 54px; }
   background: radial-gradient(1px 1px at 18% 22%, #fff9, transparent), radial-gradient(1px 1px at 72% 14%, #fff8, transparent), radial-gradient(1px 1px at 44% 34%, #fff6, transparent), radial-gradient(1px 1px at 88% 40%, #fff5, transparent); }
 .dg-pic .art { position: relative; z-index: 1; line-height: 0; margin-bottom: 9px; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.35)); }
 .dg-pic .art img { display: block; image-rendering: pixelated; }
+/* 보스 오라: 뒤에서 숨 쉬는 빛 (움직임 줄이기면 멈춘다) */
+.dg-pic .art.lit { filter: drop-shadow(0 0 5px var(--au1)) drop-shadow(0 0 2px var(--au2)); }
+.dg-pic .art.lit::before {
+  content: ''; position: absolute; inset: -34px -44px -14px; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, var(--au2), var(--au1) 35%, transparent); opacity: 0.5; animation: boss-aura 2.6s ease-in-out infinite;
+}
+@keyframes boss-aura { 50% { opacity: 0.85; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .dg-pic .art.lit::before { animation: none; } }
 .dg-pic.big { height: 118px; }
 .dg-pic.big .art { margin-bottom: 14px; }
 .dg-pic .cap { position: absolute; left: 6px; bottom: 4px; z-index: 2; max-width: calc(100% - 70px); padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

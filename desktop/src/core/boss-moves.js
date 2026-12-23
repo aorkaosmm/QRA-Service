@@ -36,15 +36,15 @@ const SKILLS = {
   ],
   7: [
     { name: '심연의 파도', fx: 'wave', color: '#3f7fd6' },
-    { name: '촉수 습격', fx: 'pillar', shape: 'tentacle', color: '#6a4fc0' },
+    { name: '촉수 습격', fx: 'pillar', shape: 'tentacle', color: '#9a7fff' },
   ],
   8: [
     { name: '황금 동전비', fx: 'rain', shape: 'coin', color: '#ffd447' },
     { name: '황제의 위엄', fx: 'shock', color: '#ffe9a8' },
   ],
   9: [
-    { name: '그림자 손', fx: 'pillar', shape: 'hand', color: '#3a2458' },
-    { name: '암흑 구체', fx: 'orb', color: '#9a5ae0', n: 3 },
+    { name: '그림자 손', fx: 'pillar', shape: 'hand', color: '#a04dff' },
+    { name: '암흑 구체', fx: 'orb', color: '#c06aff', n: 3 },
   ],
   10: [
     { name: '무지개 광선', fx: 'beam', color: 'rainbow' },
@@ -59,12 +59,12 @@ const SKILLS = {
     { name: '급강하', fx: 'slam', color: '#ffe9a8' },
   ],
   'elder-treant': [
-    { name: '뿌리 솟구침', fx: 'pillar', shape: 'spike', color: '#8a6238' },
+    { name: '뿌리 솟구침', fx: 'pillar', shape: 'spike', color: '#e0a04a' },
     { name: '꽃가루 안개', fx: 'cloud', color: '#8fd45a' },
   ],
   'sea-kraken': [
     { name: '해일', fx: 'wave', color: '#4aa8e8' },
-    { name: '먹물 늪', fx: 'pool', color: '#4a3a7a' },
+    { name: '먹물 늪', fx: 'pool', color: '#8a6aff' },
   ],
   'thunder-giant': [
     { name: '망치 낙뢰', fx: 'bolt', color: '#7fe3ff' },
@@ -72,7 +72,7 @@ const SKILLS = {
   ],
   'crimson-lord': [
     { name: '진홍 구체', fx: 'orb', color: '#ff4d5a', n: 3 },
-    { name: '지옥의 손', fx: 'pillar', shape: 'hand', color: '#7a1a2a' },
+    { name: '지옥의 손', fx: 'pillar', shape: 'hand', color: '#ff3a5a' },
   ],
   'sun-phoenix': [
     { name: '태양 깃털', fx: 'rain', shape: 'spear', color: '#ffb03a' },
