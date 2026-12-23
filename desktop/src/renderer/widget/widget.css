@@ -2036,4 +2036,5 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
   .bar:has(> span) { height: 16px; }
   .fs-chip { min-height: 32px; }
   .fg-gauge { height: 16px; }
+  .fg-gauge span { font-size: 10px; line-height: 12px; text-shadow: 1px 0 var(--panel), -1px 0 var(--panel), 0 1px var(--panel), 0 -1px var(--panel); }
 }

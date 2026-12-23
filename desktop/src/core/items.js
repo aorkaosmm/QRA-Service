@@ -106,9 +106,9 @@ export function makeItem({ slot, rarity, name, level = 1, atk = 0, def = 0, hp =
 
 /* ── 바탕 · 옵션 ─────────────────────────────── */
 
-/** 아이템 레벨에 맞는 바탕: 요구 레벨이 아이템 레벨 이하인 바탕 중 높은 쪽(최근 4종)에서 고른다 */
-function pickBase(rng, cat, ilvl) {
-  const pool = basesFor(cat, ilvl).sort((a, b) => b.req - a.req).slice(0, 4);
+/** 떨어진 레벨에 맞는 바탕: 요구 레벨이 장비 레벨 이하인 바탕 중 높은 쪽(최근 4종)에서 고른다 (숨은 아이템 레벨은 옵션 티어에만 쓴다) */
+function pickBase(rng, cat, level) {
+  const pool = basesFor(cat, level).sort((a, b) => b.req - a.req).slice(0, 4);
   return pool.length ? rng.pick(pool) : BASES.find((b) => b.cat === cat);
 }
 
@@ -214,12 +214,10 @@ export function generateItem(rng, { level, rarity, slot, source = 'quest', now =
       const piece = pickSetPiece(rng, cat, L);
       if (piece) return setItem(rng, piece, L, { source, now, ilvl: il });
     }
-    const pool = uniquesFor(cat, L);
-    const recent = pool.length > 40 ? pool.slice(-Math.max(40, Math.round(pool.length * 0.6))) : pool;
-    const u = recent.length ? rng.pick(recent) : rng.pick(uniquesFor(cat, 999).slice(0, 5));
+    const u = pickNear(rng, uniquesFor(cat, L), L) || rng.pick(uniquesFor(cat, 999).slice(0, 5));
     return uniqueItem(rng, u, L, { source, now, ilvl: il });
   }
-  const base = pickBase(rng, cat, il);
+  const base = pickBase(rng, cat, L);
   const it = baseItem(rng, base, L, rk, { source, now });
   it.ilvl = il;
   const added = rollAffixes(rng, it, cat, rk);
@@ -244,9 +242,18 @@ export function uniqueItem(rng, u, L, { source = 'quest', now = Date.now(), ilvl
   return it;
 }
 
+/** 전설(유니크 · 세트): 85%는 지금 레벨 구간(20레벨 안)의 것, 15%는 아래 구간 것도 (모으던 것을 이어 모을 수 있게) */
+export const LEGEND_BAND = 20;
+function pickNear(rng, pool, L) {
+  if (!pool.length) return null;
+  const top = Math.max(...pool.map((x) => x.lv));
+  const near = pool.filter((x) => x.lv > Math.min(L, top) - LEGEND_BAND);
+  return rng.pick(near.length && rng.chance(0.85) ? near : pool);
+}
+
 function pickSetPiece(rng, cat, L) {
   const pool = SETS.filter((s) => s.lv <= L).flatMap((s) => s.pieces).filter((p) => p.cat === cat);
-  return pool.length ? rng.pick(pool) : null;
+  return pickNear(rng, pool, L);
 }
 
 /** 세트 장비 */
@@ -269,7 +276,7 @@ export function raidItem(rng, { tier, level, rarity, slot, weaponPref = null, no
   const cat = catOf(s, wt);
   const L = Math.max(1, Math.round(level));
   const il = rollItemLevel(rng, L, rarity, source);
-  const base = pickBase(rng, cat, il);
+  const base = pickBase(rng, cat, L);
   const it = baseItem(rng, base, L, rarity, { source, now });
   it.ilvl = il;
   rollAffixes(rng, it, cat, rarity === 'legendary' ? 'epic' : rarity, { extra: rarity === 'legendary' ? 1 : 0 });
@@ -287,7 +294,7 @@ export function jobWeaponItem(rng, jobId, level, { now = Date.now() } = {}) {
   if (!w) return null;
   const L = Math.max(level, w.lv);
   const il = itemLevelOf(L, w.rarity, 'job');
-  const base = pickBase(rng, w.cat, il);
+  const base = pickBase(rng, w.cat, L);
   const it = baseItem(rng, base, L, w.rarity, { source: 'job', now, spread: 0.03 });
   it.ilvl = il;
   it.name = w.name;
