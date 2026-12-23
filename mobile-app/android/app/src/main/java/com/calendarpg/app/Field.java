@@ -377,7 +377,7 @@ final class Field {
     }
 
     static final class Place {
-        String kind, key, name, gate, monster = "green", bossColor = "green", bossName = "";
+        String kind, key, name, gate, monster = "green", bossColor = "green", bossName = "", bossArt = "", bossMotion = "";
         int skyTop, skyBottom, ground, accent;
         String[] gems = {"ruby"};
         long arriveAt, startAt, endsAt;
@@ -2908,6 +2908,8 @@ final class Field {
         if (boss != null) {
             p.bossName = boss.optString("name", "보스");
             p.bossColor = boss.optString("color", "gold");
+            p.bossArt = boss.optString("art", "");
+            p.bossMotion = boss.optString("motion", "");
             p.crown = boss.optBoolean("crown", false);
             p.horns = boss.optBoolean("horns", false);
             JSONArray sk = boss.optJSONArray("skills");
@@ -3087,7 +3089,7 @@ final class Field {
         if (skipFade) { seq = null; fade = 0; } else { seq = new Seq(); seq.kind = "arrive"; }
         allies.clear();
         if (p.boss) {
-            p.bossX = panel.x1() - 24;
+            p.bossX = panel.x1() - (p.bossArt.isEmpty() ? 24 : 30);
             // 원거리 직업은 사거리만큼 뒤에서 쏜다 (무대 안에서)
             p.spot = bossSpot(p, attack);
             p.lastSec = -1;
@@ -3358,7 +3360,7 @@ final class Field {
      */
     Pose bossPose(Place p, float t, Pose out) {
         if (p.dead) return pose(out, Math.round(p.deadDx), 0, "hurt");
-        return bossMotion(t, p.move, p.hurt > 0, out);
+        return bossMotion(t, p.move, p.hurt > 0, p.bossMotion, out);
     }
 
     private final Pose nowPose = new Pose();
@@ -3431,7 +3433,32 @@ final class Field {
      * 보스 몸의 위치 · 모양: 전투 t 초에 dx(오른쪽 +) · dy(위로 +) · frame. boss-moves.js bossMotion 과 한 줄씩 같은 식.
      * move 가 없으면 쉬는 동안 앞뒤로 깡충. 오른쪽 끝(+6)은 넘지 않고, 공격 · 돌진 · 파도 · 늪만 앞으로 나온다.
      */
-    static Pose bossMotion(double t, Move move, boolean hurt, Pose out) {
+    static Pose bossMotion(double t, Move move, boolean hurt, String motion, Pose out) {
+        hopMotion(t, move, hurt, out);
+        // 큰 보스는 화면 위로 잘리지 않게 낮게 뛴다
+        if (!motion.isEmpty()) out.dy = round(out.dy * 0.4);
+        if ("fly".equals(motion)) {
+            // 날개 보스: 떠서 넘실, 쉬는 동안 날갯짓. 동작을 시작하면 내려와서 하고 다시 떠오른다
+            int h = 5 + round(2 * Math.sin(t * 3));
+            double k = 1;
+            if (move != null) {
+                double mt = t - move.sec;
+                double dur = move.skill ? 1.8 : 0.8;
+                k = Math.min(1, Math.max(0, Math.max(1 - mt / 0.2, (mt - (dur - 0.15)) / 0.15)));
+            }
+            return pose(out, out.dx, Math.max(out.dy, round(h * k)), move != null || hurt ? out.frame : flick(t, 3, "squash", "stretch"));
+        }
+        if ("walk".equals(motion) || "glide".equals(motion)) {
+            // 무거운 보스는 쿵쿵 걷고, 미끄러지는 보스는 땅에 붙어 움직인다
+            if (move == null) return pose(out, out.dx, "walk".equals(motion) ? Math.min(1, out.dy) : 0, hurt ? "hurt" : flick(t, 1, "squash", "idle"));
+            // 팔(무기)을 치켜들었다 내려친다
+            if (!move.skill) return pose(out, out.dx, out.dy, "squash".equals(out.frame) ? "stretch" : "stretch".equals(out.frame) ? "squash" : out.frame);
+        }
+        return out;
+    }
+
+    /** 슬라임(통통 뛰는) 보스의 움직임 (boss-moves.js hopMotion) */
+    private static Pose hopMotion(double t, Move move, boolean hurt, Pose out) {
         String base = hurt ? "hurt" : flick(t, 2, "squash", "idle");
         if (move == null) return idleHop(t, base, out);
         double mt = t - move.sec;

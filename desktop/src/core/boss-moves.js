@@ -50,9 +50,33 @@ const SKILLS = {
     { name: '무지개 광선', fx: 'beam', color: 'rainbow' },
     { name: '별똥별', fx: 'rain', shape: 'star', color: '#fff3a8' },
   ],
-  field: [
+  'slime-king': [
     { name: '왕의 내려찍기', fx: 'slam', color: '#ffd447' },
     { name: '황금 소나기', fx: 'rain', shape: 'drop', color: '#ffd447' },
+  ],
+  'gold-drake': [
+    { name: '황금 브레스', fx: 'beam', color: '#ffd447' },
+    { name: '급강하', fx: 'slam', color: '#ffe9a8' },
+  ],
+  'elder-treant': [
+    { name: '뿌리 솟구침', fx: 'pillar', shape: 'spike', color: '#8a6238' },
+    { name: '꽃가루 안개', fx: 'cloud', color: '#8fd45a' },
+  ],
+  'sea-kraken': [
+    { name: '해일', fx: 'wave', color: '#4aa8e8' },
+    { name: '먹물 늪', fx: 'pool', color: '#4a3a7a' },
+  ],
+  'thunder-giant': [
+    { name: '망치 낙뢰', fx: 'bolt', color: '#7fe3ff' },
+    { name: '대지 강타', fx: 'shock', color: '#ffe9a8' },
+  ],
+  'crimson-lord': [
+    { name: '진홍 구체', fx: 'orb', color: '#ff4d5a', n: 3 },
+    { name: '지옥의 손', fx: 'pillar', shape: 'hand', color: '#7a1a2a' },
+  ],
+  'sun-phoenix': [
+    { name: '태양 깃털', fx: 'rain', shape: 'spear', color: '#ffb03a' },
+    { name: '불꽃 돌격', fx: 'dash', color: '#ff7a2a' },
   ],
 };
 
@@ -67,7 +91,7 @@ export const BOSS_MOVE = {
   floor: 0.3,
 };
 
-/** 보스의 스킬 2개. id = 레이드 단계(1~10) 또는 'field' */
+/** 보스의 스킬 2개. id = 레이드 단계(1~10) 또는 필드 보스 id (constants FIELD_BOSSES) */
 export function bossSkills(id) {
   return SKILLS[id] || SKILLS[1];
 }
@@ -119,9 +143,35 @@ const P = (dx, dy, frame) => ({ dx: dx + 0, dy: dy + 0, frame });
  * 보스 몸의 위치 · 모양: 전투 t 초에 { dx, dy, frame } (dx: 오른쪽 +, dy: 위로 +).
  * move: 지금 하는 동작 { kind: 'attack' | 'skill', sec, fx, reach } — 없으면(null) 쉬는 동안 앞뒤로 깡충.
  * 오른쪽 끝(+6)은 넘지 않고, 공격 · 돌진 · 파도만 용사 바로 앞까지 나온다. 동작은 제자리(dx 0)에서 시작해 제자리로 끝난다.
+ * motion: '' 통통(슬라임) · 'walk' 쿵쿵 걷기 · 'glide' 미끄러지기 · 'fly' 날기.
  * 안드로이드 Field.bossMotion 이 같은 계산을 한다 (raid-from-app.json 의 bossPoses 로 맞춰 본다).
  */
-export function bossMotion(t, move, hurt = false) {
+export function bossMotion(t, move, hurt = false, motion = '') {
+  const p = hopMotion(t, move, hurt);
+  // 슬라임보다 두 배 가까이 큰 보스: 화면 위로 잘리지 않게 낮게 뛴다
+  if (motion) p.dy = Math.round(p.dy * 0.4);
+  if (motion === 'fly') {
+    // 날개 보스: 떠서 위아래로 넘실, 쉬는 동안 날갯짓. 동작을 시작하면 내려와서 같은 동작을 하고 다시 떠오른다
+    const h = 5 + Math.round(2 * Math.sin(t * 3));
+    let k = 1;
+    if (move) {
+      const mt = t - move.sec;
+      const dur = move.kind === 'attack' ? BOSS_MOVE.attack.dur : BOSS_MOVE.skill.dur;
+      k = Math.min(1, Math.max(0, 1 - mt / 0.2, (mt - (dur - 0.15)) / 0.15));
+    }
+    return P(p.dx, Math.max(p.dy, Math.round(h * k)), move || hurt ? p.frame : flick(t, 3, 'squash', 'stretch'));
+  }
+  if (motion === 'walk' || motion === 'glide') {
+    // 무거운 보스는 뛰지 않고 쿵쿵 걷고, 미끄러지는 보스는 땅에 붙어 움직인다
+    if (!move) return P(p.dx, motion === 'walk' ? Math.min(1, p.dy) : 0, hurt ? 'hurt' : flick(t, 1));
+    // 들이받는 대신 팔(무기)을 치켜들었다 내려친다
+    if (move.kind === 'attack') return P(p.dx, p.dy, p.frame === 'squash' ? 'stretch' : p.frame === 'stretch' ? 'squash' : p.frame);
+  }
+  return p;
+}
+
+/** 슬라임(통통 뛰는) 보스의 움직임. 다른 보스도 이 움직임을 바탕으로 한다 */
+function hopMotion(t, move, hurt) {
   const base = hurt ? 'hurt' : flick(t, 2);
   if (!move) return idleHop(t, base);
   const mt = t - move.sec;

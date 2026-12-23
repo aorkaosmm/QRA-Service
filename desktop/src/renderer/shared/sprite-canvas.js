@@ -6,6 +6,7 @@ import {
   CHEST_CLOSED, CHEST_OPEN, CHEST_PALETTE, CHEST_GOLD_PALETTE, POTION, POTION_PALETTE,
   GEM_ROWS, gemPalette, HORN, HORN_PALETTE, CHEST_RAID_PALETTE, MONSTER_COLORS, SLIME_FRAMES, SLIME_COLORS, CROWN, CROWN_PALETTE,
 } from '../../shared/sprites.js';
+import { BOSS_ART, BOSS_ARCHS, BOSS_W, BOSS_H } from '../../shared/boss-art.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
 import { auraParts, jobLook, rgba } from '../../shared/job-looks.js';
 import { GEMS, GEM_ORDER } from '../../core/constants.js';
@@ -305,7 +306,9 @@ export function monsterSprite(color, frame = 'idle', tick = 0) {
  * 그림은 오른쪽을 본다. flip 이면 좌우를 뒤집어 왼쪽(용사 쪽)을 본다.
  * @returns {HTMLCanvasElement} 18×18
  */
-export function bossSprite(color, { crown = false, horns = false, frame = 'idle', tick = 0, flip = false } = {}) {
+export function bossSprite(color, { crown = false, horns = false, art = '', frame = 'idle', tick = 0, flip = false } = {}) {
+  const A = BOSS_ART[art];
+  if (A) return spriteCanvas(BOSS_ARCHS[A.arch][frame] || BOSS_ARCHS[A.arch].idle, A.pal, { flip, key: `bossart:${art}:${frame}` });
   const key = `boss:${color}:${crown ? 1 : 0}${horns ? 1 : 0}:${frame}:${color === 'rainbow' ? Math.floor(tick / 6) % 6 : 0}`;
   if (flip) {
     const fk = `${key}:flip`;
@@ -341,14 +344,14 @@ export function bossSprite(color, { crown = false, horns = false, frame = 'idle'
 }
 
 /** 보스 그림 HTML (던전 단추 · 상세). 그림은 오른쪽을 보고, flip 이면 왼쪽(용사 쪽)을 본다 */
-export function bossImg(color, { crown = false, horns = false, flip = false, scale = 3, cls = '' } = {}) {
-  const key = `bossimg:${color}:${crown ? 1 : 0}${horns ? 1 : 0}:${flip ? 1 : 0}`;
+export function bossImg(color, { crown = false, horns = false, art = '', flip = false, scale = 3, cls = '' } = {}) {
+  const key = `bossimg:${color}:${crown ? 1 : 0}${horns ? 1 : 0}:${art}:${flip ? 1 : 0}`;
   let url = urlCache.get(key);
   if (!url) {
-    url = bossSprite(color, { crown, horns, flip }).toDataURL();
+    url = bossSprite(color, { crown, horns, art, flip }).toDataURL();
     urlCache.set(key, url);
   }
-  return img(url, 18, 18, scale, cls);
+  return BOSS_ART[art] ? img(url, BOSS_W, BOSS_H, scale, cls) : img(url, 18, 18, scale, cls);
 }
 
 /** 슬라임 몬스터 그림 HTML (요일 던전 단추 · 상세) */

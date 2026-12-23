@@ -12,7 +12,7 @@ import { Store, migrateLegacyData } from './store.js';
 import { applyAction, createInitialState, migrate, ActionError, isAdmin } from '../core/engine.js';
 import { dayKey, timeToMinutes } from '../core/dates.js';
 import { timedItemsForDay } from '../core/selectors.js';
-import { FIELD_BOSS } from '../core/constants.js';
+import { FIELD_BOSS, fieldBossOn } from '../core/constants.js';
 import { isWebUrl } from '../core/links.js';
 import { googleSignIn, loadGoogleConfig, kakaoSignIn, loadKakaoConfig, cloudOAuth } from './social-auth.js';
 
@@ -363,7 +363,7 @@ function checkReminders(today) {
   const entered = fb.enteredAt && new Date(fb.enteredAt).toDateString() === now.toDateString();
   if (state.settings.notifyBoss && !notified.has(fbKey) && !entered && nowMin >= openMin - 5 && nowMin < openMin + 5) {
     notified.add(fbKey);
-    const body = nowMin < openMin ? `오후 9시에 ${FIELD_BOSS.name}이(가) 나타나요! (5분 · 20명)` : `${FIELD_BOSS.name} 출현! 위젯의 모험 › 던전에서 입장하세요`;
+    const body = nowMin < openMin ? `오후 9시에 「${fieldBossOn(now).name}」 등장! (5분 · 20명)` : `「${fieldBossOn(now).name}」 출현! 위젯의 모험 › 던전에서 입장하세요`;
     const n = new Notification({ title: '⚔ 필드 보스', body, icon: NOTIFY_ICON, silent: false });
     n.on('click', () => showWidget());
     n.show();

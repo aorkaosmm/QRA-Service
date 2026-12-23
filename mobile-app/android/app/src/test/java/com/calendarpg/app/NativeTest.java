@@ -467,7 +467,7 @@ public class NativeTest {
             JSONArray s = samples.getJSONArray(i);
             Field.Move m = mv[s.getInt(0)];
             double t = s.getDouble(1);
-            Field.bossMotion(t, m, s.getInt(2) == 1, pose);
+            Field.bossMotion(t, m, s.getInt(2) == 1, new String[]{"", "walk", "glide", "fly"}[s.getInt(6)], pose);
             String at = (m == null ? "쉼" : m.skill ? m.def.fx : "공격") + " t=" + t;
             assertEquals(at + " dx", s.getInt(3), pose.dx);
             assertEquals(at + " dy", s.getInt(4), pose.dy);

@@ -3,7 +3,7 @@
 //   cd mobile-app && node scripts/make-test-fixtures.mjs
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createInitialState, applyAction } from '../../desktop/src/core/engine.js';
+import { createInitialState, applyAction, setSocialOpen } from '../../desktop/src/core/engine.js';
 import { nextJobs } from '../../desktop/src/core/jobs.js';
 import { onlinePlayers } from '../../desktop/src/core/world.js';
 import { dayKey } from '../../desktop/src/core/dates.js';
@@ -22,6 +22,7 @@ const NOW = new Date(2026, 10, 28, 21, 1, 0).getTime();
 const act = (s, type, payload, now = NOW) => applyAction(s, { type, payload }, { now }).state;
 
 // 2차 거너(원거리 · 자동 시전 2개)가 마법사 · 궁수 · 전사 파티원과 함께 레이드 1단계에 들어간다
+setSocialOpen(true); // 가상 파티원을 쓰기 위해
 let s = createInitialState(NOW, { seed: 'fixture-seed' });
 s.hero.level = 35;
 s.hero.maxLevelReached = 35;
@@ -43,7 +44,7 @@ const activity = placeForField(buildPlace(s, { kind: 'raid', key: `raid:${s.raid
 const moveCode = (m) => (!m ? -1 : m.kind === 'attack' ? 0 : m.idx + 1);
 const moves = Array.from({ length: 120 }, (_, sec) => moveCode(bossMoveAt(sec)));
 // 보스 몸의 움직임 (bossMotion): 쉬는 동안 · 공격 · 스킬 11가지를 몇 초씩 뽑아 Field.bossMotion 과 맞춰 본다
-// samples: [동작 번호, t, 맞는 중(1/0), dx, dy, frame]
+// samples: [동작 번호, t, 맞는 중(1/0), dx, dy, frame, 움직임(통통 · 걷기 · 미끄러지기 · 날기)]
 const poseMoves = [null, { kind: 'attack', sec: 3 },
   ...['orb', 'pool', 'cloud', 'pillar', 'rain', 'bolt', 'beam', 'wave', 'shock', 'slam'].map((fx) => ({ kind: 'skill', sec: 7, fx })),
   { kind: 'skill', sec: 19, fx: 'dash', reach: 37.5 }];
@@ -54,8 +55,10 @@ poseMoves.forEach((m, i) => {
   for (let k = 0; k < n; k++) {
     const t = Math.round((from + 0.013 + k * 0.05) * 1000) / 1000;
     for (const hurt of m ? [false] : [false, true]) {
-      const p = bossMotion(t, m, hurt);
-      samples.push([i, t, hurt ? 1 : 0, p.dx, p.dy, p.frame]);
+      for (const [q, motion] of ['', 'walk', 'glide', 'fly'].entries()) {
+        const p = bossMotion(t, m, hurt, motion);
+        samples.push([i, t, hurt ? 1 : 0, p.dx, p.dy, p.frame, q]);
+      }
     }
   }
 });

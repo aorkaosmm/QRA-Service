@@ -14,7 +14,7 @@ import { dayKey, addDays, parseKey, formatKo, timeToMinutes } from '../../deskto
 import {
   dailiesForDay, isDailyDone, tasksForDay, isTaskDone, taskColor, timedItemsForDay,
 } from '../../desktop/src/core/selectors.js';
-import { WEEKDAYS_KO } from '../../desktop/src/core/constants.js';
+import { WEEKDAYS_KO, fieldBossOn } from '../../desktop/src/core/constants.js';
 import { toast } from '../../desktop/src/renderer/widget/ui.js';
 import { widgetDeco } from '../../desktop/src/renderer/widget/deco-look.js';
 import { startFieldSync, gearForField } from './field-sync.js';
@@ -204,7 +204,7 @@ function scheduleNotifications(state) {
           out.push({
             id: out.length + 1,
             title: '⚔ 필드 보스 5분 전',
-            body: '오후 9시에 거대 황금 슬라임 왕이 나타나요! 모험 › 던전에서 입장하세요 (5분 · 20명)',
+            body: `오후 9시에 「${fieldBossOn(fb).name}」 등장! 모험 › 던전에서 입장하세요 (5분 · 20명)`,
             schedule: { at: fb, allowWhileIdle: true },
             smallIcon: 'ic_stat_quest',
           });

@@ -1307,20 +1307,23 @@ final class FieldRenderer {
                 if (!pl.dead || pl.deadT < 0.8f) {
                     // 공격 · 스킬마다 몸이 움직인다 (boss-moves.js bossMotion 과 같은 식), 쉬는 동안엔 앞뒤로 깡충
                     Field.Pose pose = f.bossPose(pl, (Field.wall() - pl.startAt) / 1000f, bossPose);
-                    Bitmap spr = boss(pl.bossColor, pl.crown, pl.horns, pose.frame, (int) Math.floor(t * 10), pl.hurt > 0.06f);
+                    boolean art = !pl.bossArt.isEmpty();
+                    Bitmap spr = art ? bossArt(pl.bossArt, pose.frame, pl.hurt > 0.06f)
+                            : boss(pl.bossColor, pl.crown, pl.horns, pose.frame, (int) Math.floor(t * 10), pl.hurt > 0.06f);
                     float bh = Math.min(36, r.h - 10);
                     float k = bh / 18f;
-                    int size = Math.round(18 * k);
-                    int bx = Math.round(pl.bossX + pose.dx - 9 * k);
+                    int wide = Math.round(spr.getWidth() * k);
+                    int size = Math.round(spr.getHeight() * k);
+                    int bx = Math.round(pl.bossX + pose.dx - wide / 2f);
                     int by = H - 4 - size + Math.round(2 * k) - pose.dy;
                     if (pose.dy > 2) shadow(c, pl.bossX + pose.dx, pose.dy, 22);
                     bp.setAlpha(pl.dead ? Math.round(255 * Math.max(0, 1 - pl.deadT / 0.8f)) : 255);
-                    dst.set(bx, by, bx + size, by + size);
+                    dst.set(bx, by, bx + wide, by + size);
                     // 그림은 오른쪽을 본다: 용사 쪽(왼쪽)을 보게 좌우를 뒤집는다
                     boolean flip = Field.bossFace(f.hero.x, pl.bossX + pose.dx) < 0;
                     if (flip) {
                         c.save();
-                        c.scale(-1, 1, bx + size / 2f, 0);
+                        c.scale(-1, 1, bx + wide / 2f, 0);
                     }
                     c.drawBitmap(spr, null, dst, bp);
                     if (flip) c.restore();
@@ -1871,6 +1874,17 @@ final class FieldRenderer {
         }
         JSONObject frames = slime == null ? null : slime.optJSONObject("frames");
         return rows(key, frames == null ? null : frames.optJSONArray(frame), pal, false);
+    }
+
+    /** 슬라임이 아닌 보스 그림 26×22 (boss-art.js) */
+    private Bitmap bossArt(String art, String frame, boolean flash) {
+        String key = "bossart|" + art + "|" + frame;
+        JSONObject bosses = data().optJSONObject("bosses");
+        JSONObject a = bosses == null || bosses.optJSONObject("art") == null ? null : bosses.optJSONObject("art").optJSONObject(art);
+        JSONObject arch = a == null || bosses.optJSONObject("archs") == null ? null : bosses.optJSONObject("archs").optJSONObject(a.optString("arch"));
+        if (arch == null) return boss("gold", true, false, frame, 0, flash);
+        Bitmap b = rows(key, arch.optJSONArray(frame), a.optJSONObject("pal"), false);
+        return flash ? white(key + "|w", b) : b;
     }
 
     /** 보스: 슬라임 + (뿔) + (왕관), 18×18 */

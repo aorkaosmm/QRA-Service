@@ -2941,7 +2941,7 @@ function enterDungeon(skipFade) {
   game.seq = skipFade ? null : { kind: 'arrive', t: 0 };
   if (skipFade) game.fade = 0;
   if (p.boss) {
-    p.bossX = game.panel.x1 - 24;
+    p.bossX = game.panel.x1 - (p.boss && p.boss.art ? 30 : 24);
     // 원거리 직업은 사거리만큼 뒤에서 쏜다 (무대 안에서)
     p.spot = bossSpot(p, game.stats.attack);
     p.lastSec = -1;
@@ -3228,7 +3228,7 @@ function fxColor(def, i = 0) {
  */
 function bossPose(p, t) {
   if (p.dead) return { dx: p.deadDx || 0, dy: 0, frame: 'hurt' };
-  return bossMotion(t, p.move, p.hurt > 0);
+  return bossMotion(t, p.move, p.hurt > 0, p.boss.motion);
 }
 
 /** 지금 보스 몸 (가운데 x · 떠 있는 높이): 화살 · 스킬 · 피해 숫자가 움직이는 보스를 따라간다 */
@@ -3403,15 +3403,16 @@ function drawPlaceActors() {
     const pose = bossPose(p, ft);
     // 그림은 오른쪽을 본다: 용사 쪽(왼쪽)을 보게 뒤집는다
     const face = bossFace(game.hero.x, p.bossX + pose.dx);
-    const spr = bossSprite(p.boss.color, { crown: p.boss.crown, horns: p.boss.horns, frame: pose.frame, tick: Math.floor(t * 10), flip: face < 0 });
+    const spr = bossSprite(p.boss.color, { crown: p.boss.crown, horns: p.boss.horns, art: p.boss.art, frame: pose.frame, tick: Math.floor(t * 10), flip: face < 0 });
     const bh = Math.min(36, (r.h - 10));
     const k = bh / 18;
-    const size = Math.round(18 * k);
-    const x = Math.round(p.bossX + pose.dx - 9 * k);
+    const wide = Math.round(spr.width * k);
+    const size = Math.round(spr.height * k);
+    const x = Math.round(p.bossX + pose.dx - wide / 2);
     const y = H - 4 - size + Math.round(2 * k) - pose.dy;
     if (pose.dy > 2) shadow(p.bossX + pose.dx, pose.dy, 22);
     ctx.globalAlpha = p.dead ? Math.max(0, 1 - p.deadT / 0.8) : 1;
-    ctx.drawImage(p.hurt > 0.06 ? silhouette(spr) : spr, x, y, size, size);
+    ctx.drawImage(p.hurt > 0.06 ? silhouette(spr) : spr, x, y, wide, size);
     ctx.globalAlpha = 1;
   }
   drawBar(r.x0 + r.w / 2, H - r.h + 3, Math.round(r.w * 0.55), p.left / p.hp, '#ff4d6d', 2);

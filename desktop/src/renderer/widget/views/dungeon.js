@@ -1,7 +1,7 @@
 // 던전 (모험 › 던전): 큰 단추 3개(필드 보스 · 요일 던전 · 레이드) → 누르면 그 던전 페이지(설명 · 입장 · 보상).
 // 전투 그림은 필드(작업표시줄 위 · 안드로이드 필드화면)에서, 여기는 결과 값과 시간별 기록. 파티 · 길드는 소셜, 사냥터는 모험 › 사냥터.
 import {
-  GEMS, GEM_ORDER, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, DAY_DUNGEON, DAY_DUNGEONS, SLOT_ORDER, WEEKDAYS_KO,
+  GEMS, GEM_ORDER, FIELD_BOSS, FIELD_BOSSES, fieldBossOn, bossLook, FIELD_BOSS_REWARDS, RAID, DAY_DUNGEON, DAY_DUNGEONS, SLOT_ORDER, WEEKDAYS_KO,
 } from '../../../core/constants.js';
 import { combatPower, powerBand, bandProgress, heroStats } from '../../../core/progression.js';
 import {
@@ -185,7 +185,7 @@ function raidPreview(ctx, tier) {
   const idle = simulateRaid(boss, members, { seed: 'preview' });
   if (idle.win) return { cls: 'ok', text: `예상: 자동 공격만으로 약 ${idle.sec}초에 토벌` };
   const max = simulateRaid(boss, members, { seed: 'preview', taps: RAID.tapsPerSecMax * RAID.durationSec, skills: 5 });
-  if (max.win) return { cls: 'warn', text: '예상: 화면을 열심히 눌러야 토벌 가능' };
+  if (max.win) return { cls: 'warn', text: '예상: 조금 부족해요 — 파티원을 모으거나 장비를 강화하세요' };
   return { cls: 'bad', text: '예상: 실패 — 파티원을 모으거나 전투력을 올리세요' };
 }
 
@@ -203,11 +203,12 @@ function hub(ctx) {
   const day = dayStatus(ctx);
   const dg = dayDungeonFor(s.dungeon.day);
   const rb = raidBoss(raidTier(ctx));
+  const fbToday = fieldBossOn(Date.now());
   const oneGem = dg.gems.length === 1;
   const cards = [
     {
       key: 'fb', cls: 'fb', hot: fb.hot, badge: fbBadge(fb),
-      theme: FB_THEME, art: bossImg('gold', { crown: true, flip: true, scale: 3 }),
+      theme: FB_THEME, art: bossImg(fbToday.color, { ...bossLook(fbToday), flip: true, scale: fbToday.art ? 2 : 3 }),
       how: '매일 밤 9시, 5분 동안 20명이 함께 공격',
       need: '누구나 · 파티 4명까지',
       reward: '딜 순위별 골드 · 보석 조각 · 장비',
@@ -221,7 +222,7 @@ function hub(ctx) {
     },
     {
       key: 'raid', cls: 'raid', hot: Boolean(s.raid.session), badge: raidBadge(s),
-      theme: RAID_THEMES[rb.color] || RAID_THEMES.green, art: bossImg(rb.color, { crown: rb.crown, horns: rb.horns, flip: true, scale: 3 }),
+      theme: RAID_THEMES[rb.color] || RAID_THEMES.green, art: bossImg(rb.color, { ...bossLook(rb), flip: true, scale: rb.art ? 2 : 3 }),
       how: '파티로 60초 안에 보스 토벌',
       need: '입장권 1장 (성공할 때만)',
       reward: '레이드 장비 · 골드 · 보석 조각 · 룬',
@@ -307,10 +308,11 @@ function rewardTable() {
 
 function fbPage(ctx) {
   const fb = fieldBossStatus(ctx);
+  const boss = fieldBossOn(Date.now());
   return `
     <div class="dg-page fb">
       ${pageBar('fb', fbBadge(fb))}
-      ${scene(FB_THEME, bossImg('gold', { crown: true, flip: true, scale: 4 }), { big: true, cap: esc(FIELD_BOSS.name) })}
+      ${scene(FB_THEME, bossImg(boss.color, { ...bossLook(boss), flip: true, scale: 4 }), { big: true, cap: esc(boss.name) })}
       <div class="dg-card fb ${fb.hot ? 'hot' : ''}">
         <div class="dg-status" data-fb-status>${fb.text}</div>
         <div class="dg-btns">
@@ -319,13 +321,14 @@ function fbPage(ctx) {
         </div>
       </div>
       ${infoList([
-        ['수행 방법', `매일 오후 9시에 나타나는 「${esc(FIELD_BOSS.name)}」를 최대 ${FIELD_BOSS.mapSize}명이 함께 ${FIELD_BOSS.durationSec / 60}분 동안 공격해요. 입장하면 용사가 자동으로 싸우고, 공격 패드를 누르거나 필살기를 쓰면 피해가 커져요.`],
+        ['수행 방법', `매일 오후 9시, 요일마다 다른 보스가 나타나요. 오늘은 「${esc(boss.name)}」! 최대 ${FIELD_BOSS.mapSize}명이 함께 ${FIELD_BOSS.durationSec / 60}분 동안 공격해요. 입장하면 용사가 자동으로 싸우고, 직업 스킬도 저절로 나가요.`],
+        ['요일별 보스', [1, 2, 3, 4, 5, 6, 0].map((d) => `${WEEKDAYS_KO[d]} ${esc(FIELD_BOSSES[d].name)}`).join(' · ')],
         ['요구 사항', `누구나 입장할 수 있어요. 파티원은 ${FIELD_BOSS.partyMax}명까지 함께 들어가요.`],
         ['보상', '딜 누적 순위대로 골드 · 보석 조각 · 장비 상자를 받아요. 골드는 전투력 단계마다 15%씩 늘어요.'],
       ])}
       ${partyLine(ctx)}
       <div class="section-title">${uiIcon('flame', 1)} 보스 스킬</div>
-      ${skillRows(bossSkills('field'))}
+      ${skillRows(bossSkills(boss.id))}
       <div class="section-title">${uiIcon('trophy', 1)} 순위 보상</div>
       ${rewardTable()}
     </div>`;
@@ -371,7 +374,7 @@ function raidPage(ctx) {
   return `
     <div class="dg-page raid">
       ${pageBar('raid', raidBadge(s))}
-      ${scene(RAID_THEMES[boss.color] || RAID_THEMES.green, bossImg(boss.color, { crown: boss.crown, horns: boss.horns, flip: true, scale: 4 }), { big: true, cap: `${tier}단계 · ${esc(boss.name)}` })}
+      ${scene(RAID_THEMES[boss.color] || RAID_THEMES.green, bossImg(boss.color, { ...bossLook(boss), flip: true, scale: 4 }), { big: true, cap: `${tier}단계 · ${esc(boss.name)}` })}
       <div class="dg-card raid">
         <div class="dg-head"><span class="dg-name">${uiIcon('ticket', 1)} 입장권 ${s.raid.tickets}/${RAID.ticketMax}</span><span class="dg-tag">매일 +1 · 성공할 때만 써요</span></div>
         <div class="tiers">${tiers}</div>
@@ -428,7 +431,7 @@ function prefixOf(arr) {
  * 보스전 실시간 진행 (필드 보스·레이드 공통). 그림은 필드에서, 여기는 결과 값과 시간별 기록.
  * members: [{ id, name, cp, gear, isMe, party, kit }], seriesSeed, fromSec(내가 들어온 초), T, startAt(전투 0초 시각)
  * kit = 자동 시전 스킬 묶음 (자동 공격 피해에 더해지고, 내 시전은 기록에 한 줄씩 남는다)
- * bossId: 레이드 단계(1~10) 또는 'field' — 보스의 고유 스킬 2개 (필드와 같은 시각에 쓴다)
+ * bossId: 레이드 단계(1~10) 또는 필드 보스 id — 보스의 고유 스킬 2개 (필드와 같은 시각에 쓴다)
  */
 function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, hp, boss, bossId, theme, rules, onEnd, rankLabel, skillName = '필살기', travel = true, practice = false }) {
   const inp = inputFor(ctx, key);
@@ -452,7 +455,7 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
   if (practice) {
     fight.practice = {
       kind: 'fieldBoss', key, name: '필드 보스 연습', gate: 'arena', theme: { ...theme, accent: '#ffd447' },
-      boss: { name: boss.name, color: boss.color, crown: boss.crown, horns: boss.horns, skills }, hp, T, startAt, fromSec, arriveAt: startAt + fromSec * 1000,
+      boss: { name: boss.name, ...bossLook(boss), skills }, hp, T, startAt, fromSec, arriveAt: startAt + fromSec * 1000,
       series, casts, allies: members.filter((m) => m.party && !m.isMe).slice(0, 3),
     };
   }
@@ -623,6 +626,7 @@ function fieldBossBattle(el, ctx, practice) {
     fromSec = s.fieldBoss.enteredSec;
     key = `fb:${s.fieldBoss.enteredAt}`;
   }
+  const fbBoss = fieldBossOn(startAt);
   runBossFight(el, ctx, {
     key,
     members: room.members,
@@ -631,8 +635,8 @@ function fieldBossBattle(el, ctx, practice) {
     T: room.durationSec,
     startAt,
     hp: room.hp,
-    boss: { name: FIELD_BOSS.name, color: 'gold', crown: true, horns: false },
-    bossId: 'field',
+    boss: { name: fbBoss.name, ...bossLook(fbBoss) },
+    bossId: fbBoss.id,
     theme: FB_THEME,
     skillName: heroStats(s).skill.name,
     rules: { ...FIELD_BOSS, timerId: 'dg-timer' },
@@ -722,7 +726,7 @@ function raidBattle(el, ctx) {
     T: RAID.durationSec,
     startAt: ses.fightAt || ses.startedAt,
     hp: boss.hp,
-    boss: { name: `${ses.tier}단계 · ${boss.name}`, color: boss.color, crown: boss.crown, horns: boss.horns },
+    boss: { name: `${ses.tier}단계 · ${boss.name}`, ...bossLook(boss) },
     bossId: ses.tier,
     theme: RAID_THEMES[boss.color] || RAID_THEMES.green,
     skillName: heroStats(s).skill.name,
@@ -754,7 +758,7 @@ function showRaidResult(ctx, ev) {
         <div class="muted">${ev.tier}단계 · ${esc(ev.boss)}</div>
         <div class="rank-big">토벌 실패</div>
         <div class="muted">보스 체력의 ${pct.toFixed(1)}%를 깎았어요. 입장권은 그대로예요.</div>
-        <ul class="tips"><li>파티원을 초대하면 함께 싸워요 (최대 4명)</li><li>전투 중 화면을 누르고 필살기를 쓰면 피해가 커져요</li><li>장비를 바꾸거나 레벨을 올려 전투력을 높여 보세요</li></ul>
+        <ul class="tips"><li>파티원을 초대하면 함께 싸워요 (최대 4명)</li><li>전직하면 직업 스킬이 저절로 나가서 피해가 커져요</li><li>장비를 바꾸거나 레벨을 올려 전투력을 높여 보세요</li></ul>
         <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok" autofocus>확인</button></div>
       </div>`, (el, close) => el.querySelector('[data-a=ok]').addEventListener('click', close));
     sfx('hurt');

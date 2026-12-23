@@ -192,7 +192,6 @@ export const DAY_DUNGEON = { dailySec: 3600, gemsPerMin: 1 * GEM_DROP_RATE, band
 
 /** 필드 보스: 매일 21:00에 나타나 5분 동안 싸운다. 한 맵 20명, 파티는 4명까지 함께 입장 */
 export const FIELD_BOSS = {
-  name: '거대 황금 슬라임 왕',
   openHour: 21,
   durationSec: 300,
   mapSize: 20,
@@ -202,6 +201,21 @@ export const FIELD_BOSS = {
   /** 보스 맵까지 걸어가는 시간 (그만큼 늦게 합류) */
   travelSec: 4,
 };
+/** 요일마다 다른 필드 보스 (0 = 일요일). art · motion 이 없으면 슬라임 (color + 왕관) */
+export const FIELD_BOSSES = [
+  { id: 'slime-king',    name: '거대 황금 슬라임 왕', color: 'gold',    crown: true },
+  { id: 'gold-drake',    name: '황금 비늘 드래곤',    color: 'gold',    art: 'gold-drake',    motion: 'fly' },
+  { id: 'elder-treant',  name: '천년 고목 거인',      color: 'green',   art: 'elder-treant',  motion: 'walk' },
+  { id: 'sea-kraken',    name: '붉은 바다 크라켄',    color: 'abyss',   art: 'sea-kraken',    motion: 'glide' },
+  { id: 'thunder-giant', name: '천둥 망치 거인',      color: 'metal',   art: 'thunder-giant', motion: 'walk' },
+  { id: 'crimson-lord',  name: '진홍의 마왕',         color: 'red',     art: 'crimson-lord',  motion: 'fly' },
+  { id: 'sun-phoenix',   name: '태양 불사조',         color: 'gold',    art: 'sun-phoenix',   motion: 'fly' },
+];
+/** 그 시각(ms · Date)의 요일에 나오는 필드 보스 */
+export const fieldBossOn = (at) => FIELD_BOSSES[new Date(at).getDay()];
+/** 필드 · 던전 탭에 넘기는 보스 모습 */
+export const bossLook = (b) => ({ color: b.color, crown: Boolean(b.crown), horns: Boolean(b.horns), art: b.art || '', motion: b.motion || '' });
+
 /** 필드 보스 딜 순위별 보상 (gold 는 전투력 단계마다 +15%) */
 export const FIELD_BOSS_REWARDS = [
   { maxRank: 1,  label: '1위',     gold: 600, gems: 3,  item: 0.8, weights: { uncommon: 30, rare: 52, epic: 16, legendary: 2 } },
@@ -216,16 +230,16 @@ export const POWER_BANDS = [0, 300, 600, 1000, 1500, 2100, 2800, 3600, 4500, 550
 /** 레이드: 입장권 하루 1개(최대 10개), 전투 60초, 파티 4명까지. 토벌에 성공할 때만 입장권을 쓴다 */
 export const RAID = { ticketMax: 10, startTickets: 3, durationSec: 60, partyMax: 4, skillCooldownSec: 15, tapsPerSecMax: 5, travelSec: 4 };
 export const RAID_BOSSES = [
-  { tier: 1,  name: '끈적끈적 왕슬라임',   set: '끈적이',     color: 'green',  horns: false, crown: true },
-  { tier: 2,  name: '독버섯 슬라임',       set: '독버섯',     color: 'poison', horns: false, crown: false },
-  { tier: 3,  name: '화염 슬라임 군주',    set: '화염군주',   color: 'red',    horns: true,  crown: false },
-  { tier: 4,  name: '서리 슬라임 여왕',    set: '서리여왕',   color: 'frost',  horns: false, crown: true },
-  { tier: 5,  name: '강철 슬라임 기사',    set: '강철기사',   color: 'metal',  horns: true,  crown: false },
-  { tier: 6,  name: '번개 슬라임 거인',    set: '뇌전거인',   color: 'gold',   horns: true,  crown: false },
-  { tier: 7,  name: '심연의 슬라임',       set: '심연',       color: 'abyss',  horns: true,  crown: false },
-  { tier: 8,  name: '황금 슬라임 황제',    set: '황금황제',   color: 'gold',   horns: false, crown: true },
-  { tier: 9,  name: '그림자 슬라임 마왕',  set: '그림자마왕', color: 'shadow', horns: true,  crown: true },
-  { tier: 10, name: '태초의 무지개 슬라임', set: '태초',       color: 'rainbow', horns: true, crown: true },
+  { tier: 1,  name: '끈적끈적 왕슬라임', set: '끈적이',     color: 'green',  horns: false, crown: true },
+  { tier: 2,  name: '독버섯 여왕', set: '독버섯',     color: 'poison', horns: false, crown: false, art: 'mush-queen', motion: 'walk' },
+  { tier: 3,  name: '화염 드래곤', set: '화염군주',   color: 'red',    horns: true,  crown: false, art: 'fire-drake', motion: 'fly' },
+  { tier: 4,  name: '서리 여왕', set: '서리여왕',   color: 'frost',  horns: false, crown: true, art: 'ice-queen', motion: 'glide' },
+  { tier: 5,  name: '강철 기사단장', set: '강철기사',   color: 'metal',  horns: true,  crown: false, art: 'steel-knight', motion: 'walk' },
+  { tier: 6,  name: '번개 거인', set: '뇌전거인',   color: 'gold',   horns: true,  crown: false, art: 'storm-giant', motion: 'walk' },
+  { tier: 7,  name: '심연의 크라켄', set: '심연',       color: 'abyss',  horns: true,  crown: false, art: 'abyss-kraken', motion: 'glide' },
+  { tier: 8,  name: '황금 슬라임 황제', set: '황금황제',   color: 'gold',   horns: false, crown: true },
+  { tier: 9,  name: '그림자 마왕', set: '그림자마왕', color: 'shadow', horns: true,  crown: true, art: 'shadow-lord', motion: 'fly' },
+  { tier: 10, name: '태초의 무지개 불사조', set: '태초',       color: 'rainbow', horns: true, crown: true, art: 'prism-phoenix', motion: 'fly' },
 ];
 /** 레이드 장비는 같은 레벨 일반 장비보다 능력치가 35% 높다 */
 export const RAID_GEAR_MULT = 1.35;

@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { BOSS_MOVE, BOSS_LAND, bossMoveAt, bossMotion, bossFace, bossSkills } from '../src/core/boss-moves.js';
+import { FIELD_BOSSES, RAID_BOSSES, fieldBossOn } from '../src/core/constants.js';
+import { BOSS_ART, BOSS_ARCHS, BOSS_W, BOSS_H } from '../src/shared/boss-art.js';
 
 const FRAMES = new Set(['idle', 'squash', 'stretch', 'hurt']);
-const IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 'field'];
+const IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...FIELD_BOSSES.map((b) => b.id)];
 const FXS = [...new Set(IDS.flatMap((id) => bossSkills(id).map((s) => s.fx)))];
 const DT = 1 / 60;
 const skill = (fx, reach = 40) => ({ kind: 'skill', sec: 7, fx, reach });
@@ -97,4 +99,39 @@ test('보스는 용사 쪽을 본다 (그림은 오른쪽을 보니 용사가 �
   const bossX = 180;
   const reach = Math.max(0, bossX - (heroX + 18));
   for (const p of trace(skill('dash', reach), BOSS_MOVE.skill.dur)) assert.equal(bossFace(heroX, bossX + p.dx), -1);
+});
+
+test('보스 유형: 레이드 10단계 중 슬라임은 둘뿐, 필드 보스는 요일마다 다르고 그림 · 스킬이 모두 있다', () => {
+  assert.equal(RAID_BOSSES.filter((b) => !b.art).length, 2);
+  assert.equal(new Set(FIELD_BOSSES.map((b) => b.id)).size, 7);
+  assert.equal(fieldBossOn(new Date(2026, 11, 21, 21).getTime()).id, 'gold-drake'); // 월요일
+  for (const b of [...RAID_BOSSES, ...FIELD_BOSSES]) {
+    if (b.id) assert.notEqual(bossSkills(b.id), bossSkills(1), b.name);
+    if (!b.art) continue;
+    const A = BOSS_ART[b.art];
+    assert.ok(A && ['walk', 'glide', 'fly'].includes(b.motion), b.name);
+    for (const f of FRAMES) {
+      const rows = BOSS_ARCHS[A.arch][f];
+      assert.equal(rows.length, BOSS_H);
+      for (const r of rows) {
+        assert.equal(r.length, BOSS_W);
+        for (const c of r) assert.ok(c === '.' || A.pal[c], `${b.name} ${f} 색 ${c}`);
+      }
+    }
+  }
+});
+
+test('날기 · 걷기 · 미끄러지기: 순간이동 없이 이어지고, 착지 때는 땅에 닿는다', () => {
+  for (const motion of ['walk', 'glide', 'fly']) {
+    let prev = null;
+    for (let t = -6; t < 70; t += DT) {
+      const sec = [0, 1].map((k) => Math.floor(t) - k).find((x) => { const m = bossMoveAt(x); return m && t - x < (m.kind === 'attack' ? 0.8 : 1.8); });
+      const m = sec === undefined ? null : bossMoveAt(sec);
+      const p = bossMotion(t, m && { ...m, sec, fx: 'orb' }, false, motion);
+      assert.ok(FRAMES.has(p.frame) && p.dy >= 0 && p.dy <= 24 && p.dx <= 6);
+      if (prev) assert.ok(Math.abs(p.dx - prev.dx) <= 3 && Math.abs(p.dy - prev.dy) <= 3, `${motion} ${t.toFixed(2)} ${prev.dy}→${p.dy}`);
+      prev = p;
+    }
+    for (const [fx, land] of Object.entries(BOSS_LAND)) assert.equal(bossMotion(7 + land.at + 0.01, skill(fx), false, motion).dy, 0, `${motion} ${fx}`);
+  }
 });

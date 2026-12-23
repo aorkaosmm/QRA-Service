@@ -1,6 +1,6 @@
 // 지금 용사가 하는 일(레이드 · 필드 보스 · 요일 던전)과 그 장소 정보, 용사가 하는 말.
 // Windows 작업표시줄 사냥 화면(battle.js)과 안드로이드의 하나뿐인 필드(field-sync.js)가 같이 쓴다.
-import { RAID, GEMS, DAY_DUNGEON } from '../../core/constants.js';
+import { RAID, GEMS, DAY_DUNGEON, fieldBossOn, bossLook } from '../../core/constants.js';
 import { fieldBossWindow, memberFight, fightCasts, raidBoss, dayDungeonFor, dungeonDrops } from '../../core/adventure.js';
 import { botKit } from '../../core/skills.js';
 import { combatPower, powerBand } from '../../core/progression.js';
@@ -56,7 +56,7 @@ export function buildPlace(s, a) {
     const fights = members.map((m) => memberFight(`${seed}|${m.id}`, m, RAID.durationSec));
     return {
       kind: 'raid', key: a.key, name: `레이드 ${ses.tier}단계`, gate: 'fort', theme: { ...(RAID_THEMES[boss.color] || RAID_THEMES.green), accent: '#ff9f43' },
-      boss: { name: boss.name, color: boss.color, crown: boss.crown, horns: boss.horns, skills: bossSkills(boss.tier) }, hp: boss.hp, T: RAID.durationSec,
+      boss: { name: boss.name, ...bossLook(boss), skills: bossSkills(boss.tier) }, hp: boss.hp, T: RAID.durationSec,
       startAt: ses.fightAt || ses.startedAt, fromSec: 0, arriveAt: ses.fightAt || ses.startedAt,
       series: fights.map((f) => f.series),
       casts: fightCasts(fights),
@@ -66,10 +66,11 @@ export function buildPlace(s, a) {
   const fb = s.fieldBoss;
   const room = fieldBossRoomFor(s);
   const w = fieldBossWindow(fb.enteredAt);
+  const boss = fieldBossOn(fb.enteredAt);
   const fights = room.members.map((m) => memberFight(`${room.seed}|${m.id}`, m, room.durationSec, m.isMe ? fb.enteredSec : 0));
   return {
     kind: 'fieldBoss', key: a.key, name: '필드 보스 맵', gate: 'arena', theme: { ...FIELD_BOSS_THEME, accent: '#ffd447' },
-    boss: { name: '거대 황금 슬라임 왕', color: 'gold', crown: true, horns: false, skills: bossSkills('field') }, hp: room.hp, T: room.durationSec,
+    boss: { name: boss.name, ...bossLook(boss), skills: bossSkills(boss.id) }, hp: room.hp, T: room.durationSec,
     startAt: w.openAt, fromSec: fb.enteredSec, arriveAt: w.openAt + fb.enteredSec * 1000,
     series: fights.map((f) => f.series),
     casts: fightCasts(fights),

@@ -2,7 +2,7 @@
 // 서버 채팅은 social-live.js 가 받아 오고(WebSocket, 끊기면 몇 초마다), 여기는 보여 주고 보낸다.
 import { createRng } from '../../core/rng.js';
 import { fieldBossWindow } from '../../core/adventure.js';
-import { FIELD_BOSS, RARITIES } from '../../core/constants.js';
+import { fieldBossOn, RARITIES } from '../../core/constants.js';
 import { uiIcon } from '../shared/sprite-canvas.js';
 import { esc, openModal } from './ui.js';
 
@@ -380,7 +380,7 @@ export function mountChat(ctx, api, { openGuilds } = {}) {
     const tag = mins > 0 && mins <= 5 ? `soon|${w.day}` : w.phase === 'open' ? `open|${w.day}` : '';
     if (tag && tag !== announced) {
       announced = tag;
-      push('system', null, tag.startsWith('soon') ? `곧 ${FIELD_BOSS.name}이(가) 나타나요! (오후 9시)` : `${FIELD_BOSS.name} 출현! 모험 › 던전에서 입장하세요 (5분)`);
+      push('system', null, tag.startsWith('soon') ? `곧 필드 보스 「${fieldBossOn(now).name}」 등장! (오후 9시)` : `「${fieldBossOn(now).name}」 출현! 모험 › 던전에서 입장하세요 (5분)`);
     }
     setTimeout(loop, 7000 + rng.next() * 9000);
   };
