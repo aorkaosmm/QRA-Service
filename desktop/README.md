@@ -280,4 +280,4 @@ desktop/
 
 - **광고:** Google AdMob 보상형. 저장소 Variables `ADMOB_APP_ID`(ca-app-pub-…~…) · `ADMOB_REWARDED_ID`(ca-app-pub-…/…)가 둘 다 있으면 실제 광고, 없으면 Google 테스트 광고로 빌드합니다.
 - **패스:** Google Play 인앱 상품 `calendar_pass_30`(소비성, 3,900원). 결제 → 패스 지급 · 서버 저장 → 소비 순서이고, 중간에 끊기면 앱을 다시 열 때 이어서 지급합니다. 확인은 기기에서만 하며 서버 영수증 검증은 없습니다.
-- 정식 출시 때는 `src/core/engine.js`의 `TEST_PERIOD`를 `false`로 바꿉니다.
+- `src/core/engine.js`의 `TEST_PERIOD`는 출시용 `false`입니다(로그인 때 만렙 · 재화 지급 없음, 광고 · 결제가 없는 Windows · 웹에서는 광고 보상 · 패스를 받을 수 없음). 시험할 때만 `true`로 바꿉니다.

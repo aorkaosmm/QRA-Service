@@ -7,13 +7,22 @@ import { isDailyScheduled, isDailyDone } from '../../core/selectors.js';
 import { toast, confirmDialog } from './ui.js';
 import { sfx } from '../shared/sfx.js';
 
+/** 광고를 못 봤을 때 안내. code 는 애드몹 오류 번호 (0 내부 · 1 잘못된 요청 · 2 인터넷 · 3 보여 줄 광고 없음) */
+export function adFailText(status, code) {
+  if (status === 'closed') return '광고를 끝까지 봐야 보상을 받아요.';
+  if (code === 2) return '인터넷 연결을 확인하고 다시 눌러 주세요. (광고 코드 2)';
+  const tail = Number.isInteger(code) && code >= 0 ? ` (광고 코드 ${code})` : '';
+  if (status === 'nofill') return `지금은 보여 줄 광고가 없어요. 잠시 뒤 다시 눌러 주세요.${tail}`;
+  return `광고를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.${tail}`;
+}
+
 export async function watchAd(ctx, type, payload = {}) {
   const ads = typeof window !== 'undefined' ? window.CalendaAds : null;
   if (ads && typeof ads.show === 'function') {
     let r = 'error';
     try { r = await ads.show(); } catch { r = 'error'; }
     if (r !== 'ok') {
-      if (r !== 'busy') toast(r === 'closed' ? '광고를 끝까지 봐야 보상을 받아요.' : '지금은 보여 줄 광고가 없어요. 잠시 뒤 다시 눌러 주세요.');
+      if (r !== 'busy') toast(adFailText(r, ads.last && ads.last.code));
       return { ok: false };
     }
   } else if (!TEST_PERIOD) {

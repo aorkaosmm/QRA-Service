@@ -171,8 +171,8 @@ export function partyMembers(s, ids, day) {
 }
 const SOCIAL_SOON = '다른 용사와 함께하는 기능(길드 · 파티 · 친구)은 서버 연결 뒤에 열려요.';
 
-/** 테스트 기간: 로그인할 때마다 모든 재화를 채우고 만렙으로 (출시 때 false) */
-export const TEST_PERIOD = true;
+/** 테스트 기간이면 로그인할 때마다 모든 재화를 채우고 만렙으로, 광고 · 결제가 없는 곳에서는 바로 지급. 출시용은 false */
+export const TEST_PERIOD = false;
 export const TEST_GRANT = { level: 99, gold: 999999999, gems: 999999, pieces: 999999, raidTickets: 99 };
 
 export function migrate(raw, now = Date.now()) {

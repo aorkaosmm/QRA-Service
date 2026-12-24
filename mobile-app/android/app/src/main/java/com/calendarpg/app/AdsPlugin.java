@@ -1,6 +1,7 @@
 package com.calendarpg.app;
 
 import android.app.Activity;
+import android.util.Log;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -17,7 +18,7 @@ import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
 /**
- * 구글 애드몹 보상형 광고. show → { status: ok | closed | nofill | error | busy }.
+ * 구글 애드몹 보상형 광고. show → { status: ok | closed | nofill | error | busy, code?: 애드몹 오류 번호 }.
  * 광고 단위 ID 가 없으면 구글이 공개한 테스트 광고가 나온다 (build.gradle).
  */
 @CapacitorPlugin(name = "CalendaAds")
@@ -86,7 +87,8 @@ public class AdsPlugin extends Plugin {
             @Override
             public void onAdFailedToLoad(LoadAdError e) {
                 loading = false;
-                finish(e.getCode() == AdRequest.ERROR_CODE_NO_FILL ? "nofill" : "error");
+                Log.w("CalendaAds", "광고 불러오기 실패 " + e.getCode() + ": " + e.getMessage());
+                finish(e.getCode() == AdRequest.ERROR_CODE_NO_FILL ? "nofill" : "error", e.getCode());
             }
         });
     }
@@ -122,9 +124,16 @@ public class AdsPlugin extends Plugin {
     }
 
     private void finish(String s) {
+        finish(s, -1);
+    }
+
+    private void finish(String s, int code) {
         PluginCall c = waiting;
         waiting = null;
-        if (c != null) c.resolve(status(s));
+        if (c == null) return;
+        JSObject o = status(s);
+        if (code >= 0) o.put("code", code);
+        c.resolve(o);
     }
 
     private static JSObject status(String s) {

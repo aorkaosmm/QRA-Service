@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { holidaysOfYear, holidayName } from '../src/core/holidays.js';
 import { monthGrid, dayKey, addDays, weekday } from '../src/core/dates.js';
-import { createInitialState, applyAction, migrate, ActionError } from '../src/core/engine.js';
+import { createInitialState, applyAction, migrate, ActionError, TEST_PERIOD } from '../src/core/engine.js';
 import { rollRarity, generateItem, sellPrice } from '../src/core/items.js';
 import { createRng } from '../src/core/rng.js';
 import { heroStats, addXp, removeXp } from '../src/core/progression.js';
@@ -498,16 +498,12 @@ test('예전 저장 데이터: 그룹·종료 날짜 채워 넣기', () => {
   assert.equal(m.tasks[0].groupId, 'g_default');
 });
 
-test('테스트 기간 지급: 만렙 · 재화 가득, 두 번 받아도 줄지 않음', () => {
+test('출시용: 테스트 기간 지급(만렙 · 재화)은 꺼져 있다', () => {
   const now = Date.parse('2026-12-08T09:00:00');
-  let s = createInitialState(now);
-  s = applyAction(s, { type: 'test/grant', payload: {} }, { now }).state;
-  assert.equal(s.hero.level, 99);
-  assert.ok(s.hero.gold >= 999999999 && s.deco.pieces >= 999999 && s.raid.tickets >= 99);
-  assert.ok(Object.values(s.gems).every((n) => n >= 999999));
-  s.hero.gold -= 5;
-  s = applyAction(s, { type: 'test/grant', payload: {} }, { now }).state;
-  assert.equal(s.hero.gold, 999999999);
+  const s = createInitialState(now);
+  assert.equal(TEST_PERIOD, false);
+  assert.throws(() => applyAction(s, { type: 'test/grant', payload: {} }, { now }), /테스트 기간이 아니에요/);
+  assert.equal(s.hero.level, 1);
 });
 
 test('보상형 광고: 하루 7번 (골드 5 · 보석 조각 · 달력조각 1), 모두 보면 레벨 구간별 광고 보상 상자', () => {

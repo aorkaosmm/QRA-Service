@@ -261,7 +261,7 @@ function scheduleNotifications(state) {
   };
   if (native) {
     // 보상형 광고 (ads.js) · 패스 결제 (billing.js)
-    window.CalendaAds = { show: async () => (await AdsNative.show()).status };
+    window.CalendaAds = { last: null, show: async () => { const r = await AdsNative.show(); window.CalendaAds.last = r; return r.status; } };
     AdsNative.prepare().catch(() => {});
     window.CalendaBilling = {
       product: async (id) => { const r = await BillingNative.product({ id }); return r.price ? r : null; },
