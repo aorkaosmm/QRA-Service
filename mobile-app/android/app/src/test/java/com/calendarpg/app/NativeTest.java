@@ -152,9 +152,8 @@ public class NativeTest {
         a.put("gate", "fort");
         a.put("theme", new JSONObject().put("sky", new JSONArray().put("#0f2418").put("#24553a")).put("ground", "#3f7a43").put("accent", "#ff9f43"));
         a.put("boss", new JSONObject().put("name", "끈적끈적 왕슬라임").put("color", "green").put("crown", true).put("horns", false)
-                .put("skills", new JSONArray()
-                        .put(new JSONObject().put("name", "점액 폭탄").put("fx", "orb").put("color", "#6fdc8c").put("n", 3))
-                        .put(new JSONObject().put("name", "끈적 늪").put("fx", "pool").put("color", "#3fae5a"))));
+                // 앱이 보내는 것과 같은 공격 3가지 (raid-from-app.json 은 1단계 레이드)
+                .put("skills", new JSONObject(resource("raid-from-app.json")).getJSONObject("activity").getJSONObject("boss").getJSONArray("skills")));
         a.put("hp", hp);
         a.put("T", 60);
         a.put("fromSec", 0);
