@@ -9,6 +9,7 @@ import {
   simulateFieldBoss, dayDungeonFor, gemRate, dungeonDrops,
 } from '../../../core/adventure.js';
 import { autoSkillOf, autoDesc, botKit, AUTO_FIRST } from '../../../core/skills.js';
+import { isLegendKey } from '../../../core/legend-skills.js';
 import { bossSkills, bossPatterns, bossSkillTimes } from '../../../core/boss-moves.js';
 import { fieldBossRoomFor, partyMembers } from '../../../core/engine.js';
 import { uiIcon, gemIcon, heroImg, chestIcon, bossImg, slimeImg } from '../../shared/sprite-canvas.js';
@@ -62,11 +63,13 @@ const logRows = (rows, max = 14) => rows.slice(0, max).map((r) => `<li class="${
 /** 전투 화면 스킬 3칸: 1차 · 2차 · 3차 직업의 자동 시전 스킬 (아직 전직 전이면 잠긴 칸) */
 const TIER_NAMES = ['1차', '2차', '3차'];
 function skillSlots(autos) {
-  return [0, 1, 2].map((i) => {
-    const a = autos[i];
+  // 직업 스킬 3칸 + 전설 무기를 들었으면 그 고유 스킬 칸 (자동 시전 목록의 맨 뒤)
+  const li = autos.findIndex((a) => isLegendKey(a.job));
+  return [0, 1, 2, ...(li >= 0 ? [li] : [])].map((i, n) => {
+    const a = n < 3 && i === li ? null : autos[i];
     if (!a) {
       return `<div class="sk-slot locked"><div class="sk-ico">${uiIcon('lock', 2)}</div>
-        <div class="sk-txt"><b>잠김</b><small>${TIER_NAMES[i]} 전직 후 열려요</small></div></div>`;
+        <div class="sk-txt"><b>잠김</b><small>${TIER_NAMES[n]} 전직 후 열려요</small></div></div>`;
     }
     const info = autoSkillOf(a.job) || {};
     const col = info.color || '#ffd447';
@@ -475,7 +478,10 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
   // 스킬 3칸 (조작 없이 자동 시전 · 쿨다운만 보여 준다)
   const myAutos = (members[meIdx].kit && members[meIdx].kit.autos) || [];
   const bar = el.querySelector('#dg-skillbar');
-  if (bar) bar.innerHTML = skillSlots(myAutos);
+  if (bar) {
+    bar.innerHTML = skillSlots(myAutos);
+    bar.classList.toggle('four', bar.children.length > 3);
+  }
   const slotEls = bar ? [...bar.querySelectorAll('[data-sk]')].map((x) => ({ i: Number(x.dataset.sk), x, cd: x.querySelector('.sk-cd'), t: x.querySelector('.sk-t') })) : [];
   const drawSlots = (t) => {
     for (const sl of slotEls) {

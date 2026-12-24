@@ -124,7 +124,7 @@ test('잠재능력: 개방 → 빨간 큐브(바로 바뀜) · 검은 큐브(고
   assert.throws(() => act(s, 'item/cube', { id: it.id, kind: 'red' }), /먼저 잠재능력/);
   s = act(s, 'item/potential', { id: it.id }).state;
   const pot0 = find(s, it.id).pot;
-  assert.ok(['epic', 'unique'].includes(pot0.grade), '전설 장비는 에픽 이상');
+  assert.ok(['epic', 'unique'].includes(pot0.grade), '전설 장비는 희귀 이상');
   assert.throws(() => act(s, 'item/potential', { id: it.id }), /이미/);
   const r1 = act(s, 'item/cube', { id: it.id, kind: 'red' });
   s = r1.state;
@@ -195,5 +195,5 @@ test('예전 저장 파일에 장비 성장 기록이 채워진다', () => {
   const s = createInitialState(NOW, { seed: 'm' });
   delete s.forge;
   assert.deepEqual(migrate(s, NOW).forge, { n: 0 });
-  assert.equal(POT_GRADES.legendary.label, '레전드리');
+  assert.equal(POT_GRADES.legendary.label, '전설');
 });

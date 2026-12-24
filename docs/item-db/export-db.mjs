@@ -1,6 +1,7 @@
 // 게임 코드(desktop/src/core)의 장비 · 옵션 · 사냥터 표를 엑셀용 JSON 으로 뽑는다.
 //   node docs/item-db/export-db.mjs <out.json>
 // 엑셀은 make_xlsx.py 가 이 JSON 으로 만든다 (README 참고). 값은 게임이 실제로 쓰는 표 그대로.
+import { allLegendSkills, LEGEND_MECHS, LEGEND_THEMES, VOLUME_LABELS } from '../../desktop/src/core/legend-skills.js';
 import { writeFileSync } from 'node:fs';
 import {
   BASES, AFFIXES, UNIQUES, SETS, SET_PIECES, RAID_SETS, RAID_PIECES, JOB_WEAPONS, THEMES, CAT_LABELS,
@@ -56,6 +57,7 @@ const SOURCE_NAMES = {
 const ODDS_LEVELS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
 const AFFIX_COUNT = {
   common: '없음 (바탕 기본 옵션만)',
+  uncommon: '1개 (접두 또는 접미)',
   rare: '1~2개 (접두 1 + 접미 1: 50%, 접두만 25%, 접미만 25%)',
   epic: '3~6개 (3개 30% · 4개 40% · 5개 22% · 6개 8%, 접두 · 접미 각 최대 3)',
   legendary: '유니크(고정 옵션 + ★ 고유 옵션) 또는 세트 장비(25%)',
@@ -92,6 +94,11 @@ const data = {
     id: a.id, fam: a.fam, kind: a.kind === 'p' ? '접두' : '접미', stat: MOD_DEFS[a.k].label + (MOD_DEFS[a.k].local ? ' (이 장비)' : ''),
     name: a.name, tier: a.tier, req: a.req, lo: a.lo, hi: a.hi, unit: MOD_DEFS[a.k].unit === '%' ? '%' : '',
     text: rangeText(a.k, a.lo, a.hi), cats: a.cats.map(catLabel).join(', '),
+  })),
+  legendSkills: allLegendSkills().map((x) => ({
+    id: x.id, weapon: x.weapon.name, cat: CAT_LABELS[x.cat] || x.cat, lv: x.lv, theme: (THEMES.find((t) => t.id === x.theme) || {}).label || x.theme,
+    kind: x.weapon.uid ? '유니크' : x.weapon.raid ? '레이드' : '세트', name: x.name, move: x.auto.label, desc: LEGEND_MECHS[x.mech].desc.replace('{p}', `공격력의 ${Math.round(x.auto.mult * 100)}%`),
+    mult: x.auto.mult, cd: x.auto.cd, effect: LEGEND_THEMES[x.theme].fxLabel, scale: x.auto.scale, vol: VOLUME_LABELS[x.auto.vol],
   })),
   uniques: UNIQUES.map((u) => ({
     id: u.id, name: u.name, cat: catLabel(u.cat), slot: slotLabel(baseById(u.base).slot), base: baseById(u.base).name, lv: u.lv,

@@ -30,7 +30,7 @@ TOP = Alignment(vertical='top')
 CENTER = Alignment(horizontal='center', vertical='top')
 
 # 흰 바탕에서 읽히는 등급 글자색
-RARITY_COLOR = {'일반': '6B7280', '희귀': '1F6FD1', '영웅': '8E44D8', '전설': 'C77700'}
+RARITY_COLOR = {'일반': '6B7280', '고급': '2E8B57', '희귀': '1F6FD1', '영웅': '8E44D8', '전설': 'C77700'}
 
 
 def header(ws, row, names, widths=None):
@@ -163,7 +163,7 @@ def main(src, out):
     header(ws, 2, names, [12, 14, 10, 12, 12, 11, 60])
     for i, rr in enumerate(d['rarities']):
         r = 3 + i
-        vals = [rr['label'], rr['weight'], f'=B{r}/SUM($B$3:$B$6)', rr['statMult'], rr['baseMult'], rr['sell'], rr['affixes']]
+        vals = [rr['label'], rr['weight'], f'=B{r}/SUM($B$3:$B${2 + len(d['rarities'])})', rr['statMult'], rr['baseMult'], rr['sell'], rr['affixes']]
         for j, v in enumerate(vals, start=1):
             c = ws.cell(row=r, column=j, value=v)
             c.font = F_BASE
@@ -175,7 +175,7 @@ def main(src, out):
         rarity_font(ws.cell(row=r, column=1))
     ws.cell(row=3, column=2).comment = Comment('퀘스트 · 상점 상자 등 기본 드롭 가중치 (constants.js RARITIES). 사냥터는 단계별 확률을 따로 써요 (사냥터 드롭 시트).', 'Calendar RPG')
 
-    r0 = 9
+    r0 = 5 + len(d['rarities'])
     ws.cell(row=r0 - 1, column=1, value='옵션 티어').font = Font(name=FONT, size=12, bold=True, color='2F3B52')
     header(ws, r0, ['티어', '최소 아이템 레벨', '고정 수치 기준 레벨', '그 레벨 아이템 힘'])
     for i, t in enumerate(d['tiers']):
@@ -291,6 +291,13 @@ def main(src, out):
     table(ws, ['ID', '이름', '분류', '부위', '바탕', '요구 레벨', '테마', '옵션 1', '옵션 2', '옵션 3', '옵션 4', '옵션 5', '설명'],
           [8, 20, 7, 7, 16, 9, 8, 28, 28, 28, 28, 28, 44], rows, center_cols=(3, 4, 6, 7), wrap_cols=(13,))
 
+    # ── 전설 무기 고유 스킬 ─────────────────────────────
+    ws = wb.create_sheet('전설 무기 스킬')
+    rows = [[k['id'], k['weapon'], k['kind'], k['cat'], k['lv'], k['theme'], k['name'], k['move'], k['desc'], k['mult'], k['cd'], k['effect'], k['scale'], k['vol']]
+            for k in sorted(d['legendSkills'], key=lambda k: (k['cat'], k['lv']))]
+    table(ws, ['ID', '전설 무기', '구분', '무기', '레벨', '테마', '고유 스킬', '동작', '움직임', '피해 (공격력 대비)', '재사용(초)', '마지막 타격 효과', '이펙트 크기(배)', '이펙트 단계'],
+          [10, 20, 8, 8, 7, 9, 24, 14, 70, 12, 10, 22, 11, 10], rows, center_cols=(3, 4, 5, 6, 11, 14), wrap_cols=(9,), fmt={10: '0%', 13: '0.00'})
+
     # ── 세트 ─────────────────────────────
     ws = wb.create_sheet('세트')
     rows = [[s['id'], s['name'], s['cls'], s['weapon'], s['theme'], s['lv'], s['bonus2'], s['bonus4'], s['pieces']] for s in d['sets']]
@@ -341,37 +348,37 @@ def main(src, out):
     ws['D4'].number_format = '#,##0'
     ws['E4'] = f'게임 값: {d["killTarget"]:,}마리'
     ws['E4'].font = F_SUB
-    names = ['단계', '사냥터', '몬스터 Lv', '장비 Lv', '드롭 확률 (마리당)', '일반', '희귀', '영웅', '전설',
+    names = ['단계', '사냥터', '몬스터 Lv', '장비 Lv', '드롭 확률 (마리당)', '일반', '고급', '희귀', '영웅', '전설',
              '1주 기대 장비 수', '그중 전설 기대 수', '100마리당 EXP', '1주 처치 EXP', '동전 1닢 (G)', '하루 동전 한도 (G)',
              '보스', '보스 장비 Lv', '보스 영웅', '보스 전설', '보스 EXP', '보스 골드 (G)']
     hr = 6
-    header(ws, hr, names, [6, 12, 9, 8, 11, 8, 8, 8, 8, 11, 11, 10, 11, 10, 11, 18, 10, 9, 9, 9, 11])
+    header(ws, hr, names, [6, 12, 9, 8, 11, 8, 8, 8, 8, 8, 11, 11, 10, 11, 10, 11, 18, 10, 9, 9, 9, 11])
     for i, st in enumerate(d['stages']):
         r = hr + 1 + i
         w = st['weights']
         bw = st['bossWeights']
         vals = [st['n'], st['name'], st['level'], st['itemLevel'], st['dropChance'],
-                w.get('common', 0) / 100, w.get('rare', 0) / 100, w.get('epic', 0) / 100, w.get('legendary', 0) / 100,
-                f'=$D$4*E{r}', f'=J{r}*I{r}', st['xpPer100'], f'=$D$4/100*L{r}', st['coin'], st['coinCap'],
+                w.get('common', 0) / 100, w.get('uncommon', 0) / 100, w.get('rare', 0) / 100, w.get('epic', 0) / 100, w.get('legendary', 0) / 100,
+                f'=$D$4*E{r}', f'=K{r}*J{r}', st['xpPer100'], f'=$D$4/100*M{r}', st['coin'], st['coinCap'],
                 st['boss'], st['bossItemLevel'], bw.get('epic', 0) / 100, bw.get('legendary', 0) / 100, st['bossXp'], st['bossGold']]
         for j, v in enumerate(vals, start=1):
             c = ws.cell(row=r, column=j, value=v)
             c.font = F_BASE
             c.border = BORDER
-            c.alignment = CENTER if j not in (2, 16) else TOP
+            c.alignment = CENTER if j not in (2, 17) else TOP
         ws.cell(row=r, column=5).number_format = '0.00%'
-        for j in (6, 7, 8, 9, 18, 19):
-            ws.cell(row=r, column=j).number_format = '0.0%'
-        ws.cell(row=r, column=10).number_format = '#,##0.0'
-        ws.cell(row=r, column=11).number_format = '0.00'
-        ws.cell(row=r, column=13).number_format = '#,##0'
-        for j in (15, 20, 21):
+        for j in (6, 7, 8, 9, 10, 19, 20):
+            ws.cell(row=r, column=j).number_format = '0.00%'
+        ws.cell(row=r, column=11).number_format = '#,##0.0'
+        ws.cell(row=r, column=12).number_format = '0.00'
+        ws.cell(row=r, column=14).number_format = '#,##0'
+        for j in (16, 21, 22):
             ws.cell(row=r, column=j).number_format = '#,##0'
-    for j, nm in ((6, '일반'), (7, '희귀'), (8, '영웅'), (9, '전설'), (18, '영웅'), (19, '전설')):
-        ws.cell(row=hr, column=j).font = Font(name=FONT, size=10, bold=True, color={'일반': 'D7DBE2', '희귀': '9CC9FF', '영웅': 'D9B3FF', '전설': 'FFD27A'}[nm])
+    for j, nm in ((6, '일반'), (7, '고급'), (8, '희귀'), (9, '영웅'), (10, '전설'), (19, '영웅'), (20, '전설')):
+        ws.cell(row=hr, column=j).font = Font(name=FONT, size=10, bold=True, color={'일반': 'D7DBE2', '고급': 'A9E5B8', '희귀': '9CC9FF', '영웅': 'D9B3FF', '전설': 'FFD27A'}[nm])
     ws.freeze_panes = ws.cell(row=hr + 1, column=3)
-    ws.cell(row=hr, column=10).comment = Comment('1주일 처치 수 × 마리당 드롭 확률 (한 번에 3개까지만 나오는 제한은 빼고 계산)', 'Calendar RPG')
-    ws.cell(row=hr, column=12).comment = Comment('왕관 쓴 왕 몬스터는 경험치 10마리 몫', 'Calendar RPG')
+    ws.cell(row=hr, column=11).comment = Comment('1주일 처치 수 × 마리당 드롭 확률 (한 번에 3개까지만 나오는 제한은 빼고 계산)', 'Calendar RPG')
+    ws.cell(row=hr, column=13).comment = Comment('왕관 쓴 왕 몬스터는 경험치 10마리 몫', 'Calendar RPG')
 
     # ── 사냥터 몬스터 ─────────────────────────────
     ws = wb.create_sheet('사냥터 몬스터')

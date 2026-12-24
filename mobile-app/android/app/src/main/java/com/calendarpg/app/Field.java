@@ -39,7 +39,7 @@ final class Field {
     static final String PREF_ACTIVITY = "field_activity";
     static final String PREF_REPORT = "field_report";
     /** 자동 시전 첫 시각 (스킬 순서대로, skills.js 의 AUTO_FIRST) */
-    static final float[] AUTO_FIRST = {2, 4, 6};
+    static final float[] AUTO_FIRST = {2, 4, 6, 8};
     // 사냥터 단계 몬스터 · 보스 (battle.js 와 같은 값)
     /** 걷는 몬스터 · 나는 몬스터 (도트/초) · 원거리 몬스터가 쏘기 전 힘 모으기 · 포물선 투사체 중력 */
     static final float WALK_SPEED = 13, FLY_SPEED = 14, AIM_TIME = 0.35f, SHOT_GRAV = 240;

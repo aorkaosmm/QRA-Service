@@ -307,10 +307,10 @@ const STAGES = [
 /* ── 단계별 보상 표 (단계가 오를수록 오른다) ───────────────────────── */
 
 /** 사냥터 장비 드롭 등급: 1단계 일반 위주 → 10단계도 영웅 이상은 4% */
-const DROP_FROM = { common: 85, uncommon: 13, rare: 1.8, epic: 0.2, legendary: 0 };
+const DROP_FROM = { common: 84.95, uncommon: 13, rare: 1.8, epic: 0.2, legendary: 0.05 };
 const DROP_TO = { common: 45, uncommon: 35, rare: 16, epic: 3.5, legendary: 0.5 };
 /** 단계 보스 보상 상자 등급 */
-const BOSS_FROM = { uncommon: 50, rare: 45, epic: 5, legendary: 0 };
+const BOSS_FROM = { uncommon: 49.95, rare: 45, epic: 5, legendary: 0.05 };
 const BOSS_TO = { uncommon: 10, rare: 55, epic: 31, legendary: 4 };
 const lerp = (a, b, u) => a + (b - a) * u;
 const r2 = (v) => Math.round(v * 100) / 100;

@@ -597,6 +597,120 @@ export const SKILL_ART = {
   vial: art({ g: '#9be15d', G: '#5aa03a', w: '#ffffff', c: '#c9a26b' }, {
     v: ['.c.', 'oco', 'owo', 'ogo', 'oGo', '.o.'],
   }),
+
+  /* ── 전설 무기 고유 스킬: 나무 · 기둥 · 탈것 (장비 레벨에 따라 크기가 달라진다) ── */
+  lgtree: art({ g: '#4fae5a', G: '#2f7d45', l: '#8ade7a', b: '#8a5a34', B: '#5e3a22' }, {
+    a: [
+      '......oooooo......',
+      '....oolllgggoo....',
+      '...ollllggggggo...',
+      '..olllgggggggGGo..',
+      '.ollggggglggggGGo.',
+      '.olgggggllgggggGo.',
+      'ollggGggggggGgggGo',
+      'olggGGgggglggggGGo',
+      'oggggggggllgggGGGo',
+      '.oggGgggggggggGGo.',
+      '.oGGggggGGgggGGGo.',
+      '..oGGgGGGGGGGGGo..',
+      '...ooGGooooGGoo...',
+      '.....oobbBBoo.....',
+      '.......obBo.......',
+      '.......obBo.......',
+      '.......obBo.......',
+      '.......obBo.......',
+      '......obbBo.......',
+      '......obBBo.......',
+      '.....obbBBBo......',
+      '....oobbBoBBo.....',
+    ],
+  }, 9),
+  lgpillar: art({ s: '#aab2c2', S: '#737c92', l: '#dfe5ef', r: '#7fe3ff' }, {
+    a: [
+      '.oooooooo.', 'ollllssSSo', '.osssSSSo.', '.olsssSSo.', '.olsrsSSo.', '.olrrrSSo.', '.olsrsSSo.', '.olsssSSo.', '.olssoSSo.', '.olsosSSo.',
+      '.olsssSSo.', '.olsrsSSo.', '.olrrrSSo.', '.olsrsSSo.', '.olsssSSo.', '.oslssSSo.', '.olsssSSo.', '.olsssSSo.', '.ollssSSo.', 'ollsssSSSo', 'olllssSSSo', 'oooooooooo',
+    ],
+  }),
+  lghorse: art({ b: '#b9824e', B: '#875a34', m: '#4a2c20', w: '#ffffff', y: '#ffd447', r: '#d8434a' }, {
+    a: [
+      '.................oo.oo.....', '...............oommobo.....', '..............ommmbbbbo....', '..............ommbbowbbo...', '.............ommmbbbbbbbo..', '.............ommbbbyyyboo..',
+      '.oo.........ommmbbbooooo...', 'ommo.ooooooooombbbbo.......', 'ommmobbbbrrrrrbbbbBo.......', 'ommobbbbbryyyrbbbbBo.......', '.omobbbbbrrrrrbbbBBo.......', '.omobbbbbbbbbbbbbBBo.......',
+      '..oobBBBbbbbbbBBBBo........', '...obBooBBBBBBoobBo........', '..obBo.oooooo...obBo.......', '.obBo............obBo......', 'omoo..............oomo.....', '.oo.................oo.....',
+    ],
+    b: [
+      '.................oo.oo.....', '...............oommobo.....', '..............ommmbbbbo....', '..............ommbbowbbo...', '.............ommmbbbbbbbo..', '.............ommbbbyyyboo..',
+      'oo..........ommmbbbooooo...', 'ommo.ooooooooombbbbo.......', '.ommobbbbrrrrrbbbbBo.......', '..mobbbbbryyyrbbbbBo.......', '...obbbbbrrrrrbbbBBo.......', '...obbbbbbbbbbbbbBBo.......',
+      '...obBBBbbbbbbBBBBo........', '....obBoBBBBBBobBo.........', '.....obBooooooobBo.........', '......obo.....obo..........', '......omo....omo...........', '.......oo.....oo...........',
+    ],
+  }, 11),
+  lgdeer: art({ b: '#c89a6a', B: '#96683f', w: '#fff4dc', y: '#ffe9a0', e: '#2a1a14' }, {
+    a: [
+      '..............y..y.y..y....', '..............yy.y.y.yy....', '...............yyy.yyy.....', '................yyoyy......', '...............oobbboo.....', '..............obbbebbbo....', '..............obbbbbwwo....',
+      '.oo..........obbbooooo.....', 'owwo.oooooooobbbbo.........', '.obobbwbbbwbbbbbbo.........', '..obbbbbwbbbbbbbBo.........', '..obwbbbbbbwbbbbBo.........', '..obbBBbbbbbbBBBo..........', '...obBoBwwwwBobBo..........',
+      '..obBo.ooooo...obBo........', '.obBo...........obBo.......', '.oeo.............oeo.......', '..oo..............oo.......',
+    ],
+    b: [
+      '..............y..y.y..y....', '..............yy.y.y.yy....', '...............yyy.yyy.....', '................yyoyy......', '...............oobbboo.....', '..............obbbebbbo....', '..............obbbbbwwo....',
+      'oo...........obbbooooo.....', 'owwo.oooooooobbbbo.........', '.oobbbwbbbwbbbbbbo.........', '..obbbbbwbbbbbbbBo.........', '..obwbbbbbbwbbbbBo.........', '..obbBBbbbbbbBBBo..........', '...obBoBwwwwBobBo..........',
+      '....obBooooooobBo..........', '.....obo.....obo...........', '.....oeo....oeo............', '......oo....oo.............',
+    ],
+  }, 10),
+  lghawk: art({ b: '#a9713f', B: '#734726', w: '#fff2d8', y: '#ffc23a' }, {
+    a: [
+      '....oooo...................', '...obbbbooo................', '....obbbbbboo..............', '.....obbwbbbboo...oooo.....', '......obbwwbbbbo.owwwwo....', '.oo....obbbwbbbboowwowyo...', 'obboooooobbbbbbbbbwwwwyyo..',
+      'oBbbbbbbbbbbbbbbbbwwwoooo..', '.oBBBbbbbbbbbbbbbwwwo......', '..ooooBBBbbbbbwwwwoo.......', '......oooBBBwwwooo.........', '.........oyoyoo............',
+    ],
+    b: [
+      '..................oooo.....', '.................owwwwo....', '.oo..............owwowyo...', 'obboooooooooobbbbbwwwwyyo..', 'oBbbbbbbbbbbbbbbbbwwwoooo..', '.oBBBbbbbbbbbbbbbwwwo......', '..ooooBBbbbbbbwwwwoo.......', '.....obbbbwbbbwwoo.........',
+      '....obbbwwbbboyoy..........', '...obbbwbbbbo..............', '..obbbbbooo................', '..oooooo...................',
+    ],
+  }, 12),
+  lgtank: art({ g: '#7f9c5a', G: '#566e3c', l: '#b8d088', k: '#3a3f4a', s: '#8a93a5', y: '#ffd447', r: '#ff5a4a' }, {
+    a: [
+      '..........oooooo...............', '.........olllggGo..............', '........olgggggGGoooooooooooo..', '........olgyyggGGollllllllllgo.', '........olggggGGGoGGGGGGGGGGGo.', '.......oogggGGGGGoooooooooooo..', '..ooooooooooooooooooooo........', '.olllllllllllllllgggggGoo......',
+      'olgggggggggggggggggggGGrro.....', 'oGGGGGGGGGGGGGGGGGGGGGGGGo.....', 'okokokokokokokokokokokokoo.....', 'kossokossokossokossokossok.....', 'oosskosskosskosskosskossko.....', 'kossokossokossokossokossok.....', '.okokokokokokokokokokokoko.....',
+    ],
+    b: [
+      '..........oooooo...............', '.........olllggGo..............', '........olgggggGGoooooooooooo..', '........olgyyggGGollllllllllgo.', '........olggggGGGoGGGGGGGGGGGo.', '.......oogggGGGGGoooooooooooo..', '..ooooooooooooooooooooo........', '.olllllllllllllllgggggGoo......',
+      'olgggggggggggggggggggGGrro.....', 'oGGGGGGGGGGGGGGGGGGGGGGGGo.....', 'kokokokokokokokokokokokoko.....', 'oossoossoossoossoossoossoo.....', 'kosskosskosskosskosskossko.....', 'oossoossoossoossoossoossoo.....', '.kokokokokokokokokokokokok.....',
+    ],
+  }, 12),
+  lgjet: art({ s: '#c4ccda', S: '#7d879b', r: '#ff5a4a', f: '#ffb02a', w: '#fff6c8' }, {
+    a: ['.oo.oo.', 'orroRRo'.replace(/R/g, 'r'), 'ossoSSo', 'ossoSSo', 'ossoSSo', 'ossoSSo', 'oSSoSSo', '.oo.oo.', '.ww.ww.', '.fw.wf.', '.ff.ff.', '..f..f.', '.....f.'],
+    b: ['.oo.oo.', 'orrorro', 'ossoSSo', 'ossoSSo', 'ossoSSo', 'ossoSSo', 'oSSoSSo', '.oo.oo.', '.ww.ww.', '.wf.fw.', '.f...f.', '.f...f.', '.......'],
+  }),
+  lgbike: art({ r: '#e0434a', R: '#9a2430', k: '#30343e', s: '#c4ccda', y: '#fff0a0' }, {
+    a: [
+      '................ooo.......', '...............osso.......', '..oooo........oso.........', '.okkkkooo..ooorroo........', '..ookkkkkoorrrrrryyo......', '....oorrrrrrrrrrroo.......', '..ooooRRrRssRrrooooo......', '.okkkkoRRossoRokkkkko.....', 'okksskkosssssookssskko....', 'okskkskoossssokskkksko....', 'okskkskkkkkkkokskkksko....', 'okksskko.....okkssskko....', '.okkkko.......okkkkko.....', '..oooo.........ooooo......',
+    ],
+    b: [
+      '................ooo.......', '...............osso.......', '..oooo........oso.........', '.okkkkooo..ooorroo........', '..ookkkkkoorrrrrryyo......', '....oorrrrrrrrrrroo.......', '..ooooRRrRssRrrooooo......', '.okkkkoRRossoRokkkkko.....', 'okskkskosssssokskkksko....', 'okkssskoossssokkssskko....', 'okkssskkkkkkkokkssskko....', 'okskksko.....okskkksko....', '.okkkko.......okkkkko.....', '..oooo.........ooooo......',
+    ],
+  }, 10),
+  lgcart: art({ b: '#a9713f', B: '#734726', s: '#aab2c2', S: '#5f687c', y: '#ffd447', g: '#7fe3ff' }, {
+    a: ['...oyo..ogo..oyo....', 'oooyyyoogggooyyyooo.', 'osssssssssssssssssso', '.obbbbbbbbbbbbbbbbo.', '.obBBbbBBbbBBbbBBbo.', '..obbbbbbbbbbbbbbo..', '..osssssssssssssso..', '...oBBBBBBBBBBBBo...', '...oosSooooooosSoo..', '...osSSso...osSSso..', '....osso.....osso...', '.....oo.......oo....'],
+  }),
+  lgheli: art({ g: '#6f86a8', G: '#475a78', w: '#d8f4ff', s: '#c4ccda', r: '#ff5a4a' }, {
+    a: ['sssssssssssssssssssssss....', '...........oso.............', '.r......oooooooooo.........', '.oo...oogggggggwwwoo.......', 'oGGooooggggggggwwwwwo......', 'oGGGGGGGGgggrggwwwwwwo.....', '.ooooooGGGGGgggggwwwgo.....', '.......oGGGGGGGGGGGGo......', '........oooooooooooo.......', '.........o......o..........', '.......ooooooooooooo.......'],
+    b: ['......sssssssssss..........', '...........oso.............', '.......oooooooooo..........', 'roo...oogggggggwwwoo.......', 'oGGooooggggggggwwwwwo......', 'oGGGGGGGGgggrggwwwwwwo.....', '.ooooooGGGGGgggggwwwgo.....', '.......oGGGGGGGGGGGGo......', '........oooooooooooo.......', '.........o......o..........', '.......ooooooooooooo.......'],
+  }, 13),
+  lgbroom: art({ b: '#b07a48', B: '#7a4e2c', y: '#ffd98a', Y: '#d09a40', r: '#e0434a' }, {
+    a: ['.oooo....................', 'oyyyyoo..................', 'oYyyyyyroooooooooooooooo.', 'oyyYyyyrobbbbbbbbbbbbbbbo', 'oYyyyyyroBBBBBBBBBBBBBBo.', 'oyyyyoo.oooooooooooooo...', '.oooo....................'],
+  }, 15),
+  lgcarpet: art({ r: '#c8385a', R: '#8a2244', y: '#ffd447', b: '#4a7fd8' }, {
+    a: ['..............ooooo......', '.oooo.......oorrrrroo....', 'yorrrooo..oorryyrrrrroooy', 'y.oorrrroorrybbyrrryrrroy', '...oorrrrrrrryyrrrybyrro.', '.....oorrrrrrrrrrrryrro..', '.......oRRRRRRRRRRRRoo...', '........oooooooooooo.....'],
+    b: ['....ooooo................', '..oorrrrroo........oooo..', 'yorrryyrrrroo....oorrrroy', 'yorrybbyrrrrroooorrrrrooy', '..orryyrrryrrrrrrrrroo...', '...orrrrrybyrrrrrroo.....', '....oRRRRRyRRRRRoo.......', '.....oooooooooooo........'],
+  }),
+  lgdragon: art({ g: '#6fb8e8', G: '#3f78b8', l: '#c8f0ff', w: '#ffffff', y: '#ffe08a', r: '#ff5a6a' }, {
+    a: [
+      '....oo...............yy.yy....', '...oGGoo..............oooy....', '...oGgGGoo..........oogggooo..', '....oGgggGoo.......ogggwoggglo', '....oGGggggGo.....olgggggggllo', '.....oGgggggGo...olggggooorro.', 'oo....oGGgggGoooolgggGo..ooo..', 'oGo....oGGgggggggggGGo........',
+      'oGGooooolggggggggggGo.........', '.oGGGggggggggggggGGo..........', '..ooGGGGllllllGGGoo...........', '....oooollllllooo.............', '......oGooooooGo..............', '......ooo....ooo..............',
+    ],
+    b: [
+      '.....................yy.yy....', '......................oooy....', '....................oogggooo..', '...................ogggwoggglo', '..................olgggggggllo', '.................olggggooorro.', 'oo....ooooooooooolgggGo..ooo..', 'oGo...oGgggggggggggGGo........',
+      'oGGoooogggggggggggGGo.........', '.oGGGgGgggggGggggGGo..........', '..ooGGGggggGolGGGoo...........', '....oGGgggGollooo.............', '...oGGggGGoooooGo.............', '..oGGGooo....oooo.............', '..oooo........................',
+    ],
+  }, 13),
 };
 
 /** 그림 이름 → { w, h, pal, frames } (없으면 null) */

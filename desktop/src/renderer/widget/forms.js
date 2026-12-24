@@ -12,6 +12,9 @@ import { classWeapon, WEAPON_LABELS } from '../../core/jobs.js';
 import { effectiveStats, enhOf, enhLabel, enhanceCap } from '../../core/forge.js';
 import { CIRCLES, sharedCirclesOf } from '../../core/social.js';
 import { normalizeUrl } from '../../core/links.js';
+import { legendSkillOf, VOLUME_LABELS } from '../../core/legend-skills.js';
+import { autoDesc } from '../../core/skills.js';
+import { startSkillStage } from './job-preview.js';
 import { potHtml, openForgeFor } from './views/forge.js';
 import { uiIcon, catIcon, itemIcon } from '../shared/sprite-canvas.js';
 import { esc, stars, openModal, confirmDialog, toast, openLink } from './ui.js';
@@ -397,6 +400,26 @@ function socketHtml(item) {
   </div>`;
 }
 
+/** 전설 무기 고유 스킬 줄 (stage = 움직이는 미리보기 자리까지) */
+function legendHtml(item, compact) {
+  const a = legendSkillOf(item);
+  if (!a) return '';
+  return `<div class="legend-skill" style="--sc:${a.color}">
+    <b>고유 스킬 「${esc(a.name)}」</b> <small>${esc(a.label)} · 이펙트 ${VOLUME_LABELS[a.vol]}</small>
+    ${compact ? '' : '<canvas class="job-stage" data-legend-stage></canvas>'}
+    <span>${esc(autoDesc(a))}</span></div>`;
+}
+
+/** 장비 상세의 고유 스킬 미리보기를 돌린다 (창이 닫히면 저절로 멈춘다) */
+function mountLegendStage(el, ctx, item, gear) {
+  const c = el.querySelector('[data-legend-stage]');
+  if (!c) return;
+  const path = ctx.state.job ? ctx.state.job.path : [];
+  const job = path.length ? path[path.length - 1] : null;
+  const auto = legendSkillOf(item);
+  startSkillStage(c, { id: job, color: auto.color }, { auto, gear: { ...gear, weapon: item, weaponType: weaponTypeOf(item), job } });
+}
+
 export function itemCardHtml(ctx, item, { compare = null, compact = false } = {}) {
   const kind = itemKindLabel(item);
   const base = baseName(item);
@@ -416,6 +439,7 @@ export function itemCardHtml(ctx, item, { compare = null, compact = false } = {}
       </div>
       <div class="item-stats">${statRows(item, compare)}</div>
       ${modsHtml(item)}
+      ${legendHtml(item, compact)}
       ${socketHtml(item)}
       ${u ? `<div class="flavor">“${esc(u.flavor)}”${u.theme ? ` <small>· ${esc(u.theme)}</small>` : ''}</div>` : ''}
       ${setHtml(ctx, item)}
@@ -446,6 +470,7 @@ export function openItemDetail(ctx, item, { preview = false, buy = null } = {}) 
       ${equipped ? '<button class="btn" data-a="unequip">해제</button>' : `<button class="btn primary" data-a="equip" ${wrongWeapon ? 'disabled' : ''}>장착</button>`}
     </div>`}`;
   openModal(html, (el, close) => {
+    mountLegendStage(el, ctx, item, st.gear);
     const on = (a, fn) => { const b = el.querySelector(`[data-a=${a}]`); if (b) b.addEventListener('click', fn); };
     on('close', close);
     on('buy', async () => { if (await buy.run()) close(); });

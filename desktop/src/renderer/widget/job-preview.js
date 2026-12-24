@@ -4,6 +4,7 @@ import { JOBS, CLASS_IDS } from '../../core/jobs.js';
 import { autoSkillOf } from '../../core/skills.js';
 import * as FX from '../battle/skillfx.js';
 import { SKILL_ART } from '../../shared/skill-art.js';
+import { WEAPON_ART_ANGLE } from '../../shared/item-art.js';
 import { jobLook, auraParts, rgba } from '../../shared/job-looks.js';
 import { heroImg, heroSprite, spriteCanvas, silhouette, monsterSprite, gearFrom } from '../shared/sprite-canvas.js';
 
@@ -120,6 +121,31 @@ function makePainter(ctx, state) {
       ctx.drawImage(spr, Math.round(x - ax), H - Math.round(y) - art.h);
       ctx.globalAlpha = 1;
     },
+    /** 크기를 바꿔 그리는 스킬 그림 (전설 무기 고유 스킬의 나무 · 탈것) */
+    spriteS(name, frame, x, y, flip = false, a = 1, sc = 1) {
+      const art = SKILL_ART[name];
+      if (!art || a <= 0.01 || sc <= 0) return;
+      const f = art.frames[frame] ? frame : Object.keys(art.frames)[0];
+      const spr = spriteCanvas(art.frames[f], art.pal, { flip, key: `sk:${name}:${f}` });
+      const ax = flip ? art.w - art.ax : art.ax;
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, Math.round(x - ax * sc), H - Math.round(y) - Math.round(art.h * sc), Math.round(art.w * sc), Math.round(art.h * sc));
+      ctx.globalAlpha = 1;
+    },
+    /** 거대한 무기: 장비 그림을 px 크기로, 가리키는 각도 ang(도, 앞 = 0 · 위 = 90)로 */
+    weapon(key, art, cat, x, y, px, ang, flip = false, a = 1) {
+      if (a <= 0.01 || px <= 0) return;
+      const spr = spriteCanvas(art.rows, art.palette, { key: `ia:${key}` });
+      ctx.save();
+      ctx.translate(Math.round(x), H - Math.round(y));
+      if (flip) ctx.scale(-1, 1);
+      ctx.rotate((-(ang - (WEAPON_ART_ANGLE[cat] || 0)) * Math.PI) / 180);
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, -px / 2, -px / 2, px, px);
+      ctx.restore();
+    },
     hero(x, y, flip, color, a = 1, pose = 'idle0') {
       if (a <= 0.01) return;
       const spr = heroSprite(pose, state.gear, 1, flip);
@@ -149,16 +175,17 @@ function drawAura(G, x, y, color, t, front) {
 
 /**
  * 캔버스에 그 직업 스킬 무대를 돌린다 (허수아비 슬라임 셋에게 자동 시전 스킬을 되풀이). 멈추는 함수를 돌려준다.
+ * over = { auto, gear } 면 그 장비를 들고 그 스킬(전설 무기 고유 스킬)을 쓴다.
  * 캔버스가 화면에서 빠지면 저절로 멈춘다.
  */
-export function startSkillStage(canvas, job) {
+export function startSkillStage(canvas, job, over = null) {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  const a = autoSkillOf(job.id);
+  const a = over ? over.auto : autoSkillOf(job.id);
   const look = jobLook(job.id);
-  const state = { gear: gearFrom(jobGear(job)) };
+  const state = { gear: gearFrom(over ? over.gear : jobGear(job)) };
   const G = makePainter(ctx, state);
   const hero = { x: HERO_X, y: 0, castT: 0, pose: null, alpha: 1, flip: false };
   let foes = [];

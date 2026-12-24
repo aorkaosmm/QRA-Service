@@ -1,6 +1,7 @@
 // 안드로이드 네이티브 테스트 자료 만들기: 앱(field-sync.js)이 하나뿐인 필드(Field.java)에 실제로 보내는 JSON.
 // 엔진(직업 · 스킬 · 보스전 계산)을 바꾸면 다시 만들어서 Robolectric 테스트(NativeTest)로 맞춰 본다.
 //   cd mobile-app && node scripts/make-test-fixtures.mjs
+import { allLegendSkills, LEGEND_MECH_IDS } from '../../desktop/src/core/legend-skills.js';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createInitialState, applyAction, setSocialOpen } from '../../desktop/src/core/engine.js';
@@ -86,8 +87,10 @@ poseMoves.forEach((m, i) => m && m.def.hits.forEach((h, j) => {
 const bossPoses = { moves: poseMoves, samples, draws };
 writeFileSync(`${OUT}raid-from-app.json`, `${JSON.stringify({ activity, setup, moves, bossPoses })}\n`);
 
+/** 전설 무기 고유 스킬: 동작 24가지마다 레벨이 가장 높은 무기 하나 */
+const legendSamples = () => LEGEND_MECH_IDS.map((k) => allLegendSkills().filter((x) => x.mech === k).sort((a, b) => b.lv - a.lv)[0].auto);
 // 84개 직업의 자동 시전 스킬 전부 (필드가 받는 모양) + 무기 계열별 기본 공격
-const skills = { attacks: ATTACKS, autos: allJobSkills().map((x) => autoForField(x.auto)) };
+const skills = { attacks: ATTACKS, autos: allJobSkills().map((x) => autoForField(x.auto)), legends: legendSamples().map(autoForField) };
 writeFileSync(`${OUT}skills-from-app.json`, `${JSON.stringify(skills)}\n`);
 
 // 사냥터 10단계: 단계마다 필드가 받는 용사 정보 (단계 몬스터 3종 · 보스 스킬 · 처치 수는 보스 직전)

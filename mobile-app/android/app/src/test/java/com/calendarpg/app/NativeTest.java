@@ -1369,6 +1369,35 @@ public class NativeTest {
         public void burst(float x, float y, int color, int n) { }
     }
 
+    /** 전설 무기 고유 스킬 24가지 동작: 움직이고 · 맞히고 · 빛나고 · 끝난다 (Windows 와 같은 동작표) */
+    @Test
+    public void everyLegendSkillMovesAndHits() throws Exception {
+        JSONArray l = skillsFromApp().getJSONArray("legends");
+        assertEquals("동작 24가지", 24, l.length());
+        for (int i = 0; i < l.length(); i++) {
+            SkillFx.Auto a = SkillFx.Auto.parse(l.getJSONObject(i));
+            assertNotNull(a.name + " 동작표", a.legend);
+            assertNotNull(a.name + " 무기 그림", a.legend.artRows);
+            for (boolean boss : new boolean[]{false, true}) {
+                TestWorld w = new TestWorld(boss, 140);
+                SkillFx.Fx fx = SkillFx.castFx(a, 100, 1, 140, new float[]{140, 146}, 11, boss);
+                CountPainter g = new CountPainter();
+                float moved = 0;
+                boolean ended = false;
+                for (int t = 0; t < 300; t++) {
+                    if (!SkillFx.stepFx(fx, 1 / 30f, w, 100)) { ended = true; break; }
+                    if (fx.mv != null) moved = Math.max(moved, Math.max(Math.abs(fx.mv.x - 100), fx.mv.y));
+                    SkillFx.drawFx(fx, g);
+                }
+                String what = a.name + (boss ? " (보스전)" : "");
+                assertTrue(what + ": 끝난다", ended);
+                assertTrue(what + ": 피해", w.hits > 0);
+                assertTrue(what + ": 그림 · 빛", g.px > 50 && g.glow > 10);
+                assertTrue(what + ": 용사가 움직인다", moved > 15);
+            }
+        }
+    }
+
     @Test
     public void everyJobSkillHitsAndGlows() throws Exception {
         JSONObject k = skillsFromApp();

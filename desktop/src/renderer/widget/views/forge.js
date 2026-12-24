@@ -158,7 +158,7 @@ function potTab(ctx, it) {
     const cost = potUnlockCost(it);
     return `<div class="fg-panel">
       <div class="fg-big">잠재능력 개방</div>
-      <div class="muted small">무작위 옵션 ${potLineCount(it)}줄이 붙어요 (레어 · 에픽 · 유니크 · 레전드리). 영웅 장비는 에픽, 전설 장비는 에픽 이상이 나오기 쉬워요.</div>
+      <div class="muted small">무작위 옵션 ${potLineCount(it)}줄이 붙어요 (고급 · 희귀 · 영웅 · 전설). 영웅 장비는 희귀, 전설 장비는 희귀 이상이 나오기 쉬워요.</div>
       <div class="fg-act">${costHtml(s, cost)}<button class="btn gold" data-act="fg-pot" ${affordable(s, cost) ? '' : 'disabled'}>개방</button></div>
     </div>`;
   }

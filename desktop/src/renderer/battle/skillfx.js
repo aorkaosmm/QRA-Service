@@ -13,6 +13,8 @@
 // 용사 움직임은 fx.mv = { x, y, pose, a, face } 로 알리고 필드가 시전한 쪽(용사 · 파티원)을 그 자리에 놓는다 (없으면 null).
 
 import { MECHS } from '../../core/skills.js';
+import { legendWeaponStub } from '../../core/legend-skills.js';
+import { itemArt, itemArtKey } from '../../shared/item-art.js';
 
 const R = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -42,10 +44,12 @@ const NONE = [];
 export function castFx(a, o) {
   const dir = o.dir || 1;
   const near = o.near && o.near.length ? o.near.slice() : [o.tx ?? o.x + dir * 30];
-  const mech = MECHS[a.mech] ? a.mech : 'dash';
+  // 전설 무기 고유 스킬은 동작표(a.seq)를 재생한다
+  const lg = a.mech === 'legend' && a.seq ? a : null;
+  const mech = lg ? 'legend' : MECHS[a.mech] ? a.mech : 'dash';
   return {
-    mech, name: a.name || '', c: a.color || '#ffffff', c2: a.color2 || '#ffffff', mult: a.mult || 1,
-    x: o.x, ox: o.x, dir, tx: o.tx ?? near[0], near, hand: o.hand ?? 11, reach: a.reach || MECHS[mech].reach,
+    mech, lg, name: a.name || '', c: a.color || '#ffffff', c2: a.color2 || '#ffffff', mult: a.mult || 1,
+    x: o.x, ox: o.x, dir, tx: o.tx ?? near[0], near, hand: o.hand ?? 11, reach: a.reach || (MECHS[mech] || {}).reach || 60,
     boss: Boolean(o.boss), t: 0, dur: 0.2, ents: [], bits: [], mv: null, started: false,
   };
 }
@@ -158,7 +162,7 @@ function aimAt(x, y, f, sp, fallbackX, dir) {
 export const hasMech = (mech) => Object.prototype.hasOwnProperty.call(CAST, mech);
 
 /** 시전한 쪽이 직접 움직이는 메커니즘 (돌진 · 도약 · 순간이동 · 회전): 둘이 겹치면 뒤의 것을 잠깐 미룬다 */
-const MOVES = new Set(['dash', 'rush', 'dive', 'spin', 'blinks', 'iai', 'teleport', 'vault', 'flip', 'twirl', 'gather']);
+const MOVES = new Set(['dash', 'rush', 'dive', 'spin', 'blinks', 'iai', 'teleport', 'vault', 'flip', 'twirl', 'gather', 'legend']);
 export const movesHero = (mech) => MOVES.has(mech);
 
 const CAST = {
@@ -3209,3 +3213,356 @@ export function drawStatus(m, g) {
   if (s.mark > 0) { g.disc(m.x, top + 5, 2, '#ffd447', 1); g.px(m.x, top + 3, 1, 4, '#8a5a00', 1); g.glow(m.x, top + 5, 5, '#ffd447', 0.5); }
   if (s.link > 0) g.ring(m.x, m.y + m.h / 2, m.w / 2 + 2, m.h / 2 + 1, '#7fe3ff', 0.45);
 }
+
+/* ───────────── 전설 무기 고유 스킬: 동작표 재생 (legend-skills.js, 안드로이드 LegendFx.java 와 같은 식) ───────────── */
+
+CAST.legend = (fx, w) => {
+  const a = fx.lg;
+  const f = firstFoe(fx, w);
+  const tx = aimX(fx, f);
+  const stub = a.legend ? legendWeaponStub(a.legend) : null;
+  const x1 = fx.boss ? tx : inside(w, along(fx, tx, 16, fx.reach));
+  ent(fx, 'lg', a.lg || '', 0, {
+    x0: fx.x, x1, S: a.scale || 1, vol: a.vol || 1, T: a.seq.T, seq: a.seq, hi: 0, b: w.bounds(), pil: [],
+    art: stub ? itemArt(stub) : null, artKey: stub ? itemArtKey(stub) : '', cat: stub ? stub.weaponType : 'sword',
+  });
+};
+/** 용사가 화면 위로 나가지 않는 높이 */
+const LG_TOP = 25;
+const lgX = (e, fx, u, o) => clamp(e.x0 + (e.x1 - e.x0) * u + fx.dir * o * e.S, e.b[0] + 2, e.b[1] - 2);
+/** 용사 자리 (시각 t 의 함수라서 잔상 · 쏜 자리도 그대로 구한다) */
+function lgHero(e, fx, t) {
+  const m = e.seq.m;
+  let s = m[m.length - 1];
+  for (const q of m) if (t < q[3]) { s = q; break; }
+  const v = clamp((t - s[2]) / Math.max(0.001, s[3] - s[2]), 0, 1);
+  const u = s[10] === 1 ? easeOut(v) : s[10] === 2 ? easeIn(v) : v;
+  const dir = s[12] === 2 ? (Math.floor(t / 0.06) % 2 ? -fx.dir : fx.dir) : s[12] * fx.dir;
+  return {
+    x: lerp(lgX(e, fx, s[4], s[5]), lgX(e, fx, s[7], s[8]), u), y: Math.min(LG_TOP, Math.max(0, lerp(s[6], s[9], u) + s[11] * hump(u)) * e.S),
+    pose: s[0], a: s[13], face: dir,
+  };
+}
+const lgWin = (t, a, b) => clamp(Math.min((t - a) / 0.08, (b - t) / 0.12), 0, 1);
+
+STEP.lg = (e, fx, dt, w) => {
+  const t = e.age;
+  const back = fx.boss ? 0.3 : 0;
+  if (t >= e.T + back) return false;
+  const p = lgHero(e, fx, Math.min(t, e.T));
+  if (t > e.T) setMv(fx, lerp(p.x, e.x0, (t - e.T) / back), 0, Math.floor(t * 14) % 2 ? 'walk0' : 'walk1', 1, p.x > e.x0 ? -1 : 1);
+  else setMv(fx, p.x, p.y, p.pose, p.a, p.face);
+  const H = e.seq.h;
+  while (e.hi < H.length && t >= H[e.hi][2]) {
+    const h = H[e.hi++];
+    const last = e.hi === H.length;
+    const x = lgX(e, fx, h[3], h[4]);
+    const r = h[5] * e.S;
+    const look = h[0] === 'theme' ? fx.lg.look : h[0];
+    const q = fx.lg.fx;
+    w.hit(x - r, x + r, fx.mult * h[6], fx, last ? [st(q[0], q[1], q[2], fx.mult * q[3]), PUSH(40, x)] : NONE);
+    if (last && fx.lg.heal > 0) w.heal(fx.lg.heal);
+    boom(fx, look, x, 4 * e.S, r * (last ? 1 : 0.7), last ? 0.55 : 0.35);
+    spray(fx, x, 2, Math.round((last ? 12 : 4) * e.S * e.S), last ? fx.c2 : fx.c, r * 3, 40 + 40 * e.S, 0.55, 160, last && e.vol > 1 ? 2 : 1);
+    w.shake(last ? 1 + e.vol : 1);
+    if (!last) continue;
+    // 레벨이 높을수록 볼륨이 커진다: 2단계 = 충격파, 3단계 = 빛기둥 + 여진
+    if (e.vol >= 2) ent(fx, 'boom', 'wind', 0.1, { x, y: 3, r: r * 1.35, life: 0.5, c: fx.c, c2: fx.c2 });
+    if (e.vol >= 3) {
+      for (const k of [-1, 1]) ent(fx, 'boom', look, 0.16, { x: x + k * r * 0.85, y: 3, r: r * 0.6, life: 0.5, c: fx.c, c2: fx.c2 });
+      e.pil.push([t, x, r], [t + 0.1, x - r * 0.8, r * 0.5], [t + 0.1, x + r * 0.8, r * 0.5]);
+    } else if (e.vol === 2) e.pil.push([t, x, r * 0.7]);
+  }
+  return true;
+};
+
+DRAW.lg = (e, fx, g) => {
+  const t = e.age;
+  if (t > e.T + 0.02) return;
+  const p = lgHero(e, fx, t);
+  for (const q of e.seq.d) if (t >= q[2] && t < q[3]) LG_DRAW[q[0]](e, fx, g, q, t, p, lgWin(t, q[2], q[3]));
+  for (const [pt, x, r] of e.pil) {
+    const u = (t - pt) / 0.5;
+    if (u < 0 || u >= 1) continue;
+    const a = fade(u);
+    const wd = Math.max(1, r * 0.5 * a);
+    g.px(x - wd / 2, 0, wd, g.H, fx.c, 0.35 * a);
+    g.px(x - wd / 5, 0, wd / 2.5, g.H, fx.c2, 0.75 * a);
+    g.glow(x, 6, r * 1.3, fx.c, 0.8 * a);
+  }
+};
+
+/** 용사에게 붙은 것의 높이: 머리 위(o > 10, 헬기)는 작아져도 머리에 닿지 않고, 화면 위로 나가지 않게 */
+const lgRideY = (e, g, p, o) => Math.min(Math.max(p.y + o * e.S, o > 10 ? p.y + 22 : 0), g.H - 11 * e.S);
+const lgSprite = (e, fx, g, name, t, x, y, flip, a, sc) => g.spriteS(name, Math.floor(t * 12) % 2 ? 'b' : 'a', x, y, flip, a, sc);
+/** 무기 그림의 한 변(도트): 1 = 아이콘 크기 */
+const lgSize = (e, s) => 16 * s * (0.35 + 0.5 * e.S);
+/** 날아가는 것 하나 (화살 · 탄 · 폭탄 · 구슬 · 포탄) */
+function lgShot(e, fx, g, look, x, y, dx, dy, a) {
+  const d = Math.hypot(dx, dy) || 1;
+  const ux = dx / d;
+  const uy = dy / d;
+  const S = e.S;
+  if (look === 'bomb') { g.disc(x, y, 2.2 * S, '#2a2433', a); g.px(x, y + 2 * S, 1, 1, '#ffe08a', a); g.glow(x, y, 6 * S, '#ff9f43', 0.5 * a); return; }
+  if (look === 'orb') { g.disc(x, y, 2.4 * S, fx.c, a); g.disc(x, y, 1.2 * S, fx.c2, a); g.glow(x, y, 9 * S, fx.c, 0.8 * a); return; }
+  if (look === 'shell') { g.line(x - ux * 9 * S, y - uy * 9 * S, x, y, fx.c, 0.7 * a); g.disc(x, y, 2 * S, '#ffe9a8', a); g.glow(x, y, 9 * S, '#ff9f43', 0.9 * a); return; }
+  const L = (look === 'big' ? 13 : look === 'bullet' ? 5 : 8) * S;
+  g.line(x - ux * L, y - uy * L, x, y, look === 'bullet' ? '#ffe9a8' : fx.c, a);
+  if (look === 'big') { g.line(x - ux * L, y - uy * L + 1, x, y + 1, fx.c2, a); g.glow(x, y, 9 * S, fx.c, 0.8 * a); }
+  g.px(x, y, 1, 1, '#ffffff', a);
+  g.glow(x, y, 4 * S, fx.c, 0.55 * a);
+}
+/** 거대한 무기: (x, y) 가운데, 가리키는 각도(도, 앞 = 0 · 위 = 90) */
+function lgWeapon(e, fx, g, x, y, ang, size, a) {
+  const px = lgSize(e, size);
+  g.glow(x, y, px * 0.75, fx.c, 0.55 * a);
+  if (e.art) g.weapon(e.artKey, e.art, e.cat, x, y, px, ang, fx.dir < 0, a);
+}
+
+const LG_DRAW = {
+  spr(e, fx, g, q, t, p, a) {
+    const gr = easeOut(clamp((t - q[2]) / 0.18, 0, 1));
+    const x = lgX(e, fx, q[4], q[5]);
+    lgSprite(e, fx, g, q[1], t, x, q[6] * e.S, fx.dir < 0, a, e.S * (0.3 + 0.7 * gr));
+    g.glow(x, 3, 12 * e.S, fx.c, 0.45 * a);
+  },
+  ride(e, fx, g, q, t, p, a) {
+    const x = p.x + fx.dir * q[4] * e.S;
+    const y = lgRideY(e, g, p, q[5]);
+    lgSprite(e, fx, g, q[1], t, x, y, p.face < 0, a, e.S);
+    g.glow(x, y + 6 * e.S, 16 * e.S, fx.c, (t - q[2] < 0.25 ? 0.9 : 0.35) * a);
+  },
+  rope(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const y = q[6] * e.S;
+    const col = q[1] === 'vine' ? '#6fbf5a' : q[1] === 'chain' ? '#dfe5ef' : fx.c2;
+    const u = clamp((t - q[2]) / 0.1, 0, 1);
+    const hx = p.x + p.face * 3;
+    const hy = p.y + 11;
+    g.line(hx, hy, lerp(hx, x, u), lerp(hy, y, u), col, 0.9 * a);
+    if (q[1] === 'chain') for (let k = 1; k < 6; k++) g.px(lerp(hx, x, (u * k) / 6), lerp(hy, y, (u * k) / 6) - 1, 2, 3, '#8a93a5', a);
+    g.glow(x, y, 5 * e.S, fx.c, 0.7 * a * u);
+  },
+  ropeh(e, fx, g, q, t, p, a) {
+    g.line(p.x, p.y + 12, p.x + fx.dir * q[4] * e.S, lgRideY(e, g, p, q[5]), '#c9b48a', a);
+  },
+  wpn(e, fx, g, q, t, p, a) {
+    const u = easeIn(clamp((t - q[2]) / Math.min(0.28, q[3] - q[2]), 0, 1));
+    lgWeapon(e, fx, g, lerp(lgX(e, fx, q[4], q[5]), lgX(e, fx, q[8], q[9]), u), lerp(q[6], q[10], u) * e.S, lerp(q[7], q[11], u), q[12], 0.92 * a);
+  },
+  wpnh(e, fx, g, q, t, p, a) {
+    const u = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
+    lgWeapon(e, fx, g, p.x + fx.dir * q[4] * e.S, p.y + q[5] * e.S, lerp(q[6], q[7], u), q[8], 0.95 * a);
+  },
+  spin(e, fx, g, q, t, p, a) {
+    const r = q[4] * e.S;
+    const cy = p.y + 9;
+    const phi = t * 26;
+    g.ring(p.x, cy, r, r * 0.8, fx.c, 0.3 * a);
+    for (let k = 0; k < 2; k++) {
+      for (let j = 0; j < 10; j++) {
+        const an = phi + k * Math.PI - j * 0.17;
+        const s = j < 3 ? 2 : 1;
+        g.px(p.x + Math.cos(an) * r, cy + Math.sin(an) * r * 0.8, s, s, j < 3 ? fx.c2 : fx.c, (1 - j / 11) * a);
+        if (j < 6) g.px(p.x + Math.cos(an) * r * 0.75, cy + Math.sin(an) * r * 0.6, 1, 1, fx.c, (0.7 - j / 10) * a);
+      }
+    }
+    g.glow(p.x, cy, r * 1.4, fx.c, 0.6 * a);
+  },
+  arc(e, fx, g, q, t) {
+    const u = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
+    const a = fade(u);
+    const x = lgX(e, fx, q[4], q[5]);
+    const y = q[6] * e.S;
+    const r = q[7] * e.S;
+    const head = 2.2 - 3.4 * clamp(u * 2.4, 0, 1);
+    for (let j = 0; j < 22; j++) {
+      const an = head + j * 0.09;
+      if (an > 2.3) break;
+      const k = 1 - j / 22;
+      for (let n = 0; n < 1 + e.vol; n++) g.px(x + fx.dir * Math.cos(an) * (r - n * 1.5), y + Math.sin(an) * (r - n * 1.5), 1, 1, n ? fx.c : fx.c2, a * k);
+    }
+    g.glow(x + fx.dir * r * 0.4, y, r * 1.2, fx.c, 0.6 * a);
+  },
+  cut(e, fx, g, q, t) {
+    const u = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
+    const a = fade(u);
+    const k = clamp(u * 3, 0, 1);
+    const x0 = lgX(e, fx, q[4], q[5]);
+    const y0 = q[6] * e.S + 6;
+    const x1 = lerp(x0, lgX(e, fx, q[7], q[8]), k);
+    const y1 = lerp(y0, q[9] * e.S + 6, k);
+    for (let n = -e.vol; n <= e.vol; n++) g.line(x0, y0 + n, x1, y1 + n, n ? fx.c : fx.c2, a * (n ? 0.5 : 1));
+    g.glow((x0 + x1) / 2, (y0 + y1) / 2, 12 * e.S, fx.c, 0.5 * a);
+  },
+  trail(e, fx, g, q, t) {
+    for (let k = 5; k >= 1; k--) {
+      const b = t - k * 0.045;
+      if (b < q[2]) continue;
+      const o = lgHero(e, fx, b);
+      if (o.a > 0) g.hero(o.x, o.y, o.face < 0, fx.c, 0.34 * (1 - k / 6), o.pose);
+    }
+  },
+  ground(e, fx, g, q, t, p, a) {
+    const x0 = lgX(e, fx, q[4], q[5]);
+    const xe = lgX(e, fx, q[6], q[7]);
+    if (q[1] === 'rail') {
+      const x1 = lerp(x0, xe, clamp((t - q[2]) / 0.3, 0, 1));
+      g.line(x0, 1, x1, 1, '#c4ccda', a);
+      const n = Math.floor(Math.abs(x1 - x0) / 4);
+      for (let k = 0; k <= n; k++) g.px(x0 + sgn(x1 - x0) * k * 4, 0, 2, 1, '#8a5a34', a);
+      return;
+    }
+    const x1 = (xe - x0) * (p.x - x0) > 0 ? (Math.abs(p.x - x0) < Math.abs(xe - x0) ? p.x : xe) : x0;
+    const n = Math.floor(Math.abs(x1 - x0) / 3);
+    for (let k = 0; k <= n; k++) {
+      const x = x0 + sgn(x1 - x0) * k * 3;
+      const f = 0.5 + 0.5 * Math.sin(k * 2.1 + t * 22);
+      if (q[1] === 'dust') g.px(x, f * 3 * e.S, 2, 2, '#d8d0c0', 0.45 * a * (0.4 + k / (n + 1)));
+      else if (q[1] === 'fire') { g.px(x, 0, 2, (1.5 + 4 * f) * e.S, '#ff7a2a', 0.8 * a); g.px(x, 0, 1, (1 + 2 * f) * e.S, '#ffe08a', a); } else g.px(x, f * 2, 2, 1, k % 2 ? fx.c : fx.c2, 0.8 * a);
+      if (k % 5 === 0) g.glow(x, 2, 7 * e.S, q[1] === 'fire' ? '#ff7a2a' : fx.c, (q[1] === 'dust' ? 0.15 : 0.45) * a);
+    }
+  },
+  portal(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const y = Math.min(q[6] * e.S, g.H - 8);
+    const r = q[7] * e.S * easeOut(clamp((t - q[2]) / 0.15, 0, 1));
+    const rx = q[6] > 20 ? r : r * 0.55;
+    const ry = q[6] > 20 ? r * 0.3 : r;
+    g.disc(x, y, Math.min(rx, ry), '#1a1030', 0.75 * a);
+    g.ring(x, y, rx, ry, fx.c, a);
+    g.ring(x, y, rx * 0.75, ry * 0.75, fx.c2, 0.7 * a, t * 8, t * 8 + 4);
+    g.glow(x, y, r * 1.6, fx.c, 0.8 * a);
+  },
+  shoth(e, fx, g, q, t) {
+    const o = lgHero(e, fx, q[2]);
+    const x0 = o.x + o.face * 5;
+    const y0 = o.y + 9;
+    const x1 = lgX(e, fx, q[4], q[5]);
+    const y1 = q[6] * e.S;
+    const u = (t - q[2]) / (q[3] - q[2]);
+    if (u < 0.35) g.glow(x0, y0, 6 * e.S, '#fff3a8', 0.8 * (1 - u / 0.35));
+    lgShot(e, fx, g, q[1], lerp(x0, x1, u), lerp(y0, y1, q[1] === 'bomb' ? easeIn(u) : u), x1 - x0, y1 - y0, 1);
+  },
+  shot(e, fx, g, q, t) {
+    const x0 = lgX(e, fx, q[4], q[5]);
+    const x1 = lgX(e, fx, q[7], q[8]);
+    const u = (t - q[2]) / (q[3] - q[2]);
+    lgShot(e, fx, g, q[1], lerp(x0, x1, u), lerp(q[6], q[9], u) * e.S, x1 - x0, (q[9] - q[6]) * e.S, 1);
+  },
+  bigarrow(e, fx, g, q, t, p, a) {
+    const u = easeIn(clamp((t - q[2]) / (q[3] - q[2]), 0, 1));
+    const x0 = lgX(e, fx, q[4], q[5]);
+    const x1 = lgX(e, fx, q[7], q[8]);
+    const y0 = q[6] * e.S;
+    const y1 = q[9] * e.S;
+    const x = lerp(x0, x1, u);
+    const y = lerp(y0, y1, u);
+    const d = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const ux = (x1 - x0) / d;
+    const uy = (y1 - y0) / d;
+    const L = q[10] * e.S;
+    for (let n = -1; n <= 1; n++) g.line(x - ux * L - uy * n, y - uy * L + ux * n, x + ux * L * 0.6 - uy * n, y + uy * L * 0.6 + ux * n, n ? fx.c : fx.c2, a);
+    for (let k = 0; k < 5; k++) {
+      const s = (5 - k) * 0.8 * e.S;
+      const bx = x + ux * (L * 0.6 + k);
+      const by = y + uy * (L * 0.6 + k);
+      g.line(bx - uy * s, by + ux * s, bx + uy * s, by - ux * s, '#ffffff', a);
+      const cx = x - ux * (L - k * 1.5);
+      const cy = y - uy * (L - k * 1.5);
+      g.line(cx - uy * 3 * e.S, cy + ux * 3 * e.S, cx + uy * 3 * e.S, cy - ux * 3 * e.S, fx.c, 0.8 * a);
+    }
+    g.glow(x, y, L * 1.2, fx.c, 0.7 * a);
+  },
+  muzzle(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const y = q[6] * e.S;
+    const r = q[7] * e.S;
+    g.disc(x, y, r * 0.5 * a, '#ffb84a', a);
+    g.disc(x, y, r * 0.25 * a, '#ffffff', a);
+    g.glow(x, y, r * 1.8, '#ffb84a', a);
+  },
+  rune(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const r = q[6] * e.S * easeOut(clamp((t - q[2]) / 0.25, 0, 1));
+    g.ring(x, 2, r, r * 0.22, fx.c, 0.85 * a);
+    g.ring(x, 2, r * 0.7, r * 0.15, fx.c2, 0.7 * a);
+    for (let k = 0; k < 8; k++) {
+      const an = t * 3 + (k * TAU) / 8;
+      g.px(x + Math.cos(an) * r * 0.85, 2 + Math.sin(an) * r * 0.19, 1, 1 + 2 * e.S, fx.c2, a);
+    }
+    g.glow(x, 3, r * 1.1, fx.c, 0.5 * a);
+  },
+  swirl(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    for (let k = 0; k < 24; k++) {
+      const an = t * 14 + k * 0.6;
+      const h = k * 1.1 * e.S;
+      const r = (q[6] * e.S * (6 + k)) / 30;
+      g.px(x + Math.cos(an) * r, h, 2, 1, k % 3 ? fx.c : fx.c2, 0.8 * a);
+    }
+    g.glow(x, 10 * e.S, q[6] * e.S, fx.c, 0.5 * a);
+  },
+  sparkle(e, fx, g, q, t) {
+    for (let k = 1; k <= 14; k++) {
+      const b = t - k * 0.04;
+      if (b < q[2]) break;
+      const o = lgHero(e, fx, b);
+      const s = Math.sin(k * 7.3 + Math.floor(t * 10));
+      g.px(o.x - fx.dir * 5 * e.S + s * 3, o.y + 1 - k * 0.5 + Math.cos(k * 3.1) * 3, 1, 1, k % 2 ? fx.c2 : fx.c, 1 - k / 15);
+      if (k % 5 === 0) g.glow(o.x, o.y + 2, 7 * e.S, fx.c, 0.35 * (1 - k / 15));
+    }
+  },
+  beamh(e, fx, g, q, t, p, a) {
+    const u = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
+    const x = lerp(lgX(e, fx, q[4], q[5]), lgX(e, fx, q[6], q[7]), u);
+    const n = Math.ceil(1.5 * e.S);
+    for (let k = -n; k <= n; k++) g.line(p.x + p.face * 5, p.y + 9, x + k, 0, k ? fx.c : '#ffffff', a * (k ? 0.55 : 1));
+    g.disc(x, 1, 3 * e.S, fx.c2, a);
+    g.glow(x, 2, 13 * e.S, fx.c, a);
+    g.glow(p.x + p.face * 5, p.y + 9, 7 * e.S, fx.c2, 0.8 * a);
+  },
+  breath(e, fx, g, q, t, p, a) {
+    const x0 = p.x + fx.dir * 14 * e.S;
+    const y0 = p.y + 2 * e.S;
+    const x1 = lgX(e, fx, q[4], q[5]) + fx.dir * 6;
+    for (let k = 0; k < 26; k++) {
+      const u = (k / 26 + t * 2.4) % 1;
+      const r = (1 + 5 * u) * e.S;
+      g.disc(lerp(x0, x1, u), lerp(y0, q[6], u) + Math.sin(k * 5 + t * 9) * r * 0.5, r * 0.55, k % 3 ? fx.c : fx.c2, a * (0.75 - 0.5 * u));
+    }
+    g.glow(x1, 4, 15 * e.S, fx.c, 0.85 * a);
+    g.glow(x0, y0, 8 * e.S, fx.c2, 0.8 * a);
+  },
+  orbh(e, fx, g, q, t, p, a) {
+    const x = p.x + fx.dir * q[4] * e.S;
+    const y = p.y + q[5];
+    const r = q[6] * e.S;
+    if (q[1] === 'star') {
+      g.disc(x, y, r * 0.6, fx.c, a);
+      g.disc(x, y, r * 0.35, '#ffffff', a);
+      for (let k = 0; k < 5; k++) {
+        const an = t * 9 + (k * TAU) / 5;
+        g.line(x, y, x + Math.cos(an) * r * 1.2, y + Math.sin(an) * r * 1.2, fx.c2, a);
+      }
+      g.glow(x, y, r * 2.4, fx.c, a);
+      return;
+    }
+    g.disc(x, y, r, fx.c, 0.28 * a);
+    g.ring(x, y, r, r, fx.c, a);
+    for (let k = 0; k < 3; k++) g.ring(x, y, r * 0.8, r * 0.8, fx.c2, 0.8 * a, -t * 12 + k * 2.1, -t * 12 + k * 2.1 + 0.9);
+    g.px(x - r * 0.4, y + r * 0.45, 2, 2, '#ffffff', a);
+    g.glow(x, y, r * 1.6, fx.c, 0.55 * a);
+  },
+  comet(e, fx, g, q, t) {
+    for (let k = 9; k >= 1; k--) {
+      const b = t - k * 0.03;
+      if (b < q[2]) continue;
+      const o = lgHero(e, fx, b);
+      g.disc(o.x, o.y + 6, 3.2 * e.S * (1 - k / 11), k % 2 ? fx.c : fx.c2, 0.6 * (1 - k / 11));
+      if (k % 3 === 0) g.glow(o.x, o.y + 6, 9 * e.S, fx.c, 0.4 * (1 - k / 11));
+    }
+  },
+};
+/** 그림 종류 (점검용) */
+export const LEGEND_DRAWS = Object.keys(LG_DRAW);

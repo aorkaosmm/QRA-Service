@@ -15,6 +15,8 @@ import { JOBS } from '../core/jobs.js';
 import { JOB_CAPES, JOB_AURAS } from './job-looks.js';
 
 export const ART = 16;
+/** 무기 그림이 가리키는 각도 (도, 오른쪽 = 0 · 위 = 90) — 거대한 무기를 돌려 그릴 때 */
+export const WEAPON_ART_ANGLE = { sword: 45, staff: 45, gun: 5, bow: 135 };
 const INK = '#1a1423';
 
 /* ── 격자 도구 ─────────────────────────────── */

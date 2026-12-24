@@ -148,6 +148,12 @@ final class SkillFx {
         /** 스킬 그림 (skill-art.js): (x, y) = 그림 아래 가운데(발밑) */
         void sprite(String name, String frame, float x, float y, boolean flip, float a) { }
 
+        /** 크기를 sc 배로 바꿔 그리는 스킬 그림 (전설 무기 고유 스킬의 나무 · 탈것) */
+        void spriteS(String name, String frame, float x, float y, boolean flip, float a, float sc) { }
+
+        /** 거대한 무기: 장비 그림을 size 도트 크기로, 가리키는 각도 ang(도, 앞 = 0 · 위 = 90)로 */
+        void weapon(LegendFx.Seq q, float x, float y, float size, float ang, boolean flip, float a) { }
+
         /** 시전한 쪽(용사 · 파티원) 모습을 한 색으로 (color == ORIGINAL 이면 본래 색) */
         void hero(float x, float y, boolean flip, int color, float a, String pose) { }
     }
@@ -227,6 +233,8 @@ final class SkillFx {
         String job = "", name = "", mech = "dash";
         int color = WHITE, color2 = WHITE;
         float cd = 7, mult = 1, reach = 40;
+        /** 전설 무기 고유 스킬이면 동작표 (아니면 null) */
+        LegendFx.Seq legend;
 
         static Auto parse(JSONObject o) {
             Auto a = new Auto();
@@ -240,6 +248,7 @@ final class SkillFx {
             a.mult = (float) o.optDouble("mult", 1);
             a.reach = (float) o.optDouble("reach", 40);
             if (!(a.reach > 0)) a.reach = 40;
+            if ("legend".equals(a.mech)) a.legend = LegendFx.Seq.parse(o);
             return a;
         }
     }
@@ -270,6 +279,7 @@ final class SkillFx {
         final ArrayList<Ent> ents = new ArrayList<>();
         final ArrayList<Bit> bits = new ArrayList<>();
         Mv mv;
+        LegendFx.Seq lg;
         /** 필드가 쓰는 칸: 시전한 쪽 (용사 · 파티원) */
         Object owner;
         /** 필드가 쓰는 칸: 보스전 숫자 (보여 줄 때까지) */
@@ -289,7 +299,8 @@ final class SkillFx {
         Fx fx = new Fx();
         fx.dir = dir == 0 ? 1 : dir;
         fx.near = near != null && near.length > 0 ? near.clone() : new float[] { Float.isNaN(tx) ? x + fx.dir * 30 : tx };
-        fx.mech = hasMech(a.mech) ? a.mech : "dash";
+        fx.lg = a.legend;
+        fx.mech = a.legend != null ? "legend" : hasMech(a.mech) ? a.mech : "dash";
         fx.name = a.name == null ? "" : a.name;
         fx.c = a.color;
         fx.c2 = a.color2;
@@ -345,6 +356,7 @@ final class SkillFx {
             case "wave": return stepWave(e, fx, dt, w);
             case "strike": return stepStrike(e, fx, dt, w);
             case "boom": return e.age < e.life;
+            case "lg": return LegendFx.step(e.lg, e.age, fx, w);
             default: return false;
         }
     }
@@ -359,6 +371,7 @@ final class SkillFx {
             case "wave": drawWave(e, fx, g); break;
             case "strike": drawStrike(e, fx, g); break;
             case "boom": drawBoom(e, fx, g); break;
+            case "lg": LegendFx.draw(e.lg, e.age, fx, g); break;
             default: break;
         }
     }
@@ -548,6 +561,8 @@ final class SkillFx {
      * 칸은 skillfx.js 의 조각과 같은 이름 (hit 모드 문자열 = hm, 한 번만 쓰는 hit 깃발 = hit, 0 = 아직)
      */
     static final class Ent {
+        /** 전설 무기 고유 스킬 진행 상태 */
+        LegendFx.Run lg;
         String k = "", mode = "", pose = "idle0", look = "", on = "", hm = "none";
         float t0, age, life = 1;
         boolean done;
@@ -589,9 +604,10 @@ final class SkillFx {
     /** 시전한 쪽이 직접 움직이는 메커니즘 (돌진 · 도약 · 순간이동 · 회전): 둘이 겹치면 뒤의 것을 잠깐 미룬다 */
     private static final HashSet<String> MOVES = new HashSet<>(Arrays.asList("dash", "rush", "dive", "spin", "blinks", "iai", "teleport", "vault", "flip", "twirl", "gather"));
 
-    static boolean movesHero(String mech) { return MOVES.contains(mech); }
+    static boolean movesHero(String mech) { return "legend".equals(mech) || MOVES.contains(mech); }
 
     private static void cast(Fx fx, World w) {
+        if (fx.lg != null) { LegendFx.cast(fx, w); return; }
         final int d = fx.dir;
         switch (fx.mech) {
             // ── 전사 ──

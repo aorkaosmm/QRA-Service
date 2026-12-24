@@ -5,7 +5,7 @@ import { xpToNext, SLOT_ORDER, POWER_BANDS } from './constants.js';
 import { jobBonus, currentJob, jobSkill, classWeapon } from './jobs.js';
 import { effectiveStats, potPercents, enhOf } from './forge.js';
 import { gearMods, activeSets, weaponTypeOf, itemScore } from './items.js';
-import { jobKit, attackOf, tunedAutos, fightKit } from './skills.js';
+import { jobKit, attackOf, tunedAutos, fightKit, legendSkillOf } from './skills.js';
 import { sumMods, capped } from './mods.js';
 import { fieldStage } from './field-stages.js';
 
@@ -49,7 +49,9 @@ export function heroStats(state) {
   const cdr = pct('cdr');
   const skillDmg = pct('skillDmg');
   const multicast = pct('multicast');
-  const autos = tunedAutos(kit.autos, { cdr, skillDmg });
+  // 전설 무기를 들면 그 무기의 고유 스킬이 맨 뒤에 하나 더
+  const legend = legendSkillOf(gear.weapon);
+  const autos = tunedAutos(legend ? [...kit.autos, legend] : kit.autos, { cdr, skillDmg });
   const base = attackOf(classWeapon(path) || weaponTypeOf(gear.weapon) || 'sword');
   const range = pct('range');
   const out = {

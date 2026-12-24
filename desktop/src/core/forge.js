@@ -85,10 +85,10 @@ export function awakenCost(item) {
 /* ── 잠재능력 ─────────────────────────────── */
 
 export const POT_GRADES = {
-  rare: { key: 'rare', label: '레어', rank: 0, color: '#4aa8ff', mult: 1 },
-  epic: { key: 'epic', label: '에픽', rank: 1, color: '#b46cff', mult: 2 },
-  unique: { key: 'unique', label: '유니크', rank: 2, color: '#ffc83a', mult: 3 },
-  legendary: { key: 'legendary', label: '레전드리', rank: 3, color: '#6fdc8c', mult: 4 },
+  rare: { key: 'rare', label: '고급', rank: 0, color: '#4aa8ff', mult: 1 },
+  epic: { key: 'epic', label: '희귀', rank: 1, color: '#b46cff', mult: 2 },
+  unique: { key: 'unique', label: '영웅', rank: 2, color: '#ffc83a', mult: 3 },
+  legendary: { key: 'legendary', label: '전설', rank: 3, color: '#6fdc8c', mult: 4 },
 };
 export const POT_ORDER = ['rare', 'epic', 'unique', 'legendary'];
 

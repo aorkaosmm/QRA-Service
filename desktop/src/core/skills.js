@@ -4,6 +4,7 @@
 // - 자동 시전 스킬은 정해진 초마다 저절로 나가는 액티브 스킬. 필드(사냥터 · 던전 · 보스전)와 보스전 계산이 같은 값을 쓴다.
 
 import { JOBS } from './jobs.js';
+import { isLegendKey, legendAutoByKey, legendDesc, legendSkillOf } from './legend-skills.js';
 import { MOD_DEFS, modText, sumMods } from './mods.js';
 
 /** 무기별 기본 공격. range = 도트(필드 1칸) 단위 사거리, cd = 공격 간격(초), mult = 한 번에 공격력의 몇 배 */
@@ -26,7 +27,7 @@ const PACE = { fast: { cd: 0.8, mult: 0.8 }, normal: { cd: 1, mult: 1 }, heavy: 
 /** 보스전 계산: 자동 시전 한 번 = 초당 피해 × 0.75 × 배율 (기본 공격 한 대 ≈ 초당 피해의 0.75) */
 export const AUTO_HIT = 0.75;
 /** 보스전에서 자동 시전 스킬 첫 사용 (전투에 들어선 뒤 몇 초) */
-export const AUTO_FIRST = [2, 4, 6];
+export const AUTO_FIRST = [2, 4, 6, 8];
 
 /**
  * 스킬 메커니즘: 직업마다 하나씩, 84개가 모두 다르게 움직인다 (같은 동작에 색 · 개수만 바꾼 스킬 없음).
@@ -315,8 +316,9 @@ export const MECH_LABELS = Object.fromEntries(Object.entries(MECHS).map(([k, m])
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
-/** 직업 하나의 자동 시전 스킬 (기본값, 패시브 반영 전) */
+/** 직업 하나의 자동 시전 스킬 (기본값, 패시브 반영 전). 'lg:…' 는 전설 무기 고유 스킬 */
 export function autoSkillOf(jobId) {
+  if (isLegendKey(jobId)) return legendAutoByKey(jobId);
   const j = JOBS[jobId];
   const a = AUTO[jobId];
   if (!j || !a) return null;
@@ -339,6 +341,7 @@ export function passiveOf(jobId) {
 
 /** 스킬 설명 한 줄 */
 export function autoDesc(a) {
+  if (a.legend) return legendDesc(a);
   const m = MECHS[a.mech];
   const text = m ? m.desc : '적에게 {p} 피해';
   // {p} = 공격력의 몇 %, {p*0.4} = 그 40% (한 발 · 한 번에 들어가는 몫)
@@ -419,4 +422,4 @@ export function allJobSkills() {
   return Object.keys(JOBS).map((id) => ({ job: JOBS[id], auto: autoSkillOf(id), passive: passiveOf(id) }));
 }
 
-export { MOD_DEFS };
+export { MOD_DEFS, legendSkillOf };

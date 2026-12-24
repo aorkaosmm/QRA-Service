@@ -23,6 +23,7 @@ import * as SF from './stagefx.js';
 import { fieldProgress, monsterById, MONSTER_PROJ } from '../../core/field-stages.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
 import { SKILL_ART } from '../../shared/skill-art.js';
+import { WEAPON_ART_ANGLE } from '../../shared/item-art.js';
 import { jobLook, jobTitle, jobTitleColor, auraParts, rgba } from '../../shared/job-looks.js';
 import { setFxOf, setFxParts, setFxOutline } from '../../shared/set-fx.js';
 
@@ -197,6 +198,31 @@ const G = {
     ctx.globalAlpha = Math.min(1, a);
     ctx.drawImage(spr, Math.round(x - ax), H - Math.round(y) - art.h);
     ctx.globalAlpha = 1;
+  },
+  /** 크기를 바꿔 그리는 스킬 그림 (전설 무기 고유 스킬의 나무 · 탈것) */
+  spriteS(name, frame, x, y, flip = false, a = 1, sc = 1) {
+    const art = SKILL_ART[name];
+    if (!art || a <= 0.01 || sc <= 0) return;
+    const f = art.frames[frame] ? frame : Object.keys(art.frames)[0];
+    const spr = spriteCanvas(art.frames[f], art.pal, { flip, key: `sk:${name}:${f}` });
+    const ax = flip ? art.w - art.ax : art.ax;
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(spr, Math.round(x - ax * sc), H - Math.round(y) - Math.round(art.h * sc), Math.round(art.w * sc), Math.round(art.h * sc));
+    ctx.globalAlpha = 1;
+  },
+  /** 거대한 무기: 장비 그림을 px 크기로, 가리키는 각도 ang(도, 앞 = 0 · 위 = 90)로 */
+  weapon(key, art, cat, x, y, px, ang, flip = false, a = 1) {
+    if (a <= 0.01 || px <= 0) return;
+    const spr = spriteCanvas(art.rows, art.palette, { key: `ia:${key}` });
+    ctx.save();
+    ctx.translate(Math.round(x), H - Math.round(y));
+    if (flip) ctx.scale(-1, 1);
+    ctx.rotate((-(ang - (WEAPON_ART_ANGLE[cat] || 0)) * Math.PI) / 180);
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(spr, -px / 2, -px / 2, px, px);
+    ctx.restore();
   },
   /** 시전한 쪽(용사 · 파티원) 모습을 한 색으로: 잔상 · 분신 (color 가 null 이면 본래 색) */
   owner: null,
@@ -3686,8 +3712,9 @@ async function main() {
     /** 보스 스킬 바로 쓰기 */
     bossSkill: () => { if (game.boss) game.boss.skillT = 0; },
     /** 직업 하나의 자동 시전 스킬을 바로 쓴다 (점검용) */
-    castJob: (job) => {
-      const a = autoSkillOf(job);
+    castJob: (job, over = null) => {
+      const a0 = autoSkillOf(job);
+      const a = a0 && over ? { ...a0, ...over } : a0;
       const near = a ? targetsNear(game.hero.x, a.reach) : [];
       if (!near.length) return false;
       castAuto(a, near);

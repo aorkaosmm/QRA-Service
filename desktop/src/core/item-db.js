@@ -1,4 +1,4 @@
-// 장비 데이터베이스 (1,500종 이상): 기본 아이템 210 · 유니크 1,050 · 세트 160 · 레이드 세트 70 · 직업 무기 84
+// 장비 데이터베이스 (1,500종 이상): 기본 아이템 210 · 유니크 1,190 · 세트 160 · 레이드 세트 70 · 직업 무기 84
 // 옵션 체계는 '접두사 · 접미사 + 아이템 레벨별 티어' 방식 (패스 오브 엑자일 2 참고):
 //  - 일반(흰색)은 옵션 없음(바탕의 기본 옵션만), 희귀(파랑)는 옵션 1~2개, 영웅(보라)은 3~6개(접두 · 접미 각각 최대 3개)
 //  - 전설(주황)은 이름이 정해진 유니크 또는 세트 장비 (정해진 옵션 + 고유 옵션)
@@ -407,23 +407,25 @@ function uniqueMod(k, lv, boost = 1.2) {
 }
 
 const UNIQUE_PER_CAT = 150;
+/** 낮은 레벨(Lv1~30) 유니크를 분류마다 20종 더 (앞의 1,050종은 이름 · 번호가 그대로) */
+const UNIQUE_LOW_PER_CAT = 20;
 
-/** 유니크 1,050종 (분류마다 150): 이름 · 바탕 · 요구 레벨 · 테마 · 옵션 · 고유 옵션 · 설명 */
+/** 유니크 1,190종 (분류마다 150 + 낮은 레벨 20): 이름 · 바탕 · 요구 레벨 · 테마 · 옵션 · 고유 옵션 · 설명 */
 export const UNIQUES = (() => {
-  const rng = createRng('calendar-rpg-uniques-v1');
+  let rng = createRng('calendar-rpg-uniques-v1');
   const used = new Set();
   const out = [];
   let flavorIdx = 0;
-  ITEM_CATS.forEach((cat, ci) => {
+  const make = (count0, lvOf) => ITEM_CATS.forEach((cat, ci) => {
     const nouns = NOUNS[cat];
-    for (let i = 0; i < UNIQUE_PER_CAT; i++) {
+    for (let i = 0; i < count0; i++) {
       let name = '';
       for (let tries = 0; tries < 400 && (!name || used.has(name)); tries++) {
         if (rng.chance(0.18)) name = `${rng.pick(HEROES)}의 ${rng.pick(nouns)}`;
         else name = `${rng.pick(EPITHETS)} ${rng.pick(nouns)}`;
       }
       used.add(name);
-      const lv = Math.max(1, Math.round(1 + (i * 89) / (UNIQUE_PER_CAT - 1)));
+      const lv = lvOf(i);
       const pool = BASES.filter((b) => b.cat === cat && b.req <= lv);
       const base = pool.length > 3 ? pool.sort((a, b) => b.req - a.req).slice(0, 4)[rng.int(0, 3)] : pool[pool.length - 1] || BASES.find((b) => b.cat === cat);
       const theme = THEMES[(ci * 7 + i * 5 + rng.int(0, 15)) % THEMES.length];
@@ -442,6 +444,9 @@ export const UNIQUES = (() => {
       out.push({ id: `U${String(out.length + 1).padStart(4, '0')}`, name, cat, base: base.id, lv, theme: theme.id, mods, flavor });
     }
   });
+  make(UNIQUE_PER_CAT, (i) => Math.max(1, Math.round(1 + (i * 89) / (UNIQUE_PER_CAT - 1))));
+  rng = createRng('calendar-rpg-uniques-low-v1');
+  make(UNIQUE_LOW_PER_CAT, (i) => Math.max(1, Math.round(1 + (i * 29) / (UNIQUE_LOW_PER_CAT - 1))));
   return out;
 })();
 const UNIQUE_BY_ID = new Map(UNIQUES.map((u) => [u.id, u]));

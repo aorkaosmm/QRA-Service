@@ -397,6 +397,16 @@ final class FieldRenderer {
         }
 
         @Override
+        void spriteS(String name, String frame, float x, float y, boolean flip, float a, float sc) {
+            if (cv != null) host.skillArtS(cv, name, frame, x, y, flip, a, sc);
+        }
+
+        @Override
+        void weapon(LegendFx.Seq q, float x, float y, float size, float ang, boolean flip, float a) {
+            if (cv != null) host.bigWeapon(cv, q, x, y, size, ang, flip, a);
+        }
+
+        @Override
         void hero(float x, float y, boolean flip, int color, float a, String pose) {
             if (cv != null && field != null) host.ownerSprite(cv, field, owner != null ? owner : field.hero, x, y, flip, color, a, pose);
         }
@@ -1578,6 +1588,38 @@ final class FieldRenderer {
         bp.setAlpha(Math.round(255 * Math.min(1, a)));
         c.drawBitmap(spr, Math.round(x - (flip ? w - ax : ax)), H - Math.round(y) - h, bp);
         bp.setAlpha(255);
+    }
+
+    /** 크기를 바꿔 그리는 스킬 그림 (전설 무기 고유 스킬, battle.js G.spriteS) */
+    void skillArtS(Canvas c, String name, String frame, float x, float y, boolean flip, float a, float sc) {
+        JSONObject all = data().optJSONObject("skillArt");
+        JSONObject art = all == null ? null : all.optJSONObject(name);
+        JSONObject frames = art == null ? null : art.optJSONObject("frames");
+        if (frames == null || frames.length() == 0 || a <= 0.01f || sc <= 0) return;
+        String fk = frames.has(frame) ? frame : frames.keys().next();
+        Bitmap spr = rows("sk|" + name + "|" + fk + "|" + flip, frames.optJSONArray(fk), art.optJSONObject("pal"), flip);
+        float w = (float) art.optDouble("w", spr.getWidth());
+        float ax = (float) art.optDouble("ax", w / 2);
+        float h = art.optInt("h", spr.getHeight());
+        int x0 = Math.round(x - (flip ? w - ax : ax) * sc);
+        int y0 = H - Math.round(y) - Math.round(h * sc);
+        bp.setAlpha(Math.round(255 * Math.min(1, a)));
+        c.drawBitmap(spr, null, new android.graphics.Rect(x0, y0, x0 + Math.max(1, Math.round(w * sc)), y0 + Math.max(1, Math.round(h * sc))), bp);
+        bp.setAlpha(255);
+    }
+
+    /** 거대한 무기 (전설 무기 고유 스킬, battle.js G.weapon) */
+    void bigWeapon(Canvas c, LegendFx.Seq q, float x, float y, float size, float ang, boolean flip, float a) {
+        if (q == null || q.artRows == null || a <= 0.01f || size <= 0) return;
+        Bitmap spr = rows("lgw|" + q.artKey, q.artRows, q.artPal, false);
+        c.save();
+        c.translate(Math.round(x), H - Math.round(y));
+        if (flip) c.scale(-1, 1);
+        c.rotate(-(ang - q.artAngle));
+        bp.setAlpha(Math.round(255 * Math.min(1, a)));
+        c.drawBitmap(spr, null, new android.graphics.RectF(-size / 2, -size / 2, size / 2, size / 2), bp);
+        bp.setAlpha(255);
+        c.restore();
     }
 
     /** 시전한 쪽(용사 · 파티원) 모습: 잔상 · 분신 (color = ORIGINAL 이면 본래 색, 아니면 한 색) */

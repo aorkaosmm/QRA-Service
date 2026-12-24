@@ -37,7 +37,7 @@ test('아이템 데이터베이스는 1,500종 이상 (바탕 · 유니크 · �
   const n = itemDbCounts();
   assert.ok(n.total >= 1500, `총 ${n.total}`);
   assert.equal(n.bases, BASES.length);
-  assert.equal(n.uniques, 1050);
+  assert.equal(n.uniques, 1190);
   assert.equal(n.setPieces, SETS.length * 4);
   assert.equal(n.raidPieces, RAID_PIECES.length);
   assert.equal(n.jobWeapons, Object.keys(JOBS).length);
