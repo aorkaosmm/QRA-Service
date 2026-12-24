@@ -1285,7 +1285,7 @@ function updateFxAll(dt) {
   game.hitFx = game.hitFx.filter((e) => e.t < e.life);
 }
 
-/** 과열 탄창: 불붙은 탄이 맞은 자리에서 터진다 (주변 적에게 작은 피해 + 화상) */
+/** 과열 화염탄: 불붙은 탄이 맞은 자리에서 터진다 (주변 적에게 작은 피해 + 화상) */
 function fireShotBlast(sh, hit) {
   game.hitFx.push({ kind: 'magic', x: sh.x, y: sh.y, color: '#ff7a3d', t: 0, life: 0.3 });
   burst(sh.x, sh.y, '#ff9f43', 6, { speed: 40, up: 40, life: 0.3 });

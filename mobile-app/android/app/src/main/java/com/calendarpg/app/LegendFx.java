@@ -433,6 +433,95 @@ final class LegendFx {
                 g.glow(x0, y0, 8 * S, fx.c2, 0.8f * a);
                 break;
             }
+            case "bolt": {
+                float x = X(e, fx, q.n(4), q.n(5));
+                float r = q.n(6) * S;
+                int n = 8;
+                int f = SkillFx.floor(t * 20);
+                float px = x + SkillFx.sin(f * 3.7f) * r * 0.6f;
+                float py = g.H();
+                for (int k = 1; k <= n; k++) {
+                    float nx = k == n ? x : x + SkillFx.sin(f * 5.3f + k * 2.9f) * r * 0.45f;
+                    float ny = g.H() * (1 - k / (float) n);
+                    for (int i = -1; i <= 1; i++) g.line(px + i, py, nx + i, ny, i != 0 ? fx.c : SkillFx.WHITE, a * (i != 0 ? 0.6f : 1));
+                    if (k == 3 || k == 5) g.line(nx, ny, nx + (k == 3 ? 1 : -1) * r * 0.6f, ny - g.H() / (float) n, fx.c2, 0.7f * a);
+                    px = nx;
+                    py = ny;
+                }
+                g.ring(x, 1, r, r * 0.22f, fx.c2, 0.8f * a);
+                g.glow(x, 2, r * 1.6f, fx.c, a);
+                g.glow(x, g.H() * 0.5f, r * 1.2f, fx.c, 0.45f * a);
+                break;
+            }
+            case "spikes": {
+                float x = X(e, fx, q.n(4), q.n(5));
+                float r = q.n(6) * S;
+                for (int k = -3; k <= 3; k++) {
+                    float up = SkillFx.easeOut(SkillFx.clamp((t - q.n(2) - Math.abs(k) * 0.03f) / 0.12f, 0, 1));
+                    float h = q.n(7) * S * (1 - Math.abs(k) * 0.2f) * up;
+                    float w = Math.max(1, r * 0.13f);
+                    float cx = x + k * r / 3;
+                    for (int i = 0; i < 4; i++) g.px(cx - w * (1 - i / 4f), h * i / 4, 2 * w * (1 - i / 4f), h / 4 + 0.5f, i < 2 ? fx.c : fx.c2, 0.9f * a);
+                    g.px(cx, h, 1, 1.5f, SkillFx.WHITE, a * up);
+                }
+                g.glow(x, q.n(7) * S * 0.35f, r * 1.3f, fx.c, 0.75f * a);
+                break;
+            }
+            case "laser": {
+                float x0 = p.x + p.face * 6;
+                float y0 = p.y + 9;
+                float x1 = SkillFx.lerp(x0, X(e, fx, q.n(4), q.n(5)), SkillFx.clamp((t - q.n(2)) / 0.08f, 0, 1));
+                float y1 = q.n(6) * S;
+                int n = (int) Math.ceil(2 * S);
+                for (int k = -n; k <= n; k++) {
+                    boolean core = Math.abs(k) < n * 0.5f;
+                    g.line(x0, y0 + k * 0.6f, x1, y1 + k, core ? SkillFx.WHITE : fx.c, a * (core ? 1 : 0.6f));
+                }
+                g.disc(x0, y0, 3 * S, fx.c2, a);
+                for (int k = 0; k <= 3; k++) g.glow(SkillFx.lerp(x0, x1, k / 3f), SkillFx.lerp(y0, y1, k / 3f), 10 * S, fx.c, 0.7f * a);
+                break;
+            }
+            case "orbit": {
+                float x = X(e, fx, q.n(4), q.n(5));
+                float y = q.n(6) * S;
+                float r = SkillFx.lerp(q.n(7), q.n(8), SkillFx.easeIn(span)) * S;
+                g.ring(x, y, r, r * 0.75f, fx.c, 0.5f * a);
+                int n = (int) q.n(9);
+                for (int k = 0; k < n; k++) {
+                    float an = k * SkillFx.TAU / n + span * 3;
+                    float deg = (float) Math.toDegrees(Math.atan2(-SkillFx.sin(an) * 0.75f, -SkillFx.cos(an) * fx.dir));
+                    weapon(e, fx, g, x + SkillFx.cos(an) * r, Math.max(3, y + SkillFx.sin(an) * r * 0.75f), deg, 0.8f, 0.95f * a);
+                }
+                break;
+            }
+            case "nova": {
+                float f = SkillFx.fade(span);
+                float x = X(e, fx, q.n(4), q.n(5));
+                float r = q.n(6) * S * SkillFx.easeOut(span);
+                g.ring(x, 1, r, r * 0.25f, fx.c2, f);
+                g.ring(x, 1, r * 0.8f, r * 0.2f, fx.c, 0.8f * f);
+                g.ring(x, 0, r * 0.9f, r * 0.9f, fx.c, 0.55f * f, 0, SkillFx.PI);
+                g.glow(x, 3, r * 1.3f, fx.c, 0.8f * f);
+                break;
+            }
+            case "col": {
+                float x = X(e, fx, q.n(4), q.n(5));
+                float w = q.n(6) * S * SkillFx.easeOut(SkillFx.clamp((t - q.n(2)) / 0.14f, 0, 1)) * (0.9f + 0.1f * SkillFx.sin(t * 40));
+                g.px(x - w / 2, 0, w, g.H(), fx.c, 0.4f * a);
+                g.px(x - w / 3.2f, 0, w / 1.6f, g.H(), fx.c2, 0.6f * a);
+                g.px(x - w / 8, 0, w / 4, g.H(), SkillFx.WHITE, 0.9f * a);
+                for (int k = 0; k < 8; k++) g.px(x + SkillFx.sin(k * 2.4f) * w * 0.7f, (k * 6 + t * 60) % g.H(), 1, 2, fx.c2, a);
+                g.glow(x, 4, w * 1.3f, fx.c, a);
+                g.glow(x, g.H() * 0.6f, w, fx.c, 0.5f * a);
+                break;
+            }
+            case "clone": {
+                float x = X(e, fx, q.n(4), q.n(5));
+                float y = Math.min(q.n(6) * S, TOP);
+                g.hero(x, y, q.n(7) * fx.dir < 0, fx.c, 0.8f * a, q.name);
+                g.glow(x, y + 7, 11, fx.c, 0.5f * a);
+                break;
+            }
             case "orbh": orb(e, fx, g, q, t, p, a); break;
             case "comet":
                 for (int k = 9; k >= 1; k--) {

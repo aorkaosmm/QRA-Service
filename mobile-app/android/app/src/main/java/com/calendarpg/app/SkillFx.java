@@ -1172,7 +1172,7 @@ final class SkillFx {
             case "storm": {
                 hold(fx, "atk0", 0.3f);
                 Ent e = ent(fx, "zone", "storm", 0);
-                e.x = fx.x; e.life = 3.2f; e.tick = 0.45f; e.acc = 0.1f; e.m = fx.mult * 0.16f; e.list = new ArrayList<>();
+                e.x = along(fx, aimX(fx, firstFoe(fx, w)), 0, fx.reach); e.life = 3.2f; e.tick = 0.45f; e.acc = 0.1f; e.m = fx.mult * 0.16f; e.list = new ArrayList<>();
                 break;
             }
             case "vortex": {
@@ -3938,7 +3938,7 @@ final class SkillFx {
         float x, y, vx, vy, t, life, wob;
         int dir = 1, color = 0xffffffff, glow;
         boolean boss, dead;
-        /** 과열 탄창 (불붙은 탄) */
+        /** 과열 화염탄 (불붙은 탄) */
         boolean fire;
         float[] roll;
     }
@@ -3983,7 +3983,7 @@ final class SkillFx {
         float y = s.y + s.wob;
         int glow = s.glow != 0 ? s.glow : s.color;
         if (s.fire) {
-            // 과열 탄창: 불붙은 탄
+            // 과열 화염탄: 불붙은 탄
             g.disc(s.x, y, 1.5f, 0xffff7a3d, 1);
             g.px(s.x - d * 2, y, 2, 1, 0xffffe066, 1);
             g.glow(s.x, y, 6, 0xffff5a2a, 0.85f);

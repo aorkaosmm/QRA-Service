@@ -1,7 +1,7 @@
 // 게임 코드(desktop/src/core)의 장비 · 옵션 · 사냥터 표를 엑셀용 JSON 으로 뽑는다.
 //   node docs/item-db/export-db.mjs <out.json>
 // 엑셀은 make_xlsx.py 가 이 JSON 으로 만든다 (README 참고). 값은 게임이 실제로 쓰는 표 그대로.
-import { allLegendSkills, LEGEND_MECHS, LEGEND_THEMES, VOLUME_LABELS } from '../../desktop/src/core/legend-skills.js';
+import { allLegendSkills, LEGEND_THEMES, VOLUME_LABELS } from '../../desktop/src/core/legend-skills.js';
 import { writeFileSync } from 'node:fs';
 import {
   BASES, AFFIXES, UNIQUES, SETS, SET_PIECES, RAID_SETS, RAID_PIECES, JOB_WEAPONS, THEMES, CAT_LABELS,
@@ -97,7 +97,7 @@ const data = {
   })),
   legendSkills: allLegendSkills().map((x) => ({
     id: x.id, weapon: x.weapon.name, cat: CAT_LABELS[x.cat] || x.cat, lv: x.lv, theme: (THEMES.find((t) => t.id === x.theme) || {}).label || x.theme,
-    kind: x.weapon.uid ? '유니크' : x.weapon.raid ? '레이드' : '세트', name: x.name, move: x.auto.label, desc: LEGEND_MECHS[x.mech].desc.replace('{p}', `공격력의 ${Math.round(x.auto.mult * 100)}%`),
+    kind: x.weapon.uid ? '유니크' : x.weapon.raid ? '레이드' : '세트', name: x.name, move: x.moves.join(' → '), desc: `${x.motion} 공격력의 ${Math.round(x.auto.mult * 100)}% 피해`,
     mult: x.auto.mult, cd: x.auto.cd, effect: LEGEND_THEMES[x.theme].fxLabel, scale: x.auto.scale, vol: VOLUME_LABELS[x.auto.vol],
   })),
   uniques: UNIQUES.map((u) => ({

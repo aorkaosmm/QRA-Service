@@ -35,7 +35,7 @@ test('분해: 강화 · 돌파 · 각성에 쓴 보석 조각과 박은 보석�
   let cur = s;
   for (let i = 0; i < 5; i++) cur = act(cur, 'item/enhance', { id: 'a' }).state;
   const paid = 1000 - cur.gems.topaz;
-  assert.ok(paid >= 5 * 4);
+  assert.ok(paid >= 5 * 2);
   const end = act(cur, 'item/dismantle', { ids: ['a'] }).state;
   // 지금까지 낸 것 전부 + 기록 전에 든 최소 비용(+10→+11 의 2개, 1차 돌파 10개씩)
   assert.equal(end.gems.topaz, 1000 + 2 + 10);

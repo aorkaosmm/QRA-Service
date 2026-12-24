@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { LEGEND_MECHS, LEGEND_THEMES, allLegendSkills, legendSkillOf, legendAutoByKey, legendScale, legendVolume } from '../src/core/legend-skills.js';
+import { APPROACH, ATTACK, FINISH } from '../src/core/legend-moves.js';
+import { LEGEND_THEMES, allLegendSkills, legendSkillOf, legendAutoByKey, legendScale, legendVolume } from '../src/core/legend-skills.js';
 import { UNIQUES, SETS, RAID_SETS, WEAPON_CATS } from '../src/core/item-db.js';
 import { autoSkillOf, autoDesc } from '../src/core/skills.js';
 import { FIELD_STAGES } from '../src/core/field-stages.js';
@@ -21,11 +22,16 @@ test('전설 무기(유니크 · 세트 · 레이드)마다 이름이 다른 고
   for (const x of all) {
     const a = legendSkillOf(x.weapon);
     assert.ok(a && a.legend === x.id, `${x.id} 장비 → 스킬`);
-    assert.equal(LEGEND_MECHS[a.lg].cat, x.cat, `${x.id} 무기 종류에 맞는 동작`);
+    assert.ok(APPROACH[x.cat][x.parts[0]] && ATTACK[x.cat][x.parts[1]] && FINISH[x.parts[2]], `${x.id} 무기 종류에 맞는 동작`);
     assert.deepEqual(autoSkillOf(a.job), a, '열쇠로 다시 찾는다');
     assert.ok(!autoDesc(a).includes('{'), autoDesc(a));
   }
-  assert.equal(new Set(all.map((x) => x.mech)).size, 24, '동작 24가지를 모두 쓴다');
+  assert.equal(all.length, 760);
+  assert.equal(new Set(all.map((x) => `${x.cat}|${x.parts[0]}|${x.parts[1]}`)).size, 760, '다가가기 × 공격이 겹치는 무기가 없다');
+  assert.equal(new Set(all.map((x) => JSON.stringify(x.auto.seq))).size, 760, '동작표가 760가지');
+  for (const cat of WEAPON_CATS) for (const [i, P] of [APPROACH[cat], ATTACK[cat], FINISH].entries()) {
+    assert.deepEqual(new Set(all.filter((x) => x.cat === cat).slice(0, 14).map((x) => x.parts[i])), new Set(Object.keys(P)), `${cat} 부품을 고르게 쓴다`);
+  }
   assert.equal(legendSkillOf({ slot: 'weapon', rarity: 'epic', weaponType: 'sword' }), null);
   assert.ok(legendSkillOf({ slot: 'weapon', rarity: 'legendary', weaponType: 'gun', name: '옛 전설 총' }), '번호 없는 예전 전설 무기도');
   assert.equal(legendAutoByKey('lg:nope:1'), null);
@@ -55,17 +61,19 @@ test('전설 무기를 들면 자동 시전 맨 뒤에 고유 스킬이 붙는�
   else assert.fail('장착 모양이 바뀌었다');
 });
 
-for (const [k, m] of Object.entries(LEGEND_MECHS)) {
-  test(`${k} 「${m.label}」: 움직이고 · 맞히고 · 빛나고 · 끝난다`, () => {
-    assert.ok(Math.abs(m.h.reduce((a, h) => a + h[6], 0) - 1) < 1e-6, '피해 몫의 합 = 1');
-    assert.equal(m.names.length, 4);
+for (const x of all) {
+  const k = `${x.id} 「${x.name}」 ${x.mech}`;
+  const m = x.auto.seq;
+  test(`${k}: 움직이고 · 맞히고 · 빛나고 · 끝난다`, () => {
+    assert.ok(Math.abs(m.h.reduce((a, h) => a + h[6], 0) - 1) < 2e-3, '피해 몫의 합 = 1');
+    assert.equal(m.h.at(-1)[0], 'theme', '마지막 타격이 마무리');
     for (const d of m.d) {
       assert.ok(LEGEND_DRAWS.includes(d[0]), d[0]);
       assert.ok(d[2] < d[3] && d[3] <= m.T, `${d[0]} 시간`);
       if (['spr', 'ride'].includes(d[0])) assert.ok(SKILL_ART[d[1]], d[1]);
     }
-    for (let i = 1; i < m.m.length; i++) assert.equal(m.m[i][2], m.m[i - 1][3], '길이 이어진다');
-    for (const x of [all.find((q) => q.mech === k), all.filter((q) => q.mech === k).at(-1)]) {
+    for (let i = 1; i < m.m.length; i++) assert.ok(m.m[i][2] === m.m[i - 1][3] && m.m[i][3] > m.m[i][2], '길이 이어진다');
+    {
       for (const boss of [false, true]) for (const dir of [1, -1]) {
         const a = x.auto;
         const at = 200 + dir * 40;

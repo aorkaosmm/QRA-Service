@@ -1,10 +1,10 @@
 // 안드로이드 네이티브 테스트 자료 만들기: 앱(field-sync.js)이 하나뿐인 필드(Field.java)에 실제로 보내는 JSON.
 // 엔진(직업 · 스킬 · 보스전 계산)을 바꾸면 다시 만들어서 Robolectric 테스트(NativeTest)로 맞춰 본다.
 //   cd mobile-app && node scripts/make-test-fixtures.mjs
-import { allLegendSkills, LEGEND_MECH_IDS } from '../../desktop/src/core/legend-skills.js';
+import { allLegendSkills } from '../../desktop/src/core/legend-skills.js';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createInitialState, applyAction, setSocialOpen } from '../../desktop/src/core/engine.js';
+import { createInitialState, applyAction, setAdminEnabled, setSocialOpen } from '../../desktop/src/core/engine.js';
 import { nextJobs } from '../../desktop/src/core/jobs.js';
 import { onlinePlayers } from '../../desktop/src/core/world.js';
 import { dayKey } from '../../desktop/src/core/dates.js';
@@ -25,6 +25,7 @@ const NOW = new Date(2026, 10, 28, 21, 1, 0).getTime();
 const act = (s, type, payload, now = NOW) => applyAction(s, { type, payload }, { now }).state;
 
 // 2차 거너(원거리 · 자동 시전 2개)가 마법사 · 궁수 · 전사 파티원과 함께 레이드 1단계에 들어간다
+setAdminEnabled(true); // 사냥터 단계를 바로 바꾸기 위해
 setSocialOpen(true); // 가상 파티원을 쓰기 위해
 let s = createInitialState(NOW, { seed: 'fixture-seed' });
 s.hero.level = 35;
@@ -88,7 +89,7 @@ const bossPoses = { moves: poseMoves, samples, draws };
 writeFileSync(`${OUT}raid-from-app.json`, `${JSON.stringify({ activity, setup, moves, bossPoses })}\n`);
 
 /** 전설 무기 고유 스킬: 동작 24가지마다 레벨이 가장 높은 무기 하나 */
-const legendSamples = () => LEGEND_MECH_IDS.map((k) => allLegendSkills().filter((x) => x.mech === k).sort((a, b) => b.lv - a.lv)[0].auto);
+const legendSamples = () => ['sword', 'bow', 'gun', 'staff'].flatMap((cat) => allLegendSkills().filter((x) => x.cat === cat).slice(0, 14)).map((x) => x.auto) /* 무기 종류마다 14개면 부품을 모두 쓴다 */;
 // 84개 직업의 자동 시전 스킬 전부 (필드가 받는 모양) + 무기 계열별 기본 공격
 const skills = { attacks: ATTACKS, autos: allJobSkills().map((x) => autoForField(x.auto)), legends: legendSamples().map(autoForField) };
 writeFileSync(`${OUT}skills-from-app.json`, `${JSON.stringify(skills)}\n`);

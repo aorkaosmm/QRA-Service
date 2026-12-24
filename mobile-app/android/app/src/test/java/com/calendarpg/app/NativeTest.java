@@ -1369,11 +1369,11 @@ public class NativeTest {
         public void burst(float x, float y, int color, int n) { }
     }
 
-    /** 전설 무기 고유 스킬 24가지 동작: 움직이고 · 맞히고 · 빛나고 · 끝난다 (Windows 와 같은 동작표) */
+    /** 전설 무기 고유 스킬(다가가기 · 공격 · 마무리 부품 모두): 움직이고 · 맞히고 · 빛나고 · 끝난다 (Windows 와 같은 동작표) */
     @Test
     public void everyLegendSkillMovesAndHits() throws Exception {
         JSONArray l = skillsFromApp().getJSONArray("legends");
-        assertEquals("동작 24가지", 24, l.length());
+        assertEquals("부품을 모두 쓰는 56개", 56, l.length());
         for (int i = 0; i < l.length(); i++) {
             SkillFx.Auto a = SkillFx.Auto.parse(l.getJSONObject(i));
             assertNotNull(a.name + " 동작표", a.legend);

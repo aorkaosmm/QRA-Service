@@ -73,7 +73,7 @@ final class Field {
         Hero() { x = W * 0.5f; }
 
         float y, vx, vy, t, anim, invuln, atkCd, hitFlash, chew, buff, lastHit = -99, wanderX = -1, wanderT = 2, hp;
-        /** 돌진 · 도약이 막 끝난 참(부딪혀도 안 다침) · 과열 탄창(불붙은 탄) 남은 시간 */
+        /** 돌진 · 도약이 막 끝난 참(부딪혀도 안 다침) · 과열 화염탄(불붙은 탄) 남은 시간 */
         float graceT, fireT;
         /** 원거리: 너무 붙으면 잠깐 물러서기 · 스킬 시전 빛 · 공격 동작 길이(공격 속도) · 회복 숫자 모으기 */
         float kite, castT, atkDur = 0.36f, healAcc, healShown = -99;
@@ -1850,7 +1850,7 @@ final class Field {
         }
     }
 
-    /** 과열 탄창: 불붙은 탄이 맞은 자리에서 터진다 (주변 적에게 작은 피해 + 화상) */
+    /** 과열 화염탄: 불붙은 탄이 맞은 자리에서 터진다 (주변 적에게 작은 피해 + 화상) */
     private void fireShotBlast(SkillFx.Shot sh, Slime hit) {
         addHitFx("magic", sh.x, sh.y, 0xffff7a3d, 0.3f);
         burst(sh.x, sh.y, 0xffff9f43, 6, 40, 40, 0.3f, 1);

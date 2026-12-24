@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>CalendaRPG 스킬 도감</title>
+<meta name="claude:search" content="도트 RPG 게임의 스킬 도감. 직업 스킬 84개와 전설 무기 고유 스킬 760개를 게임 화면 그대로 애니메이션으로 재생하고 이름, 설명, 쿨다운, 데미지를 함께 보여 준다. 계열, 레벨, 효과로 거르고 이름과 동작이 안 맞는 스킬을 표시할 수 있다. 스킬 갤러리, 스킬 뷰어.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+/* 스킬 시험장: 큰 게임 화면이 주인공, 계열 색(전사 · 궁수 · 거너 · 마법사)이 면을 채운다 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16171a);--ink:light-dark(#1b1c20,#f1f1f3);--soft:light-dark(#5a5d66,#b0b3bc);--line:light-dark(#d9dbe0,#34363d);--panel:light-dark(#f3f3f5,#212329);
+--sword:light-dark(#b9342b,#ef6a5e);--bow:light-dark(#1f7a46,#52c285);--gun:light-dark(#1f62b5,#64a5f0);--staff:light-dark(#7440bd,#b48bf0);--cls:var(--sword);--on:light-dark(#ffffff,#16171a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.in{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}
+h1,h2{font-family:"Do Hyeon","IBM Plex Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0}
+button,select,input{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 14px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--cls);border-color:var(--cls);color:var(--on)}
+:focus-visible{outline:3px solid var(--cls);outline-offset:2px}
+header .in{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding-block:16px}
+h1{font-size:34px}.row{display:flex;flex-wrap:wrap;gap:8px}
+#stage{background:#14121f;color:#fff}
+#screen canvas{display:block;width:100%;max-width:1240px;margin:auto;image-rendering:pixelated;aspect-ratio:176/62}
+.ctl{background:var(--cls)}.ctl .in{display:flex;flex-wrap:wrap;gap:8px;padding-block:8px;justify-content:space-between}
+.ctl button{background:transparent;border-color:color-mix(in srgb,var(--on) 55%,transparent);color:var(--on)}.ctl button[aria-pressed=true]{background:var(--on);color:var(--cls)}
+.info{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px 48px;padding-block:24px 32px}
+h2{font-size:40px;color:var(--cls)}.info p{margin:6px 0 0}#owner,#more{color:var(--soft)}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;margin:0}dt{color:var(--soft);font-size:14px}dd{margin:0;font-size:22px;font-weight:600;line-height:1.25}
+#line{grid-column:1/-1}.bar{display:flex;gap:3px}.part{background:var(--panel);padding:8px 12px;flex-basis:0;border-bottom:3px solid var(--cls)}.part b,.part span{display:block;font-size:14px}.part b{font-weight:400;color:var(--soft)}
+.hits{position:relative;height:36px;margin-top:4px}.hits i{position:absolute;top:0;width:4px;margin-left:-2px;background:var(--cls)}.hits u{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
+#line p{font-size:14px;color:var(--soft)}
+#marks{background:var(--panel);padding-block:14px}#marks .in{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}#markList{flex:1 1 280px;margin:0;font-size:14px}
+.find{border-top:1px solid var(--line);padding-block:20px 12px;display:grid;gap:10px}.find select,.find input{flex:1 1 150px}.find input{flex-basis:220px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px 14px}
+.card{padding:0 0 8px;text-align:left;border:0;border-bottom:3px solid var(--line);border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-content:start}
+.card canvas{grid-column:1/-1;width:100%;aspect-ratio:176/62;image-rendering:pixelated;background:#14121f;margin-bottom:8px}
+.card strong{font-weight:600}.card span{grid-column:1/-1;color:var(--soft);font-size:14px}.card em{font-style:normal;font-size:14px;grid-row:2;grid-column:2;color:var(--cls);align-self:center}
+.card[aria-current=true],.card:hover{border-color:var(--cls)}
+#moreBtn{display:block;margin:24px auto 0}main{padding-bottom:56px}
+@media(max-width:640px){.info{grid-template-columns:minmax(0,1fr)}h1{font-size:32px}h2{font-size:34px}.part{padding:6px 8px}.ctl .in{gap:6px}.ctl button{padding-inline:10px;font-size:14px}#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}.card{display:block}.card strong,.card em{display:block;font-size:14px;line-height:1.35}#cats button{flex:1 1 45%}header .row button{flex:1}header .row{width:100%}}
+</style></head><body>
+<header><div class="in"><h1>CalendaRPG 스킬 도감</h1><div class="row"><button type="button" data-kind="job">직업 스킬 84</button><button type="button" data-kind="weapon">무기 고유 스킬 760</button></div></div></header>
+<section id="stage" aria-label="스킬 재생"><div id="screen"></div>
+<div class="ctl"><div class="in"><div class="row"><button type="button" id="again">처음부터</button><button type="button" data-speed="1">보통</button><button type="button" data-speed="0.5">½ 느리게</button><button type="button" data-speed="0.2">⅕ 느리게</button><button type="button" data-speed="0">멈춤</button></div><div class="row"><button type="button" id="prev">이전 스킬</button><button type="button" id="next">다음 스킬</button></div></div></div></section>
+<main><div class="in info"><div><h2 id="name"></h2><p id="owner"></p><p id="desc"></p><p id="more"></p><p><button type="button" id="mark" aria-pressed="false">이름과 동작이 안 맞아요</button></p></div><dl id="facts"></dl><div id="line"></div></div>
+<section id="marks" hidden><div class="in"><b id="markCount"></b><p id="markList"></p><button type="button" id="copy">목록 복사</button></div></section>
+<div class="in"><div class="find"><div class="row" id="cats"></div><div class="row"><input id="search" type="search" placeholder="스킬, 직업, 무기 이름 찾기" aria-label="스킬 찾기"><select id="level" aria-label="차수 또는 레벨"></select><select id="effect" aria-label="추가 효과"></select></div><div id="count"></div></div>
+<div id="cards"></div><p id="none" hidden>조건에 맞는 스킬이 없어요. 검색어나 필터를 바꿔 보세요.</p><button type="button" id="moreBtn"></button></div></main>
+<script src="gallery.bundle.js"></script></body></html>

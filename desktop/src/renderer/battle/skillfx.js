@@ -541,9 +541,9 @@ const CAST = {
     hold(fx, 'atk1', 0.3);
     ent(fx, 'beam', 'zap', 0, { life: 0.75, hops: [], n: 0, hits: new Set(), m: fx.mult * 0.45, px: fx.x + fx.dir * 6, py: fx.hand, w0: w ? 0 : 0 });
   },
-  storm(fx) {
+  storm(fx, w) {
     hold(fx, 'atk0', 0.3);
-    ent(fx, 'zone', 'storm', 0, { x: fx.x, life: 3.2, tick: 0.45, acc: 0.1, m: fx.mult * 0.16, bolts: [] });
+    ent(fx, 'zone', 'storm', 0, { x: along(fx, aimX(fx, firstFoe(fx, w)), 0, fx.reach), life: 3.2, tick: 0.45, acc: 0.1, m: fx.mult * 0.16, bolts: [] });
   },
   vortex(fx, w) {
     hold(fx, 'atk0', 0.35);
@@ -3140,7 +3140,7 @@ export function drawShot(s, g) {
   const d = s.dir;
   const y = s.y + (s.wob || 0);
   if (s.fire) {
-    // 과열 탄창: 불붙은 탄
+    // 과열 화염탄: 불붙은 탄
     g.disc(s.x, y, 1.5, '#ff7a3d', 1);
     g.px(s.x - d * 2, y, 2, 1, '#ffe066', 1);
     g.glow(s.x, y, 6, '#ff5a2a', 0.85);
@@ -3553,6 +3553,93 @@ const LG_DRAW = {
     for (let k = 0; k < 3; k++) g.ring(x, y, r * 0.8, r * 0.8, fx.c2, 0.8 * a, -t * 12 + k * 2.1, -t * 12 + k * 2.1 + 0.9);
     g.px(x - r * 0.4, y + r * 0.45, 2, 2, '#ffffff', a);
     g.glow(x, y, r * 1.6, fx.c, 0.55 * a);
+  },
+  /* 벼락: 하늘에서 땅까지 꺾이는 줄기 + 땅에 퍼지는 빛 */
+  bolt(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const r = q[6] * e.S;
+    const n = 8;
+    const f = Math.floor(t * 20);
+    let px = x + Math.sin(f * 3.7) * r * 0.6;
+    let py = g.H;
+    for (let k = 1; k <= n; k++) {
+      const nx = k === n ? x : x + Math.sin(f * 5.3 + k * 2.9) * r * 0.45;
+      const ny = g.H * (1 - k / n);
+      for (let i = -1; i <= 1; i++) g.line(px + i, py, nx + i, ny, i ? fx.c : '#ffffff', a * (i ? 0.6 : 1));
+      if (k === 3 || k === 5) g.line(nx, ny, nx + (k === 3 ? 1 : -1) * r * 0.6, ny - g.H / n, fx.c2, 0.7 * a);
+      px = nx;
+      py = ny;
+    }
+    g.ring(x, 1, r, r * 0.22, fx.c2, 0.8 * a);
+    g.glow(x, 2, r * 1.6, fx.c, a);
+    g.glow(x, g.H * 0.5, r * 1.2, fx.c, 0.45 * a);
+  },
+  /* 땅에서 솟는 가시 7개 (가운데가 가장 높다) */
+  spikes(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const r = q[6] * e.S;
+    for (let k = -3; k <= 3; k++) {
+      const up = easeOut(clamp((t - q[2] - Math.abs(k) * 0.03) / 0.12, 0, 1));
+      const h = q[7] * e.S * (1 - Math.abs(k) * 0.2) * up;
+      const w = Math.max(1, r * 0.13);
+      const cx = x + (k * r) / 3;
+      for (let i = 0; i < 4; i++) g.px(cx - w * (1 - i / 4), (h * i) / 4, 2 * w * (1 - i / 4), h / 4 + 0.5, i < 2 ? fx.c : fx.c2, 0.9 * a);
+      g.px(cx, h, 1, 1.5, '#ffffff', a * up);
+    }
+    g.glow(x, q[7] * e.S * 0.35, r * 1.3, fx.c, 0.75 * a);
+  },
+  /* 손에서 곧게 뻗는 굵은 광선 */
+  laser(e, fx, g, q, t, p, a) {
+    const x0 = p.x + p.face * 6;
+    const y0 = p.y + 9;
+    const x1 = lerp(x0, lgX(e, fx, q[4], q[5]), clamp((t - q[2]) / 0.08, 0, 1));
+    const y1 = q[6] * e.S;
+    const n = Math.ceil(2 * e.S);
+    for (let k = -n; k <= n; k++) g.line(x0, y0 + k * 0.6, x1, y1 + k, Math.abs(k) < n * 0.5 ? '#ffffff' : fx.c, a * (Math.abs(k) < n * 0.5 ? 1 : 0.6));
+    g.disc(x0, y0, 3 * e.S, fx.c2, a);
+    for (let k = 0; k <= 3; k++) g.glow(lerp(x0, x1, k / 3), lerp(y0, y1, k / 3), 10 * e.S, fx.c, 0.7 * a);
+  },
+  /* 가운데를 겨누고 도는 무기들 (반지름 r0 → r1) */
+  orbit(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const y = q[6] * e.S;
+    const u = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
+    const r = lerp(q[7], q[8], easeIn(u)) * e.S;
+    g.ring(x, y, r, r * 0.75, fx.c, 0.5 * a);
+    for (let k = 0; k < q[9]; k++) {
+      const an = (k * TAU) / q[9] + u * 3;
+      const deg = Math.atan2(-Math.sin(an) * 0.75, -Math.cos(an) * fx.dir) * (180 / Math.PI);
+      lgWeapon(e, fx, g, x + Math.cos(an) * r, Math.max(3, y + Math.sin(an) * r * 0.75), deg, 0.8, 0.95 * a);
+    }
+  },
+  /* 땅에 퍼지는 둥근 충격 + 반구 */
+  nova(e, fx, g, q, t) {
+    const u = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
+    const a = fade(u);
+    const x = lgX(e, fx, q[4], q[5]);
+    const r = q[6] * e.S * easeOut(u);
+    g.ring(x, 1, r, r * 0.25, fx.c2, a);
+    g.ring(x, 1, r * 0.8, r * 0.2, fx.c, 0.8 * a);
+    g.ring(x, 0, r * 0.9, r * 0.9, fx.c, 0.55 * a, 0, Math.PI);
+    g.glow(x, 3, r * 1.3, fx.c, 0.8 * a);
+  },
+  /* 하늘에서 내려오는 빛기둥 */
+  col(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const w = q[6] * e.S * easeOut(clamp((t - q[2]) / 0.14, 0, 1)) * (0.9 + 0.1 * Math.sin(t * 40));
+    g.px(x - w / 2, 0, w, g.H, fx.c, 0.4 * a);
+    g.px(x - w / 3.2, 0, w / 1.6, g.H, fx.c2, 0.6 * a);
+    g.px(x - w / 8, 0, w / 4, g.H, '#ffffff', 0.9 * a);
+    for (let k = 0; k < 8; k++) g.px(x + Math.sin(k * 2.4) * w * 0.7, (k * 6 + t * 60) % g.H, 1, 2, fx.c2, a);
+    g.glow(x, 4, w * 1.3, fx.c, a);
+    g.glow(x, g.H * 0.6, w, fx.c, 0.5 * a);
+  },
+  /* 한 색으로 빛나는 분신 (q[1] = 자세) */
+  clone(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const y = Math.min(q[6] * e.S, LG_TOP);
+    g.hero(x, y, q[7] * fx.dir < 0, fx.c, 0.8 * a, q[1]);
+    g.glow(x, y + 7, 11, fx.c, 0.5 * a);
   },
   comet(e, fx, g, q, t) {
     for (let k = 9; k >= 1; k--) {

@@ -46,12 +46,10 @@ export function jobPortrait(job, scale = 3, pose = 'atk1') {
 
 /* ───────────── 스킬 무대 ───────────── */
 
-const W = 120;
-const H = 46;
-const HERO_X = 20;
-const FOES_AT = [62, 80, 98];
+const STAGE_W = 120;
+const STAGE_H = 46;
 
-function makePainter(ctx, state) {
+function makePainter(ctx, state, W = STAGE_W, H = STAGE_H) {
   const G = {
     get H() { return H; },
     px(x, y, w, h, color, a = 1) {
@@ -177,20 +175,30 @@ function drawAura(G, x, y, color, t, front) {
  * 캔버스에 그 직업 스킬 무대를 돌린다 (허수아비 슬라임 셋에게 자동 시전 스킬을 되풀이). 멈추는 함수를 돌려준다.
  * over = { auto, gear } 면 그 장비를 들고 그 스킬(전설 무기 고유 스킬)을 쓴다.
  * 캔버스가 화면에서 빠지면 저절로 멈춘다.
+ * view = { w, h, heroX, foes: [x…], speed: () => 배속(0 = 멈춤), onFrame(fx) } — 무대 크기 · 재생 속도를 바꿀 때 (스킬 도감)
  */
-export function startSkillStage(canvas, job, over = null) {
+export function startSkillStage(canvas, job, over = null, stage = {}) {
+  const W = stage.w || STAGE_W;
+  const H = stage.h || STAGE_H;
+  const HERO_X = stage.heroX || 20;
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   const a = over ? over.auto : autoSkillOf(job.id);
+  // 허수아비 자리: 스킬이 닿는 거리 안 (결계 · 포효처럼 짧은 스킬은 가까이)
+  const first = HERO_X + Math.max(18, Math.min(42, a.reach * 0.6));
+  const FOES_AT = stage.foes || [first, first + 18, first + 36];
   const look = jobLook(job.id);
   const state = { gear: gearFrom(over ? over.gear : jobGear(job)) };
-  const G = makePainter(ctx, state);
+  const G = makePainter(ctx, state, W, H);
   const hero = { x: HERO_X, y: 0, castT: 0, pose: null, alpha: 1, flip: false };
   let foes = [];
   let parts = [];
   let fx = null;
+  let heat = 0; // 과열: 남은 시간 (그동안 기본 공격이 화염탄)
+  let heatT = 0;
+  let shots = [];
   let wait = 0.5;
   let time = 0;
   let last = 0;
@@ -198,24 +206,70 @@ export function startSkillStage(canvas, job, over = null) {
   let stopped = false;
 
   const reset = () => {
-    foes = FOES_AT.map((x, i) => ({ id: i + 1, x, y: 0, hp: 1, hurt: 0, vy: 0, phase: i * 0.7 }));
+    foes = FOES_AT.map((x, i) => ({ id: i + 1, x, y: 0, hp: 1, hurt: 0, vx: 0, vy: 0, phase: i * 0.7, st: {} }));
     hero.x = HERO_X;
   };
   const burst = (x, y, color, n) => {
     for (let i = 0; i < n; i++) parts.push({ x, y, vx: (Math.random() - 0.5) * 70, vy: 20 + Math.random() * 60, color, t: 0, life: 0.45 });
   };
   const view = (f) => ({ id: f.id, x: f.x, y: f.y, s: 1, hp: f.hp, maxHp: 100 });
-  const hitFoe = (f, m) => {
+  const hurtFoe = (f, m) => {
     f.hurt = 0.18;
     f.hp = Math.max(0.15, f.hp - 0.08 * m);
     burst(f.x, f.y + 5, fx ? fx.c : '#fff', 3);
   };
-  const clampX = (x) => Math.max(34, Math.min(W - 6, x));
+  /** 맞은 뒤 상태 효과: 필드(battle.js applyEffects)와 같은 뜻 — 얼림 · 띄우기 · 개구리 · 밀쳐내기 … */
+  const hitFoe = (f, m, E = []) => {
+    hurtFoe(f, m);
+    const s = f.st;
+    for (const e of E || []) {
+      if (e.k === 'push') {
+        f.vx = (Math.sign(f.x - (Number.isFinite(e.x) ? e.x : hero.x)) || 1) * e.v;
+        if (!(s.lift > 0)) f.vy = Math.max(f.vy, 50);
+      } else if (e.k === 'up') {
+        if (!(s.lift > 0)) f.vy = e.v;
+      } else {
+        s[e.k] = Math.max(s[e.k] || 0, e.t);
+        if (e.k === 'root') s.rootLook = e.look || 'vine';
+        if (e.k === 'burn' && e.v > 0) s.spread = e.v;
+        if (e.k === 'fear') s.fearX = hero.x;
+        if (e.k === 'frog') burst(f.x, f.y + 5, '#d8c8ff', 8);
+      }
+    }
+  };
+  /** 상태 효과 진행 · 뛰어오르기 · 걸어오기 */
+  const stepFoe = (f, dt) => {
+    const s = f.st;
+    const was = { freeze: s.freeze > 0, lift: s.lift > 0 };
+    for (const k of ['slow', 'stun', 'root', 'freeze', 'fear', 'vuln', 'frog', 'lift', 'link', 'mark', 'burn', 'bleed', 'poison']) if (s[k] > 0) s[k] = Math.max(0, s[k] - dt);
+    if (was.freeze && !(s.freeze > 0)) { burst(f.x, 5, '#bfe8ff', 12); hurtFoe(f, 1); }
+    if (was.lift && !(s.lift > 0)) { f.vy = -260; hurtFoe(f, 1); }
+    if (s.burn > 0 && s.spread > 0) {
+      s.spreadT = (s.spreadT || 0) + dt;
+      const o = s.spreadT >= 0.6 ? foes.filter((q) => q !== f && !(q.st.burn > 0) && Math.abs(q.x - f.x) <= 20)[0] : null;
+      if (s.spreadT >= 0.6) s.spreadT = 0;
+      if (o) { s.spread -= 1; o.st.burn = 2.5; o.st.spread = s.spread; hurtFoe(o, 1); }
+    }
+    if (s.lift > 0) {
+      f.y += (13 + Math.sin(time * 5 + f.phase) - f.y) * Math.min(1, dt * 7);
+      f.vy = 0;
+      return;
+    }
+    f.vy -= 260 * dt;
+    f.y = Math.max(0, f.y + f.vy * dt);
+    if (f.y === 0) f.vy = Math.max(0, f.vy);
+    f.x = clampX(f.x + f.vx * dt);
+    f.vx *= Math.max(0, 1 - 6 * dt);
+    if (s.stun > 0 || s.root > 0 || s.freeze > 0 || Math.abs(f.vx) > 4) return;
+    if (s.fear > 0) f.x = clampX(f.x + (Math.sign(f.x - s.fearX) || 1) * 24 * dt);
+    else if (fx && Math.abs(f.x - hero.x) > 9 + f.id * 5) f.x += Math.sign(hero.x - f.x) * (s.slow > 0 ? 3 : 7) * dt;
+  };
+  const clampX = (x) => Math.max(8, Math.min(W - 6, x));
   const world = {
     foes(x, r) { return foes.filter((f) => Math.abs(f.x - x) <= r + 2).sort((p, q) => Math.abs(p.x - x) - Math.abs(q.x - x)).map(view); },
     foe(id) { const f = foes.find((q) => q.id === id); return f ? view(f) : null; },
-    hit(x0, x1, m) { let n = 0; for (const f of foes) if (f.x + 7 >= x0 && f.x - 7 <= x1) { hitFoe(f, m); n++; } return n; },
-    hitOne(id, m) { const f = foes.find((q) => q.id === id); if (!f) return 0; hitFoe(f, m); return 1; },
+    hit(x0, x1, m, _fx, E) { let n = 0; for (const f of foes) if (f.x + 7 >= x0 && f.x - 7 <= x1) { hitFoe(f, m, E); n++; } return n; },
+    hitOne(id, m, _fx, E) { const f = foes.find((q) => q.id === id); if (!f) return 0; hitFoe(f, m, E); return 1; },
     pull(x0, x1, cx, speed, dt) {
       for (const f of foes) {
         if (f.x < x0 || f.x > x1) continue;
@@ -228,7 +282,7 @@ export function startSkillStage(canvas, job, over = null) {
     wall() {},
     taunt() {},
     heal() {},
-    buff() {},
+    buff(kind, sec) { if (kind === 'fire') heat = sec; },
     shake() {},
     bounds: () => [4, W - 4],
     burst(x, y, color, n) { burst(x, y, color, Math.min(n, 8)); },
@@ -245,7 +299,7 @@ export function startSkillStage(canvas, job, over = null) {
   const frame = (now) => {
     if (stopped) return;
     if (!canvas.isConnected) { stopped = true; return; }
-    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
+    const dt = (last ? Math.min(0.05, (now - last) / 1000) : 0.016) * (stage.speed ? stage.speed() : 1);
     last = now;
     time += dt;
     // 진행
@@ -269,7 +323,7 @@ export function startSkillStage(canvas, job, over = null) {
         hero.alpha = 1;
         hero.flip = false;
       }
-      if (!alive) { fx = null; wait = 0.9; }
+      if (!alive) { fx = null; wait = heat > 0 ? heat + 0.5 : foes.some((f) => f.st.freeze > 0 || f.st.lift > 0 || f.st.burn > 0 || f.st.frog > 0) ? 2.2 : 0.9; }
     } else {
       wait -= dt;
       // 제자리로 걸어 돌아간 뒤 다시 시전
@@ -279,9 +333,20 @@ export function startSkillStage(canvas, job, over = null) {
         cast();
       }
     }
+    if (heat > 0) {
+      heat -= dt;
+      heatT -= dt;
+      if (heatT <= 0) { heatT = 0.55; hero.castT = 0.2; shots.push({ x: hero.x + 9, y: 10 }); }
+    }
+    for (const q of shots) {
+      q.x += 150 * dt;
+      const f = foes.find((o) => q.x >= o.x - 4 && q.x <= o.x + 10);
+      if (f) { q.x = 1e4; hitFoe(f, 0.6, [{ k: 'burn', t: 1.5, v: 0 }]); burst(f.x, 6, '#ff9f43', 10); }
+    }
+    shots = shots.filter((q) => q.x < W);
     for (const f of foes) {
       f.hurt = Math.max(0, f.hurt - dt);
-      f.x += (FOES_AT[f.id - 1] - f.x) * Math.min(1, dt * (fx ? 0 : 1.5));
+      stepFoe(f, dt);
     }
     parts = parts.filter((p) => {
       p.t += dt;
@@ -303,13 +368,18 @@ export function startSkillStage(canvas, job, over = null) {
     const hx = hero.x;
     drawAura(G, hx, 0, look.aura, time, false);
     for (const f of foes) {
-      const spr = monsterSprite('green', f.hurt > 0 ? 'hurt' : Math.sin(time * 4 + f.phase) > 0.6 ? 'squash' : 'idle', 0);
+      if (f.st.frog > 0) {
+        G.sprite('frog', Math.floor(time * 3 + f.phase) % 2 ? 'b' : 'a', f.x, f.y, true);
+        continue;
+      }
+      const spr = monsterSprite('green', f.hurt > 0 || f.st.lift > 0 ? 'hurt' : f.st.freeze > 0 || f.st.stun > 0 ? 'idle' : Math.sin(time * 4 + f.phase) > 0.6 ? 'squash' : 'idle', 0);
       ctx.drawImage(f.hurt > 0 ? tintOf(spr, '#ffffff') : spr, Math.round(f.x - spr.width / 2), H - spr.height - Math.round(f.y));
+      FX.drawStatus({ x: f.x, y: f.y, w: 10, h: spr.height, st: f.st, t: time + f.phase }, G);
       // 체력 줄
       ctx.fillStyle = '#00000088';
-      ctx.fillRect(Math.round(f.x - 5), H - spr.height - 3, 10, 1);
+      ctx.fillRect(Math.round(f.x - 5), H - spr.height - 3 - Math.round(f.y), 10, 1);
       ctx.fillStyle = '#ff5a5a';
-      ctx.fillRect(Math.round(f.x - 5), H - spr.height - 3, Math.round(10 * f.hp), 1);
+      ctx.fillRect(Math.round(f.x - 5), H - spr.height - 3 - Math.round(f.y), Math.round(10 * f.hp), 1);
     }
     const pose = hero.pose || (hero.castT > 0 ? (hero.castT > 0.2 ? 'atk0' : 'atk1') : (Math.floor(time * 2) % 2 ? 'idle1' : 'idle0'));
     G.hero(hx, hero.y, hero.flip, null, hero.alpha, pose);
@@ -317,6 +387,8 @@ export function startSkillStage(canvas, job, over = null) {
     if (fx) {
       try { FX.drawFx(fx, G); } catch { fx = null; }
     }
+    for (const q of shots) { G.glow(q.x, q.y, 8, '#ff7a3d', 0.9); G.px(q.x - 4, q.y, 5, 2, '#ff9f43', 1); G.px(q.x, q.y, 2, 2, '#fff0a8', 1); }
+    if (stage.onFrame) stage.onFrame(fx);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     for (const p of parts) G.px(p.x, p.y, 1, 1, p.color, 1 - p.t / p.life);
