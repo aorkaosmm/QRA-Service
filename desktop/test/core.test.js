@@ -547,3 +547,55 @@ test('광고 보상 상자: Lv40부터 2단계, Lv90부터 3단계(장비 3개 �
   assert.ok(c.items.every((it) => ['rare', 'epic', 'legendary'].includes(it.rarity)));
   assert.equal(c.runes.length, 2);
 });
+
+/* ───────────── 정식 출시 초기화 ───────────── */
+function testerSave() {
+  const s = createInitialState(NOW);
+  delete s.meta.launch;
+  s.hero.level = 99; s.hero.maxLevelReached = 99; s.hero.gold = 999999999;
+  for (const g of Object.keys(s.gems)) s.gems[g] = 999999;
+  s.deco.pieces = 999999; s.deco.owned = ['theme:royal']; s.raid.tickets = 99;
+  s.job.path = ['warrior']; s.field.stage = 7; s.field.best = 7;
+  s.profile.name = '밤하늘'; s.profile.tutorialDone = true; s.stats.questsDone = 41;
+  s.tasks[0].title = '병원 예약'; s.tasks[0].completions = { x: 1 };
+  s.dailies[0].history['2026-12-01'] = { at: 1 };
+  s.perfectDays['2026-12-01'] = { at: 1 };
+  s.settings.notifications = false;
+  s.pass.bought = true;
+  return s;
+}
+
+test('출시 초기화: 게임 진행은 처음으로, 일정 · 이름 · 설정은 그대로 (한 번만)', () => {
+  const raw = testerSave();
+  const before = JSON.stringify(raw);
+  const m = migrate(raw, NOW);
+  assert.equal(JSON.stringify(raw), before, '받은 원본은 그대로');
+  const init = createInitialState(NOW);
+  assert.deepEqual([m.hero.level, m.hero.gold, m.hero.maxLevelReached, m.field.stage, m.deco.pieces, m.raid.tickets], [1, init.hero.gold, 1, 1, init.deco.pieces, init.raid.tickets]);
+  assert.deepEqual([m.job.path, m.deco.owned, m.gems], [[], [], init.gems]);
+  assert.equal(m.inventory.length, 1);
+  assert.ok(m.inventory.some((x) => x.id === m.hero.equipment.weapon));
+  assert.equal(m.pass.bought, false, '테스트 때 그냥 열린 패스');
+  assert.deepEqual(m.tasks, raw.tasks);
+  assert.deepEqual(m.dailies, raw.dailies);
+  assert.deepEqual([m.perfectDays, m.profile, m.stats.questsDone, m.settings.notifications], [raw.perfectDays, raw.profile, 41, false]);
+  assert.equal(m.meta.launchNotice, true);
+  // 다시 불러와도 또 초기화하지 않는다
+  let s = act(m, 'launch/seen').state;
+  assert.equal(s.meta.launchNotice, undefined);
+  s.hero.level = 5; s.hero.gold = 777;
+  s = migrate(JSON.parse(JSON.stringify(s)), NOW);
+  assert.deepEqual([s.hero.level, s.hero.gold, s.meta.launchNotice], [5, 777, undefined]);
+});
+
+test('출시 초기화: 결제한 패스는 남고, 옛 테스트 앱이 다시 채운 저장 · 가져온 백업도 초기화', () => {
+  const paid = testerSave();
+  paid.pass.tokens = ['abc'];
+  assert.equal(migrate(paid, NOW).pass.bought, true);
+  const refilled = testerSave();
+  refilled.meta.launch = 1;
+  assert.equal(migrate(refilled, NOW).hero.level, 1);
+  const s = act(createInitialState(NOW), 'data/replace', { state: testerSave() }).state;
+  assert.equal(s.hero.level, 1);
+  assert.equal(s.tasks[0].title, '병원 예약');
+});

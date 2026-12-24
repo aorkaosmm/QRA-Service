@@ -72,6 +72,9 @@ const WORK_DAYS = [1, 2, 3, 4, 5];
 
 /* ── 초기 상태 ─────────────────────────────── */
 
+/** 정식 출시 번호: 저장에 이 값이 없으면 테스트 기간 저장이다 → 불러올 때 게임 진행을 한 번 초기화한다 (launchReset) */
+export const LAUNCH = 1;
+
 export function createInitialState(now = Date.now(), { seed } = {}) {
   const today = dayKey(now, DEFAULT_SETTINGS.dayStartHour);
   const daily = (title, category, difficulty, days, time = null) => ({
@@ -134,7 +137,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     log: [],
     settings: { ...DEFAULT_SETTINGS },
     admin: null,
-    meta: { createdAt: now, updatedAt: now },
+    meta: { createdAt: now, updatedAt: now, launch: LAUNCH },
   };
 }
 
@@ -175,10 +178,34 @@ const SOCIAL_SOON = '다른 용사와 함께하는 기능(길드 · 파티 · �
 export const TEST_PERIOD = false;
 export const TEST_GRANT = { level: 99, gold: 999999999, gems: 999999, pieces: 999999, raidTickets: 99 };
 
+/** 테스트 지급을 받은 저장인가: 출시 표시가 없거나, 표시가 있어도 옛 테스트 앱으로 다시 열어 재화가 가득 채워진 것 */
+function isTestSave(raw) {
+  if (!raw.meta || raw.meta.launch !== LAUNCH) return true;
+  const full = TEST_GRANT.gems * 0.9;
+  return Boolean(raw.gems) && GEM_ORDER.every((g) => Number(raw.gems[g]) >= full) && Number(raw.deco && raw.deco.pieces) >= TEST_GRANT.pieces * 0.9;
+}
+
+/**
+ * 테스트 기간 저장 → 정식 출시: 레벨 · 장비 · 재화 · 직업 · 사냥터 · 꾸미기를 처음으로.
+ * 일정 · 할 일 · 일일임무(기록) · 그룹 · 나만의 보상 목록 · 설정 · 이름 · 길드 · 파티 · 친구는 그대로 남긴다.
+ * 돈을 내고 산 패스(결제 확인값이 있는 것)도 남긴다. 테스트 기간에 그냥 열린 패스는 지운다.
+ */
+function launchReset(raw, now) {
+  const next = createInitialState(now, { seed: raw.profile.seed });
+  for (const k of ['profile', 'dailies', 'tasks', 'groups', 'rewards', 'perfectDays', 'settings', 'social', 'admin']) if (raw[k]) next[k] = structuredClone(raw[k]);
+  const pass = raw.pass || {};
+  if (pass.bought && Array.isArray(pass.tokens) && pass.tokens.length) next.pass = structuredClone(pass);
+  else if (Array.isArray(pass.tokens) && pass.tokens.length) next.pass.tokens = [...pass.tokens];
+  next.stats.questsDone = Math.max(0, Number(raw.stats && raw.stats.questsDone) || 0);
+  next.meta = { createdAt: Number(raw.meta && raw.meta.createdAt) || now, updatedAt: now, launch: LAUNCH, launchNotice: true };
+  return next;
+}
+
 export function migrate(raw, now = Date.now()) {
   if (!raw || typeof raw !== 'object' || !raw.hero || !raw.profile) {
     throw new ActionError('CalendaRPG 저장 데이터 형식이 아니에요.');
   }
+  if (isTestSave(raw)) raw = launchReset(raw, now);
   const base = createInitialState(now, { seed: raw.profile.seed });
   const arr = (v, fallback) => (Array.isArray(v) ? v : fallback);
   const s = {
@@ -1403,6 +1430,10 @@ const HANDLERS = {
     s.raid.tickets = Math.max(s.raid.tickets, TEST_GRANT.raidTickets);
     c.events.push({ type: 'testGrant' });
     if (heroStats(s).maxHp > maxHp) c.events.push({ type: 'potion' });
+  },
+  /** 정식 출시 초기화 안내를 봤다 */
+  'launch/seen'(s) {
+    delete s.meta.launchNotice;
   },
   /** 처음 입장 튜토리얼을 봤다 (done: false 면 다시 보이게) */
   'tutorial/done'(s, p) {

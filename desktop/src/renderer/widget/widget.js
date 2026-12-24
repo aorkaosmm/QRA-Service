@@ -724,7 +724,7 @@ async function main() {
         if (box) box.textContent = syncStatusText(ctx);
       },
     });
-    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => syncHeroName()).then(() => testGrant()).then(() => { restorePass(ctx); })
+    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => syncHeroName()).then(() => testGrant()).then(() => launchNotice()).then(() => { restorePass(ctx); })
       .then(() => { if (ctx.live) ctx.live.start(); maybeTutorial(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
   }
   /** 서버에 정해진 용사 이름(겹치지 않게 정리된 이름)을 기기 저장에 맞춘다 */
@@ -751,6 +751,17 @@ async function main() {
   ctx.startTutorial = startTutorial;
   function maybeTutorial() {
     if (!ctx.state.profile.tutorialDone) startTutorial();
+  }
+  /** 정식 출시로 게임 진행이 초기화됐다는 안내 (한 번만) */
+  async function launchNotice() {
+    if (!ctx.state.meta.launchNotice) return;
+    await new Promise((done) => openModal(`<div class="test-grant"><div class="tg-badge">OPEN</div><h3>정식 서비스를 시작해요!</h3>
+      <p>테스트에 함께해 주셔서 고마워요. 모두 같은 출발선에서 시작하도록 게임 진행을 처음으로 되돌렸어요.</p>
+      <ul class="tg-list"><li>그대로: 일정 · 할 일 · 일일임무 · 설정 · 이름 · 길드 · 친구</li><li>처음으로: 레벨 · 장비 · 재화 · 직업 · 사냥터 · 달력 꾸미기</li></ul>
+      <button type="button" class="btn primary block" data-a="ok">모험 시작하기</button></div>`, (el, close) => {
+      el.querySelector('[data-a=ok]').addEventListener('click', () => close());
+    }, { onClose: () => done() }));
+    await ctx.act('launch/seen', {});
   }
   /** 테스트 기간: 로그인할 때마다 안내 팝업 + 모든 재화 · 만렙 지급 (확인을 누르면 끝) */
   async function testGrant() {
