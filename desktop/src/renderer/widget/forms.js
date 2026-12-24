@@ -1,7 +1,8 @@
 // 입력 폼·상세 모달: 일정/할 일, 일일임무, 장비 상세, 전리품
-import { dismantleYield, isInvested } from '../../core/dismantle.js';
+import { dismantleTotal, isInvested } from '../../core/dismantle.js';
+import { gotText } from './dismantle-ui.js';
 import {
-  CATEGORIES, CATEGORY_ORDER, DIFFICULTIES, RARITIES, SLOTS, WEEKDAYS_KO, GROUP_COLORS, DEFAULT_GROUP_ID, questDropChance, GEMS,
+  CATEGORIES, CATEGORY_ORDER, DIFFICULTIES, RARITIES, SLOTS, WEEKDAYS_KO, GROUP_COLORS, DEFAULT_GROUP_ID, questDropChance,
 } from '../../core/constants.js';
 import { heroStats } from '../../core/progression.js';
 import {
@@ -21,7 +22,7 @@ import { uiIcon, catIcon, itemIcon } from '../shared/sprite-canvas.js';
 import { esc, stars, openModal, confirmDialog, toast, openLink } from './ui.js';
 
 export const STAT_LABELS = { atk: '공격력', def: '방어력', hp: '체력', luck: '행운' };
-export const SOURCE_LABELS = { quest: '임무 보상', daily: '임무 보상', task: '임무 보상', perfect: '퍼펙트 데이', levelup: '레벨 달성 보상', shop: '상점', starter: '기본 지급', fieldBoss: '필드 보스', raid: '레이드', job: '전직 기념', auction: '경매장', field: '사냥터 드랍', fieldStage: '사냥터 보스', admin: '관리자' };
+export const SOURCE_LABELS = { quest: '임무 보상', daily: '임무 보상', task: '임무 보상', perfect: '퍼펙트 데이', levelup: '레벨 달성 보상', shop: '상점', starter: '기본 지급', fieldBoss: '필드 보스', raid: '레이드', job: '전직 기념', auction: '경매장', craft: '직접 제작', field: '사냥터 드랍', fieldStage: '사냥터 보스', admin: '관리자' };
 
 const seg = (name, options, value) => `<div class="seg" data-name="${name}">${options
   .map((o) => `<button type="button" data-v="${o.v}" class="${String(o.v) === String(value) ? 'on' : ''}">${o.html}</button>`)
@@ -481,8 +482,7 @@ export function openItemDetail(ctx, item, { preview = false, buy = null } = {}) 
     on('unequip', async () => { if ((await ctx.act('item/unequip', { slot: item.slot })).ok) close(); });
     on('lock', async () => { if ((await ctx.act('item/lock', { id: item.id })).ok) close(); });
     on('dismantle', async () => {
-      const n = Object.entries(dismantleYield(item)).map(([g, v]) => `${GEMS[g].label} ${v}개`).join(', ');
-      if (!(await confirmDialog(`「${esc(item.name)}」을(를) 분해해서 ${n}를 받을까요?${isInvested(item) ? '<br><b>강화 · 잠재능력 · 박힌 룬과 보석은 돌려받지 못해요.</b>' : ''}`, { ok: '분해', danger: true }))) return;
+      if (!(await confirmDialog(`「${esc(item.name)}」을(를) 분해할까요?<br>받는 것: <b>${gotText(dismantleTotal([item]))}</b>${isInvested(item) ? '<br><small>강화 · 돌파 · 각성에 쓴 보석과 홈에 박은 보석은 돌려받아요. 골드 · 룬 · 잠재능력은 돌려받지 못해요.</small>' : ''}`, { ok: '분해', danger: true }))) return;
       if ((await ctx.act('item/dismantle', { ids: [item.id] })).ok) close();
     });
     on('sell', async () => {

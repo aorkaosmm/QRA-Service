@@ -535,6 +535,10 @@ export const UI_ICONS = {
     palette: { o: INK, r: '#ff5c6c', w: '#f4f1ea', k: '#7a7f8c' },
   },
   // 달력조각: 찢어 낸 달력 한 귀퉁이 + 반짝
+  hammer: {
+    rows: ['..oooooo..', '.oxmmmmMo.', '.oxmmmmMo.', '..oooooo..', '....on....', '....onN...', '....onN...', '....onN...', '....onN...', '....oo....'],
+    palette: { o: INK, x: '#f0f4ff', m: '#b8c0d0', M: '#7a8296', n: '#a8713f', N: '#74481f' },
+  },
   piece: {
     rows: ['.o...o....', 'oooooooo..', 'orrrrrro..', 'owwwwwwo..', 'owkwkwko..', 'owwwwwo...', 'owkwwo..y.', 'owwwo..yYy', 'owwo....y.', 'ooo.......'],
     palette: { o: INK, r: '#ff5c6c', w: '#fff3d6', k: '#e0a419', y: '#ffe680', Y: '#ffffff' },

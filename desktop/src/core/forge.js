@@ -51,6 +51,23 @@ export function enhanceCost(item) {
   return { gold, gems };
 }
 
+/**
+ * 이 장비의 강화 · 돌파 · 각성에 낸 보석 조각 { 색: 개수 }. 낼 때마다 it.spent 에 적는다.
+ * 적기 전에 키운 장비는 지금 단계까지 드는 최소 비용으로 계산한다 (실패에 쓴 것은 알 수 없다)
+ */
+export function spentGems(item) {
+  const e = enhOf(item);
+  const out = {};
+  const add = (g, n) => { if (n > 0) out[g] = (out[g] || 0) + n; };
+  for (let lv = 10; lv < e.lv; lv++) add(SLOT_GEM[item.slot], (lv - 9) * 2);
+  for (const g of GEM_ORDER) {
+    for (let b = 0; b < e.breaks; b++) add(g, 10 * (b + 1));
+    for (let a = 0; a < e.awaken; a++) add(g, 30 * (a + 1));
+  }
+  for (const g of GEM_ORDER) if (item.spent && item.spent[g] > (out[g] || 0)) out[g] = item.spent[g];
+  return out;
+}
+
 /* ── 돌파 ─────────────────────────────── */
 
 export function breakCost(item) {

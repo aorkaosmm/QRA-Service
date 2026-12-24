@@ -1487,6 +1487,16 @@ function jobWeaponLook(jwId) {
   return { look: { ...base, cloth: cape.cape, wood: cape.cape, trim: cape.mark, gem: glow, glow, rune: cape.mark }, motif: j.tier === 3 ? 'halo' : 'runes', tier: j.tier };
 }
 
+/* ── 제작 장비: 단계(1~5)마다 쇠 · 천 · 장식 색 ─────────────────────────────── */
+
+const CRAFT_LOOKS = [
+  { metal: '#c98a5a', trim: '#8a5a34', cloth: '#a8794a', wood: '#7a5230' }, // 구리
+  { metal: '#b8b0a0', trim: '#5f8f8a', cloth: '#4f7f78', wood: '#6a5a44' }, // 무쇠 · 청록
+  { metal: '#d8dce8', trim: '#c9803a', cloth: '#8a4a2a', wood: '#5a3a2a' }, // 은빛 · 주황
+  { metal: '#6f7f9a', trim: '#e0b84a', cloth: '#2f4a7a', wood: '#3a3444' }, // 푸른 강철 · 금
+  { metal: '#f4ead0', trim: '#e0603a', cloth: '#6a1f3a', wood: '#4a2434' }, // 백금 · 진홍
+];
+
 /* ── 등급 · 속성 ─────────────────────────────── */
 
 const RARITY_GEM = { uncommon: '#5cd65c', rare: '#4a9dff', epic: '#b65cff', legendary: '#ffe03a' };
@@ -1535,7 +1545,7 @@ export function itemShape(item) {
 export function itemArtKey(item) {
   if (!item) return 'none';
   const s = itemShape(item);
-  return [s.cat, s.arch, s.grade, item.rarity || 'common', item.uid || '', item.set || '', item.raid || '', item.jw || '', elementOf(item) || ''].join('|');
+  return [s.cat, s.arch, s.grade, item.rarity || 'common', item.uid || '', item.set || '', item.raid || '', item.jw || '', elementOf(item) || '', item.craft ? `c${item.craft}` : ''].join('|');
 }
 
 const ART_CACHE = new Map();
@@ -1553,7 +1563,7 @@ export function itemArt(item) {
 function buildArt(item) {
   const { cat, arch, grade } = itemShape(item);
   const rarity = item.rarity || 'common';
-  const special = item.uid || item.set || item.raid || item.jw;
+  const special = item.uid || item.set || item.raid || item.jw || item.craft;
   const opt = { gem: grade === 2 || rarity !== 'common' || !!special, ornate: grade >= 1 || !!special, grand: grade === 2 };
   const g = drawRaw(cat, arch, opt);
   const pal = { ...COMMON_COLORS, ...(MATERIAL_PALETTES[cat] || MATERIAL_PALETTES.sword)[grade] };
@@ -1587,6 +1597,15 @@ function buildArt(item) {
     const J = jobWeaponLook(item.jw);
     Object.assign(pal, lookPalette(J.look));
     if (J.motif) MOTIFS[J.motif](g, prng(hash32(String(item.jw))), cat, J.tier >= 3 ? 1 : 0.5);
+  } else if (item.craft) {
+    // 제작 장비: 단계마다 다른 색 + 못 자국 · 톱니 문장, 보석은 등급(또는 속성) 색
+    const el = elementOf(item);
+    const gem = el ? ELEMENTS[el].color : RARITY_GEM[rarity] || '#e8e4d8';
+    Object.assign(pal, lookPalette({ ...CRAFT_LOOKS[Math.max(0, Math.min(CRAFT_LOOKS.length - 1, item.craft - 1))], gem, glow: gem, rune: gem }));
+    drawEmblem(g, cat, 'gear');
+    const R = prng(hash32(`craft${item.craft}${cat}${arch}${rarity}`));
+    MOTIFS.studs(g, R, cat, 0.6);
+    if (rarity === 'epic' || rarity === 'legendary') MOTIFS.runes(g, R, cat, 0.4);
   } else {
     const el = elementOf(item);
     const gem = el ? ELEMENTS[el].color : RARITY_GEM[rarity];
@@ -1664,7 +1683,7 @@ export function wearLook(gear = {}) {
   const one = (it) => {
     if (!realItem(it)) return null;
     const s = itemShape(it);
-    const special = Boolean(it.uid || it.set || it.raid || it.jw);
+    const special = Boolean(it.uid || it.set || it.raid || it.jw || it.craft);
     return { arch: Math.max(0, Math.min(9, s.arch | 0)), orn: s.grade >= 1 || special, grand: s.grade === 2 || Boolean(it.set || it.raid) };
   };
   return { helmet: one(gear.helmet), armor: one(gear.armor), cape: one(gear.cape) };

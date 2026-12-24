@@ -9,9 +9,14 @@ import {
   ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
   canAwakenRarity, awakenCost, potUnlockCost, cubeCost, effectiveStats, potLineText, enhLabel, potLineCount,
 } from '../../../core/forge.js';
-import { WEAPON_LABELS } from '../../../core/jobs.js';
+import { WEAPON_LABELS, classWeapon } from '../../../core/jobs.js';
 import { weaponTypeOf } from '../../../core/items.js';
-import { uiIcon, gemIcon, itemIcon } from '../../shared/sprite-canvas.js';
+import { SHARD_BANDS, SHARD_MERGE, bandByN, bandOf, craftCost, nextShard, CRAFT_MASTER, CRAFT_NOUNS } from '../../../core/craft.js';
+import { craftLevel } from '../../../core/engine.js';
+import { ITEM_CATS, CAT_LABELS, slotOfCat, bestTier } from '../../../core/item-db.js';
+import { RARITY_ORDER } from '../../../core/constants.js';
+import { openItemDetail } from '../forms.js';
+import { uiIcon, gemIcon, shardIcon, itemIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
 import { ForgeStage } from '../forge-stage.js';
@@ -24,7 +29,7 @@ let busy = false;
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 const STAT_LABELS = { atk: '공격', def: '방어', hp: '체력', luck: '행운' };
-const TABS = [['enhance', '강화'], ['break', '돌파'], ['awaken', '각성'], ['pot', '잠재능력'], ['socket', '홈'], ['rune', '룬·보석']];
+const TABS = [['enhance', '강화'], ['break', '돌파'], ['awaken', '각성'], ['pot', '잠재능력'], ['socket', '홈'], ['rune', '룬·보석'], ['craft', '제작']];
 
 function fg(ctx) {
   if (!ctx.ui.fg) ctx.ui.fg = { id: null, tab: 'enhance', mat: null, last: null };
@@ -251,20 +256,52 @@ function runeTab(ctx) {
   </div>`;
 }
 
+/* ── 제작: 장비 조각 → 제작 전용 장비 ─────────────────────────────── */
+
+function craftPick(ctx) {
+  if (!ctx.ui.craft) ctx.ui.craft = { cat: classWeapon(ctx.state.job.path) || 'sword', rarity: 'rare', band: bandOf(craftLevel(ctx.state, { lo: 1, hi: 100 })).n };
+  return ctx.ui.craft;
+}
+const OPTION_TEXT = { common: '옵션 없음 · 룬워드 바탕으로 좋아요', uncommon: '옵션 1개', rare: '옵션 1~2개', epic: '옵션 3~6개', legendary: '옵션 4~6개' };
+
+function craftTab(ctx) {
+  const s = ctx.state;
+  const p = craftPick(ctx);
+  const band = bandByN(p.band);
+  const level = craftLevel(s, band);
+  const cost = craftCost(p.rarity, level);
+  const have = (r) => s.shards[r][band.n - 1];
+  const ok = have(p.rarity) >= cost.shards && s.hero.gold >= cost.gold;
+  const sample = { id: 'sample', slot: slotOfCat(p.cat), weaponType: p.cat, rarity: p.rarity, level, name: 'sample', craft: band.n, mods: [], base: `${p.cat}-1-${Math.min(2, Math.floor((band.n - 1) / 2))}` };
+  return `<div class="fg-panel craft">
+    <div class="fg-big">제작 전용 장비 <span class="muted small">장비를 분해한 조각으로 만들어요</span></div>
+    <div class="seg wrap">${ITEM_CATS.map((c) => `<button data-act="fg-craft-set" data-k="cat" data-v="${c}" class="${p.cat === c ? 'on' : ''}">${CAT_LABELS[c]}</button>`).join('')}</div>
+    <div class="craft-bands">${SHARD_BANDS.map((b) => `<button data-act="fg-craft-set" data-k="band" data-v="${b.n}" class="${p.band === b.n ? 'on' : ''}">${b.label}<small>Lv ${b.lo}~${b.hi}</small></button>`).join('')}</div>
+    <div class="craft-rar">${RARITY_ORDER.map((r) => `<button data-act="fg-craft-set" data-k="rarity" data-v="${r}" class="${p.rarity === r ? 'on' : ''}">${shardIcon(r, 2)}<b class="t-${r}">${RARITIES[r].label}</b><small>${fmt(have(r))}개</small></button>`).join('')}</div>
+    <div class="craft-out">${itemIcon(sample, 3)}<div><b class="t-${p.rarity}">${band.maker}의 ${CRAFT_NOUNS[p.cat]}</b><small>${RARITIES[p.rarity].label} · Lv ${level} · ${OPTION_TEXT[p.rarity]}</small>
+      ${p.rarity === 'common' ? '' : `<small>${Math.round(CRAFT_MASTER * 100)}% 확률로 <b>걸작</b>: 옵션 대부분이 최고 티어(T${bestTier(level)})</small>`}</div></div>
+    <div class="fg-row craft-go"><span class="fg-cost"><span class="${have(p.rarity) >= cost.shards ? 'ok' : 'no'}">${shardIcon(p.rarity, 1)}${fmt(have(p.rarity))}/${cost.shards}</span><span class="${s.hero.gold >= cost.gold ? 'ok' : 'no'}">${uiIcon('coin', 1)}${fmt(cost.gold)}</span></span>
+      <button class="btn primary" data-act="fg-craft" ${ok ? '' : 'disabled'}>${uiIcon('hammer', 1)} 제작</button></div>
+    <div class="section-title small">조각 합치기 · ${band.label}</div>
+    <div class="craft-merge">${RARITY_ORDER.filter(nextShard).map((r) => `<button class="btn small" data-act="fg-merge" data-r="${r}" ${have(r) >= SHARD_MERGE[r] ? '' : 'disabled'}>${shardIcon(r, 1)}${SHARD_MERGE[r]} → ${shardIcon(nextShard(r), 1)}1</button>`).join('')}</div>
+    <div class="muted small">바탕 능력치는 사냥터 장비보다 낮지만, 옵션이 잘 붙으면 더 좋아요. 제작 장비도 분해할 수 있어요(조각 1개).</div>
+  </div>`;
+}
+
 /* ── 공개 ─────────────────────────────── */
 
 export function forgeSignature(ctx) {
   const s = ctx.state;
   const f = fg(ctx);
-  return JSON.stringify([f.id, f.tab, f.mat, f.last && f.last.at, s.hero.gold, s.hero.level, s.gems, s.runes, s.gemStones, s.inventory.map((i) => [i.id, i.enh, i.pot && i.pot.grade, Boolean(i.potNext), i.locked, i.sockets, i.rw]), s.hero.equipment]);
+  return JSON.stringify([s.shards, s.field.stage, ctx.ui.craft, f.id, f.tab, f.mat, f.last && f.last.at, s.hero.gold, s.hero.level, s.gems, s.runes, s.gemStones, s.inventory.map((i) => [i.id, i.enh, i.pot && i.pot.grade, Boolean(i.potNext), i.locked, i.sockets, i.rw]), s.hero.equipment]);
 }
 
 export function forgeRender(ctx) {
   const s = ctx.state;
   const f = fg(ctx);
   const it = selected(ctx);
-  if (!it) return '<div class="empty">가방에 장비가 없어요.</div>';
-  const body = f.tab === 'break' ? breakTab(ctx, it) : f.tab === 'awaken' ? awakenTab(ctx, it) : f.tab === 'pot' ? potTab(ctx, it) : f.tab === 'socket' ? socketTab(ctx, it) : f.tab === 'rune' ? runeTab(ctx) : enhanceTab(ctx, it);
+  if (!it) return `${craftTab(ctx)}<div class="empty">가방에 장비가 없어요.</div>`;
+  const body = f.tab === 'craft' ? craftTab(ctx) : f.tab === 'break' ? breakTab(ctx, it) : f.tab === 'awaken' ? awakenTab(ctx, it) : f.tab === 'pot' ? potTab(ctx, it) : f.tab === 'socket' ? socketTab(ctx, it) : f.tab === 'rune' ? runeTab(ctx) : enhanceTab(ctx, it);
   const equippedIds = SLOT_ORDER.map((sl) => s.hero.equipment[sl]).filter(Boolean);
   const pick = (x) => `<button class="inv-item rc-${x.rarity} r-${x.rarity} ${x.id === it.id ? 'picked' : ''}" data-act="fg-pick" data-id="${x.id}" title="${esc(enhLabel(x) + x.name)}">${itemIcon(x, 3)}${enhOf(x).lv ? `<span class="enh-tag">+${enhOf(x).lv}</span>` : ''}${x.pot ? `<span class="pot-dot" style="background:${POT_GRADES[x.pot.grade].color}"></span>` : ''}${socketsOf(x).length ? `<span class="sock-tag">${x.rw ? 'RW' : `◇${socketsOf(x).length}`}</span>` : ''}</button>`;
   const equipped = s.inventory.filter((x) => equippedIds.includes(x.id));
@@ -272,7 +309,7 @@ export function forgeRender(ctx) {
     .sort((a, b) => RARITIES[b.rarity].rank - RARITIES[a.rarity].rank || enhOf(b).lv - enhOf(a).lv || b.level - a.level);
   return `
     <div class="fg-stage-host"></div>
-    ${itemCard(ctx, it)}
+    ${f.tab === 'craft' ? '' : itemCard(ctx, it)}
     <div class="fg-tabs">${TABS.map(([k, label]) => `<button data-act="fg-tab" data-v="${k}" class="${f.tab === k ? 'on' : ''}">${label}</button>`).join('')}</div>
     ${body}
     <div class="section-title">${uiIcon('sword', 1)} 장착 중</div>
@@ -373,6 +410,31 @@ export const forgeActions = {
   },
   'fg-rune-up': (el, ctx) => simple(ctx, 'rune/upgrade', { rune: el.dataset.rune }, (ev) => `${ev.to} 룬 합성!`),
   'fg-gem': (el, ctx) => simple(ctx, 'gem/craft', { color: el.dataset.color, tier: Number(el.dataset.tier) }, (ev) => (ev.ok ? `${gemName(ev.color, ev.tier)} 완성!` : `실패… 재료 ${ev.lost}개 잃음`), (ev) => (ev.ok ? 'success' : 'fail')),
+  'fg-craft-set': (el, ctx) => { const { k, v } = el.dataset; craftPick(ctx)[k] = k === 'band' ? Number(v) : v; ctx.rerender(true); },
+  'fg-merge': async (el, ctx) => {
+    const res = await ctx.act('shard/merge', { rarity: el.dataset.r, band: craftPick(ctx).band });
+    if (res.ok) sfx('coin');
+  },
+  'fg-craft': async (el, ctx) => {
+    if (busy) return;
+    busy = true;
+    try {
+      sfx('hit');
+      await stage.strike('enhance');
+      const res = await ctx.act('item/craft', { ...craftPick(ctx) });
+      const ev = res.ok && res.events.find((e) => e.type === 'crafted');
+      if (!ev) return;
+      const great = Boolean(ev.item.master);
+      forgeSelect(ctx, ev.item.id);
+      stage.setItem(ev.item, glowOf(ev.item));
+      stage.result(great ? 'up' : 'success', glowOf(ev.item));
+      sfx(great ? 'legendary' : 'levelup');
+      ctx.rerender(true);
+      openItemDetail(ctx, ev.item);
+    } finally {
+      busy = false;
+    }
+  },
   'fg-choose': (el, ctx) => run(ctx, 'item/cubeChoose', { id: fg(ctx).id, keep: el.dataset.keep }, (ev) => (ev.keep === 'after' ? '새 옵션 적용' : '이전 옵션 유지'), 'awaken'),
 };
 

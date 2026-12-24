@@ -20,6 +20,7 @@ const { GEM_ORDER } = await import(`${R}/constants.js`);
 const { SLOT_ORDER } = await import(`${R}/constants.js`);
 const { killsPerMinuteByDamage } = await import(`${R}/idle-hunt.js`);
 const SK = await import(`${R}/sockets.js`);
+const { craftCost } = process.env.CRAFT ? await import(`${R}/craft.js`) : {};
 const SOCKETS = process.env.SOCKETS !== '0';
 const SOCK_SHARE = Number(process.env.SOCK_SHARE ?? 0.4);
 let sockFund = 0, lastGold = 0;
@@ -92,6 +93,25 @@ function shopGear(now) {
   }
 }
 
+/** CRAFT=1: 희귀 이상은 분해, 일반 · 고급은 판매 (CRAFT=all: 모두 분해). 제작에는 가진 골드의 20%까지만 쓴다 (나머지는 강화) */
+function craftGear(now) {
+  const worn = Object.values(s.hero.equipment);
+  const ids = s.inventory.filter((it) => !it.locked && !worn.includes(it.id) && (process.env.CRAFT === 'all' || RANK[it.rarity] >= RANK.rare)).map((it) => it.id);
+  if (ids.length) tryAct('item/dismantle', { ids }, now);
+  for (const r of ['common', 'uncommon', 'rare', 'epic', 'legendary']) tryAct('item/sellBulk', { rarity: r }, now);
+  let purse = s.hero.gold * 0.2;
+  const L = fieldStage(s.field.stage).itemLevel;
+  const band = L >= 80 ? 5 : L >= 60 ? 4 : L >= 40 ? 3 : L >= 20 ? 2 : 1;
+  const cats = [classWeapon(s.job.path) || 'sword', 'helmet', 'armor', 'cape'];
+  for (const rarity of ['legendary', 'epic', 'rare', 'uncommon']) {
+    for (let i = 0; i < 20; i++) {
+      const g0 = s.hero.gold;
+      if (craftCost(rarity, L).gold > purse || !tryAct('item/craft', { cat: cats[(s.stats.crafts || 0) % 4], rarity, band }, now)) break;
+      purse -= g0 - s.hero.gold;
+    }
+  }
+}
+
 /** 장착 가장 좋게: 부위마다 전투력이 가장 높아지는 것 */
 function equipBest(now) {
   for (const slot of SLOT_ORDER) {
@@ -128,7 +148,8 @@ function equipBest(now) {
   // 남길 것(룬워드 바탕)은 잠그고 등급별 일괄 판매 → 다시 풀기
   const keep = s.inventory.filter((it) => worn.has(it.id) && !Object.values(s.hero.equipment).includes(it.id) && !it.locked).map((it) => it.id);
   for (const id of keep) act('item/lock', { id }, now);
-  for (const r of ['common', 'uncommon', 'rare', 'epic', 'legendary']) tryAct('item/sellBulk', { rarity: r }, now);
+  if (process.env.CRAFT) craftGear(now);
+  else for (const r of ['common', 'uncommon', 'rare', 'epic', 'legendary']) tryAct('item/sellBulk', { rarity: r }, now);
   for (const id of keep) act('item/lock', { id }, now);
 }
 

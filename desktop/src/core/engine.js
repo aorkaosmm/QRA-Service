@@ -2,6 +2,7 @@
 // 렌더러는 액션만 보낸다. 같은 엔진을 향후 모바일 앱·동기화 서버에서도 그대로 쓸 수 있게 순수 JS로 유지.
 
 import { dismantleTotal } from './dismantle.js';
+import { SHARD_MERGE, bandByN, cleanShards, craftCost, emptyShards, nextShard } from './craft.js';
 import {
   SAVE_VERSION, CATEGORIES, DIFFICULTIES, RARITIES, SLOTS, SHOP, BATTLE,
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
@@ -11,10 +12,10 @@ import {
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
-import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf, baseItemStats, raidItem as makeRaidItem, jobWeaponItem } from './items.js';
+import { rollRarity, generateItem, makeItem, sellPrice, weaponTypeOf, baseItemStats, raidItem as makeRaidItem, jobWeaponItem, craftItem } from './items.js';
 import { botKit } from './skills.js';
 import { upgradeLegacyItems, nerfItemsForSockets } from './item-upgrade.js';
-import { ILVL_MAX } from './item-db.js';
+import { ILVL_MAX, ITEM_CATS } from './item-db.js';
 import {
   SOCKET_MAX, socketsOf, socketCost, socketClearCost, cantAddSocket, RUNES, RUNE_IDS, runeUpgradeCost, nextRune,
   stageRuneMax, RUNE_DROP_CHANCE, rollRune, GEM_TIERS, gemName, emptyGemStones, matchRuneword,
@@ -35,7 +36,7 @@ import { CIRCLE_KEYS, FRIEND_MAX, SHARED_MAX, SHARED_KEEP_DAYS, circleLabel } fr
 import { AUCTION, listingValue, marketValue } from './market.js';
 import {
   ENHANCE, AWAKEN_MAX, CUBES, POT_GRADES, POT_OPTIONS, enhOf, enhanceCap, enhanceRate, enhanceCost, breakCost, canBeMaterial,
-  canAwakenRarity, awakenCost, potUnlockCost, rollUnlockGrade, rollPotLines, cubeCost, rollCube, potLineCount,
+  canAwakenRarity, awakenCost, potUnlockCost, rollUnlockGrade, rollPotLines, cubeCost, rollCube, potLineCount, spentGems,
 } from './forge.js';
 import {
   isDailyScheduled, isDailyDone, computeStreak, dailiesForDay, occurrenceStart,
@@ -202,6 +203,7 @@ export function migrate(raw, now = Date.now()) {
     gems: { ...base.gems, ...(raw.gems || {}) },
     runes: cleanRunes(raw.runes),
     gemStones: cleanGemStones(raw.gemStones),
+    shards: cleanShards(raw.shards),
     raid: { ...base.raid, ...(raw.raid || {}) },
     dungeon: { ...base.dungeon, ...(raw.dungeon || {}) },
     fieldBoss: { ...base.fieldBoss, ...(raw.fieldBoss || {}) },
@@ -502,7 +504,7 @@ const HANDLERS = {
     c.events.push({ type: 'sold', count: targets.length, gold });
   },
 
-  /** 분해: 고른 장비(ids)를 보석 조각으로. 하나라도 장착 중이거나 잠겨 있으면 아무것도 하지 않는다 */
+  /** 분해: 고른 장비(ids)를 장비 조각으로, 그 장비에 쓴 보석은 돌려준다. 하나라도 장착 중이거나 잠겨 있으면 아무것도 하지 않는다 */
   'item/dismantle'(s, p, c) {
     const ids = new Set(Array.isArray(p.ids) ? p.ids : []);
     const targets = s.inventory.filter((it) => ids.has(it.id));
@@ -510,12 +512,44 @@ const HANDLERS = {
     const equipped = new Set(Object.values(s.hero.equipment).filter(Boolean));
     if (targets.some((it) => it.locked)) throw new ActionError('잠긴 장비는 분해할 수 없어요.');
     if (targets.some((it) => equipped.has(it.id))) throw new ActionError('장착 중인 장비는 분해할 수 없어요.');
-    const gems = dismantleTotal(targets);
+    const got = dismantleTotal(targets);
     s.inventory = s.inventory.filter((it) => !ids.has(it.id));
-    addGems(s, gems);
-    const total = Object.values(gems).reduce((a, n) => a + n, 0);
-    pushLog(s, c.now, { kind: 'sell', text: `${targets.length === 1 ? targets[0].name : `장비 ${targets.length}개`} 분해 (보석 조각 +${total})` });
-    c.events.push({ type: 'dismantled', count: targets.length, gems });
+    for (const x of got.shards) s.shards[x.rarity][x.band - 1] += x.n;
+    for (const [g, n] of Object.entries(got.gems)) s.gems[g] = (s.gems[g] || 0) + n; // 돌려받는 것이라 번 보석에는 세지 않는다
+    for (const x of got.stones) s.gemStones[x.color][x.tier - 1] += x.n;
+    const total = got.shards.reduce((a, x) => a + x.n, 0);
+    pushLog(s, c.now, { kind: 'sell', text: `${targets.length === 1 ? targets[0].name : `장비 ${targets.length}개`} 분해 (장비 조각 +${total})` });
+    c.events.push({ type: 'dismantled', count: targets.length, ...got });
+  },
+  /** 제작: 같은 등급 · 단계의 장비 조각 + 골드 → 제작 전용 장비 */
+  'item/craft'(s, p, c) {
+    const band = bandByN(p.band);
+    if (!ITEM_CATS.includes(p.cat) || !RARITIES[p.rarity] || !band) throw new ActionError('무엇을 만들지 골라 주세요.');
+    if (s.inventory.length >= INVENTORY_CAP) throw new ActionError('가방이 가득 찼어요. 자리를 비워 주세요.');
+    const level = craftLevel(s, band);
+    const cost = craftCost(p.rarity, level);
+    const have = s.shards[p.rarity][band.n - 1];
+    if (have < cost.shards) throw new ActionError(`${RARITIES[p.rarity].label} 장비 조각(${band.label})이 ${cost.shards - have}개 더 필요해요.`);
+    spendGold(s, cost.gold);
+    s.shards[p.rarity][band.n - 1] -= cost.shards;
+    s.stats.crafts = (s.stats.crafts || 0) + 1;
+    const item = craftItem(createRng(`${s.profile.seed}|craft|${s.stats.crafts}`), { cat: p.cat, rarity: p.rarity, level, now: c.now });
+    s.inventory.push(item);
+    pushLog(s, c.now, { kind: 'forge', text: `${item.name} 제작 (-${cost.gold.toLocaleString('ko-KR')}G)`, rarity: item.rarity });
+    c.events.push({ type: 'crafted', item, gold: cost.gold });
+  },
+  /** 조각 합치기: 아래 등급 조각 여러 개 → 한 등급 위 조각 (all 이면 되는 만큼) */
+  'shard/merge'(s, p, c) {
+    const band = bandByN(p.band);
+    const to = nextShard(p.rarity);
+    if (!band || !to) throw new ActionError('합칠 수 없는 조각이에요.');
+    const need = SHARD_MERGE[p.rarity];
+    const max = Math.floor(s.shards[p.rarity][band.n - 1] / need);
+    if (max < 1) throw new ActionError(`조각이 ${need}개 필요해요.`);
+    const n = p.all ? max : 1;
+    s.shards[p.rarity][band.n - 1] -= n * need;
+    s.shards[to][band.n - 1] += n;
+    c.events.push({ type: 'shardMerge', to, band: band.n, n });
   },
 
   /* 상점 */
@@ -1224,7 +1258,7 @@ const HANDLERS = {
     const cap = enhanceCap(it);
     if (e.lv >= cap) throw new ActionError(e.breaks < ENHANCE.maxBreaks ? `+${cap}이 지금 최대예요. 돌파하면 더 강화할 수 있어요.` : '최대 강화 단계예요.');
     const rate = enhanceRate(it);
-    payCost(s, enhanceCost(it));
+    payGrowth(s, it, enhanceCost(it));
     const rng = forgeRng(s, it, 'enh');
     let result;
     if (rng.next() < rate) {
@@ -1250,7 +1284,7 @@ const HANDLERS = {
     const mat = findItem(s, p.materialId);
     const equipped = new Set(Object.values(s.hero.equipment).filter(Boolean));
     if (!canBeMaterial(it, mat, equipped)) throw new ActionError('재료는 같은 부위, 같거나 높은 등급의 다른 장비여야 해요 (장착·잠금 제외).');
-    payCost(s, breakCost(it));
+    payGrowth(s, it, breakCost(it));
     s.inventory = s.inventory.filter((x) => x.id !== mat.id);
     e.breaks += 1;
     it.enh = e;
@@ -1263,7 +1297,7 @@ const HANDLERS = {
     const e = enhOf(it);
     if (e.awaken >= AWAKEN_MAX) throw new ActionError('이미 최대 각성이에요.');
     if (e.breaks < e.awaken + 1) throw new ActionError(`${e.awaken + 1}단계 각성은 돌파 ${e.awaken + 1}회가 필요해요.`);
-    payCost(s, awakenCost(it));
+    payGrowth(s, it, awakenCost(it));
     e.awaken += 1;
     it.enh = e;
     // 2단계 각성: 잠재능력 4번째 줄이 열린다
@@ -1612,7 +1646,7 @@ function adminPatchItem(s, it, p, c) {
       level: it.level, rarity: it.rarity, slot: it.slot, weaponType: it.weaponType || null, source: it.source || 'admin', now: it.createdAt || c.now,
       ilvl: ilvl || it.ilvl || null,
     });
-    for (const k of ['base', 'mods', 'uid', 'set', 'jw', 'ilvl']) {
+    for (const k of ['base', 'mods', 'uid', 'set', 'jw', 'ilvl', 'craft', 'master']) {
       if (fresh[k] !== undefined) it[k] = fresh[k];
       else delete it[k];
     }
@@ -1848,6 +1882,7 @@ function adventureDefaults(today) {
     gems: Object.fromEntries(GEM_ORDER.map((k) => [k, 0])),
     runes: {},
     gemStones: emptyGemStones(),
+    shards: emptyShards(),
     raid: { tickets: RAID.startTickets, day: today, clears: 0, session: null },
     dungeon: { day: today, usedSec: 0, activeSince: null, frac: 0, count: 0, kills: 0, killMin: [] },
     fieldBoss: { day: null, enteredAt: null, enteredSec: 0, cp: 0, party: [], result: null },
@@ -1863,6 +1898,9 @@ function adventureDefaults(today) {
 function fieldItemLevel(s) {
   return fieldStage(s.field.stage).itemLevel;
 }
+
+/** 만들 장비의 레벨: 지금 사냥터의 장비 레벨 (고른 단계의 구간 안에서) */
+export const craftLevel = (s, band) => Math.max(band.lo, Math.min(band.hi, fieldItemLevel(s)));
 
 /** 한 번에 정산하는 최대 시간 (그 이상 안 열었으면 그만큼만) */
 export const ACCRUE_MAX_MIN = 30 * 24 * 60;
@@ -2259,6 +2297,14 @@ function payCost(s, cost) {
   }
   s.hero.gold -= cost.gold;
   for (const [g, n] of Object.entries(cost.gems || {})) s.gems[g] -= n;
+}
+
+/** 강화 · 돌파 · 각성 비용: 낸 보석을 장비에 적어 둔다 (분해하면 돌려준다) */
+function payGrowth(s, it, cost) {
+  const spent = spentGems(it);
+  payCost(s, cost);
+  for (const [g, n] of Object.entries(cost.gems || {})) spent[g] = (spent[g] || 0) + n;
+  if (Object.keys(spent).length) it.spent = spent;
 }
 
 /* ── 경매장 ─────────────────────────────── */

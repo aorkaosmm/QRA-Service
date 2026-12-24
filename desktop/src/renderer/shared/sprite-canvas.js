@@ -9,7 +9,7 @@ import {
 import { BOSS_ART, BOSS_ARCHS, BOSS_W, BOSS_H } from '../../shared/boss-art.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
 import { auraParts, jobLook, rgba } from '../../shared/job-looks.js';
-import { GEMS, GEM_ORDER } from '../../core/constants.js';
+import { GEMS, GEM_ORDER, RARITIES } from '../../core/constants.js';
 import { itemArt, itemArtKey, ART, wornKey } from '../../shared/item-art.js';
 import { setFxParts, setFxOutline } from '../../shared/set-fx.js';
 
@@ -236,6 +236,12 @@ export function gearSig(gear) {
 
 /* ── 던전 · 레이드 ─────────────────────────────── */
 
+/** 장비 조각 (등급 색의 부서진 쇳조각) */
+const SHARD_ROWS = ['......oo..', '..oo.oxmo.', '.oxmooxmo.', '.oxmmoxmmo', '..ommoommo', '.oo.oo.oo.', 'oxmo..oo..', 'oxmmooxmo.', '.ommmoomo.', '..ooo..o..'];
+export function shardIcon(rarity, scale = 2, cls = '') {
+  const c = RARITIES[rarity] ? RARITIES[rarity].color : '#ffffff';
+  return img(spriteURL(`shard:${rarity}`, SHARD_ROWS, { o: '#1a1423', x: '#ffffff', m: rarity === 'common' ? '#b9c0cc' : c }), 10, 10, scale, cls);
+}
 export function gemIcon(key, scale = 2, cls = '') {
   const g = GEMS[key];
   if (!g) return '';

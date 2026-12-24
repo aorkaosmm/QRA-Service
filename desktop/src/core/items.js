@@ -10,6 +10,7 @@ import { WEAPON_TYPES } from './jobs.js';
 import { effectiveStats, growthValueMult } from './forge.js';
 import { MOD_DEFS, modText, sumMods } from './mods.js';
 import { socketMods } from './sockets.js';
+import { CRAFT_BASE_MULT, CRAFT_LOW_ILVL, CRAFT_LUCK, CRAFT_MASTER, CRAFT_MASTER_LUCK, CRAFT_NOUNS, bandOf } from './craft.js';
 import {
   AFFIXES, BASES, RARE_NAME_A, RARE_NAME_B, catOf, itemPower, roundVal, baseById, basesFor, uniqueById, uniquesFor,
   SETS, setById, RAID_SETS, RAID_PIECE_NAMES, jobWeaponOf, KEY_RANGE, themeById, tierOdds, rollItemLevel, itemLevelOf, ILVL_MAX, affixById,
@@ -134,7 +135,7 @@ export function rollTier(rng, ilvl) {
 }
 
 /** 접두(p) · 접미(s) 옵션 하나: 아직 없는 묶음 중에서 고르고, 티어는 아이템 레벨로 */
-function rollAffix(rng, cat, ilvl, kind, usedFams) {
+function rollAffix(rng, cat, ilvl, kind, usedFams, craft = null) {
   const fams = new Map();
   for (const a of AFFIXES) {
     if (a.kind !== kind || a.req > ilvl || !a.cats.includes(cat) || usedFams.has(a.fam)) continue;
@@ -145,13 +146,21 @@ function rollAffix(rng, cat, ilvl, kind, usedFams) {
   const famIds = [...fams.keys()];
   const fam = famIds[Math.floor(rng.next() * famIds.length)];
   const tiers = fams.get(fam);
-  const a = tiers.get(rollTier(rng, ilvl)) || tiers.get(Math.max(...tiers.keys()));
+  let tier;
+  if (craft) {
+    // 제작(craft = 운 표): 낮음 = 아이템 레벨을 낮춰 굴림 · 보통 = 드롭과 같음 · 최고 = 지금 열린 가장 높은 티어
+    const luck = rng.weighted(craft);
+    tier = luck === 'best' ? Math.min(...tiers.keys()) : rollTier(rng, luck === 'low' ? Math.max(1, ilvl - CRAFT_LOW_ILVL) : ilvl);
+  } else tier = rollTier(rng, ilvl);
+  const a = tiers.get(tier) || tiers.get(Math.max(...tiers.keys()));
   usedFams.add(fam);
-  return { k: a.k, v: rollIn(rng, a.k, a.lo, a.hi), a: kind, t: a.tier, id: a.id, n: a.name };
+  // 걸작은 티어 범위의 위쪽 절반에서
+  const lo = craft === CRAFT_MASTER_LUCK ? (a.lo + a.hi) / 2 : a.lo;
+  return { k: a.k, v: rollIn(rng, a.k, lo, a.hi), a: kind, t: a.tier, id: a.id, n: a.name };
 }
 
 /** 등급에 맞게 접두 · 접미 옵션을 붙인다 (고급 1, 희귀 1~2, 영웅 3~6) */
-function rollAffixes(rng, it, cat, rarity, { extra = 0 } = {}) {
+function rollAffixes(rng, it, cat, rarity, { extra = 0, craft = null } = {}) {
   let p = 0;
   let s = 0;
   if (rarity === 'uncommon') {
@@ -167,8 +176,8 @@ function rollAffixes(rng, it, cat, rarity, { extra = 0 } = {}) {
   const used = new Set();
   const out = [];
   const ilvl = it.ilvl || it.level;
-  for (let i = 0; i < p; i++) { const m = rollAffix(rng, cat, ilvl, 'p', used); if (m) out.push(m); }
-  for (let i = 0; i < s; i++) { const m = rollAffix(rng, cat, ilvl, 's', used); if (m) out.push(m); }
+  for (let i = 0; i < p; i++) { const m = rollAffix(rng, cat, ilvl, 'p', used, craft); if (m) out.push(m); }
+  for (let i = 0; i < s; i++) { const m = rollAffix(rng, cat, ilvl, 's', used, craft); if (m) out.push(m); }
   it.mods.push(...out);
   return out;
 }
@@ -288,6 +297,25 @@ export function raidItem(rng, { tier, level, rarity, slot, weaponPref = null, no
   return it;
 }
 
+/** 제작 전용 장비 (it.craft = 레벨 단계 1~5): 바탕은 드롭보다 낮고 옵션 티어의 폭이 넓다. 전설은 옵션 4~6개 (고유 스킬 · 유니크 옵션은 없다) */
+export function craftItem(rng, { cat, rarity, level, now = Date.now() }) {
+  const L = Math.max(1, Math.round(level));
+  const base = pickBase(rng, cat, L);
+  const it = baseItem(rng, base, L, rarity, { source: 'craft', now });
+  for (const k of ['atk', 'def', 'hp', 'luck']) if (it[k]) it[k] = Math.max(1, Math.round(it[k] * CRAFT_BASE_MULT));
+  it.ilvl = rollItemLevel(rng, L, rarity, 'craft');
+  const master = rarity !== 'common' && rng.chance(CRAFT_MASTER);
+  if (master) it.master = 1;
+  const added = rollAffixes(rng, it, cat, rarity === 'legendary' ? 'epic' : rarity, { extra: (rarity === 'legendary' ? 1 : 0) + (master && rarity !== 'legendary' ? 1 : 0), craft: master ? CRAFT_MASTER_LUCK : CRAFT_LUCK });
+  foldLocal(it, it.mods);
+  const band = bandOf(L);
+  it.craft = band.n;
+  const name = `${band.maker}의 ${CRAFT_NOUNS[cat]}`;
+  const pre = rarity === 'uncommon' || rarity === 'rare' ? added.find((m) => m.a === 'p') : null;
+  it.name = pre ? `${pre.n} ${name}` : name;
+  return it;
+}
+
 /** 전직 보상: 그 직업만의 무기 */
 export function jobWeaponItem(rng, jobId, level, { now = Date.now() } = {}) {
   const w = jobWeaponOf(jobId);
@@ -364,6 +392,7 @@ export function itemKindLabel(item) {
   if (item.set) return '세트';
   if (item.raid) return '레이드';
   if (item.jw) return '직업 무기';
+  if (item.craft) return item.master ? '제작 걸작' : '제작';
   return RARITIES[item.rarity] ? RARITIES[item.rarity].label : '';
 }
 
@@ -385,7 +414,7 @@ export function sellPrice(item) {
   const r = RARITIES[item.rarity];
   const affix = itemMods(item).filter((m) => m.a !== 'i').length;
   const named = item.uid || item.set ? 1.5 : 1;
-  return Math.round((r.sell + Math.floor(item.level * r.sell * 0.05)) * growthValueMult(item) * (1 + 0.08 * affix) * named);
+  return Math.round((r.sell + Math.floor(item.level * r.sell * 0.05)) * growthValueMult(item) * (1 + 0.08 * affix) * named * (item.craft ? 0.5 : 1));
 }
 
 /** 옵션 비교 가중치 (퍼센트 옵션 1 = 레벨에 맞는 공격력 몇) */

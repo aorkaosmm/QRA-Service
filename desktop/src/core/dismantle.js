@@ -1,29 +1,31 @@
-// 장비 분해: 필요 없는 장비를 보석 조각으로 바꾼다. (강화 · 돌파 · 각성 · 보석 합성에 쓰는 그 조각)
-// 수량은 등급 · 레벨로만 정해져서, 분해하기 전에 받을 것을 정확히 보여 줄 수 있다.
+// 장비 분해: 장비 → 장비 조각(등급 · 레벨 단계별) + 그 장비에 쓴 보석(강화 · 돌파 · 각성에 낸 보석 조각, 홈에 박은 보석).
+// 받을 것이 정해져 있어서 분해하기 전에 정확히 보여 줄 수 있다.
 import { GEM_ORDER, RARITIES, RARITY_ORDER } from './constants.js';
 import { classWeapon } from './jobs.js';
 import { itemScore, weaponTypeOf } from './items.js';
-import { enhOf } from './forge.js';
-import { socketFilled } from './sockets.js';
+import { enhOf, spentGems } from './forge.js';
+import { socketFilled, socketsOf } from './sockets.js';
+import { SHARD_BANDS, SHARD_YIELD, SHARD_YIELD_CRAFTED, bandOf } from './craft.js';
 
-/** 등급별 기본 조각 수 (Lv100 이면 두 배) */
-export const DISMANTLE_GEMS = { common: 1, uncommon: 2, rare: 5, epic: 15, legendary: 50 };
-/** 부위별로 나오는 보석 두 가지 (앞의 것이 강화 보석이고, 홀수면 하나 더) */
-export const DISMANTLE_COLORS = { weapon: ['ruby', 'amber'], helmet: ['topaz', 'amethyst'], armor: ['emerald', 'amber'], cape: ['sapphire', 'amethyst'] };
-
-/** 이 장비를 분해하면 나오는 보석 조각 { 색: 개수 } */
-export function dismantleYield(item) {
-  const n = Math.max(1, Math.round(DISMANTLE_GEMS[item.rarity] * (1 + Math.max(1, item.level || 1) / 100)));
-  const [a, b] = DISMANTLE_COLORS[item.slot];
-  const out = { [a]: Math.ceil(n / 2) };
-  if (n > 1) out[b] = Math.floor(n / 2);
-  return out;
-}
-
+/**
+ * 장비들을 분해하면 받는 것
+ * @returns {{ shards: [{ rarity, band, n }], gems: { 색: 조각 수 }, stones: [{ color, tier, n }] }}
+ */
 export function dismantleTotal(items) {
-  const sum = {};
-  for (const it of items) for (const [g, n] of Object.entries(dismantleYield(it))) sum[g] = (sum[g] || 0) + n;
-  return Object.fromEntries(GEM_ORDER.filter((g) => sum[g]).map((g) => [g, sum[g]]));
+  const sh = {};
+  const gems = {};
+  const st = {};
+  for (const it of items) {
+    const k = `${it.rarity}|${bandOf(it.level).n}`;
+    sh[k] = (sh[k] || 0) + (it.craft ? SHARD_YIELD_CRAFTED : SHARD_YIELD);
+    for (const [g, n] of Object.entries(spentGems(it))) gems[g] = (gems[g] || 0) + n;
+    for (const x of socketsOf(it)) if (x && x.t === 'gem') st[`${x.color}|${x.tier}`] = (st[`${x.color}|${x.tier}`] || 0) + 1;
+  }
+  return {
+    shards: RARITY_ORDER.flatMap((r) => SHARD_BANDS.filter((b) => sh[`${r}|${b.n}`]).map((b) => ({ rarity: r, band: b.n, n: sh[`${r}|${b.n}`] }))),
+    gems: Object.fromEntries(GEM_ORDER.filter((g) => gems[g]).map((g) => [g, gems[g]])),
+    stones: Object.entries(st).map(([k, n]) => ({ color: k.split('|')[0], tier: Number(k.split('|')[1]), n })),
+  };
 }
 
 /** 공들인 장비인가: 강화 · 돌파 · 각성 · 잠재능력 · 박힌 룬/보석 (한꺼번에 분해할 때는 뺀다) */
