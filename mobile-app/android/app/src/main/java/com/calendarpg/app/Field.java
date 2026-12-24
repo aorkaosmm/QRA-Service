@@ -101,7 +101,10 @@ final class Field {
         /** 체형 높이(입 · 손 위치) · 투사체 색 · 대표 색 · 밝은 색 (0 이면 슬라임 색) */
         int archH = 12, projColor = Color.WHITE, main, light;
         boolean walking, crown, horns, summoned;
+        /** 쓰는 스킬 · 순서대로 쓸 스킬들 · 다음 순서 · 오라 빛깔 (battle.js 의 skill · skills · skillN · tint) */
         BossSkill skill;
+        BossSkill[] skills = new BossSkill[0];
+        int skillN, tint = 0xffff4d6d;
         BossCast cast;
         /** 스킬이 알아보는 번호 · 상태 이상 (battle.js 의 uid · freshStatus) */
         int uid;
@@ -127,9 +130,13 @@ final class Field {
         }
     }
 
-    /** 단계 보스의 스킬 (field-stages.js 의 boss.skill) */
+    /** 단계 보스의 스킬 (field-stages.js 의 boss.skills) */
     static final class BossSkill {
-        String kind = "nova", name = "", obj = "", monster = "";
+        String kind = "nova", name = "", obj = "";
+        /** 소환할 몬스터 · 소환 빛 [종류, 생김새] · 뛰어오르기 · 연속 공격 */
+        String[] monsters = new String[0], fx = {"ring", ""};
+        boolean hop;
+        BossHit[] hits = new BossHit[0];
         int color = Color.WHITE, count = 1;
         float cd = 8, tele = 1, mult = 1, radius = 10, spread, dur = 1, tick = 0.5f, speed = 40, width = 10, step = 10, interval = 0.1f, height = 12;
 
@@ -139,7 +146,19 @@ final class Field {
             k.kind = o.optString("kind", k.kind);
             k.name = o.optString("name", "");
             k.obj = o.optString("obj", "");
-            k.monster = o.optString("monster", "");
+            k.hop = o.optBoolean("hop");
+            JSONArray ms = o.optJSONArray("monsters");
+            if (ms != null) { k.monsters = new String[ms.length()]; for (int i = 0; i < ms.length(); i++) k.monsters[i] = ms.optString(i); }
+            JSONArray fx = o.optJSONArray("fx");
+            if (fx != null) k.fx = new String[]{fx.optString(0, "ring"), fx.optString(1, "")};
+            JSONArray hs = o.optJSONArray("hits");
+            if (hs != null) {
+                k.hits = new BossHit[hs.length()];
+                for (int i = 0; i < hs.length(); i++) {
+                    JSONArray q = hs.optJSONArray(i);
+                    k.hits[i] = new BossHit(q.optString(0), (float) q.optDouble(1), (float) q.optDouble(2), (float) q.optDouble(3), (float) q.optDouble(4), q.optString(5, ""));
+                }
+            }
             k.color = SkillFx.hex(o.optString("color", ""), Color.WHITE);
             k.count = Math.max(1, o.optInt("count", 1));
             k.cd = (float) o.optDouble("cd", k.cd);
@@ -158,13 +177,23 @@ final class Field {
         }
     }
 
+    /** 빛나는 범위 공격 하나: 종류 · 터지는 때 · 자리(a = -1 이면 용사 자리 ±b) · 예고 · 생김새 */
+    static final class BossHit {
+        final String k, shape;
+        final float at, a, b, tele;
+
+        BossHit(String k, float at, float a, float b, float tele, String shape) {
+            this.k = k; this.at = at; this.a = a; this.b = b; this.tele = tele; this.shape = shape;
+        }
+    }
+
     /** 단계 몬스터 · 보스 정의 (field-sync.js 의 monForField) */
     static final class MonDef {
         String id = "", name = "", arch = "slime", move = "hop", role = "melee", proj = "";
         int h = 12, projColor = Color.WHITE, main = Color.WHITE, light = Color.WHITE;
         float hp = 10, atk = 1, def, speed = 1, range, shotCd;
         boolean crown, horns;
-        BossSkill skill;
+        BossSkill[] skills = new BossSkill[0];
 
         static MonDef parse(JSONObject o) {
             if (o == null) return null;
@@ -188,7 +217,12 @@ final class Field {
             m.crown = o.optBoolean("crown");
             m.horns = o.optBoolean("horns");
             JSONObject sk = o.optJSONObject("skill");
-            if (sk != null) m.skill = BossSkill.parse(sk);
+            if (sk != null) m.skills = new BossSkill[]{BossSkill.parse(sk)}; // 예전 앱이 저장해 둔 정보
+            JSONArray ks = o.optJSONArray("skills");
+            if (ks != null && ks.length() > 0) {
+                m.skills = new BossSkill[ks.length()];
+                for (int i = 0; i < ks.length(); i++) m.skills[i] = BossSkill.parse(ks.optJSONObject(i));
+            }
             return m;
         }
     }
@@ -200,7 +234,7 @@ final class Field {
         boolean locked;
         String name = "";
         MonDef[] monsters = new MonDef[0];
-        MonDef boss, summon;
+        MonDef boss;
         /** 배경: 풀 · 밝은 풀 · 어두운 풀 · 가까운 언덕 · 먼 언덕 (n… = 밤, 0 이면 낮 색을 어둡게) */
         int grass, light, dark, hill, far, nGrass, nLight, nDark, nHill, nFar;
         final java.util.Map<String, ProjDef> projs = new java.util.HashMap<>();
@@ -221,7 +255,6 @@ final class Field {
             if (ms != null) for (int i = 0; i < ms.length(); i++) { MonDef m = MonDef.parse(ms.optJSONObject(i)); if (m != null) list.add(m); }
             st.monsters = list.toArray(new MonDef[0]);
             st.boss = MonDef.parse(o.optJSONObject("boss"));
-            st.summon = MonDef.parse(o.optJSONObject("summon"));
             JSONObject th = o.optJSONObject("theme");
             if (th != null) {
                 st.grass = SkillFx.hex(th.optString("grass", ""), 0);
@@ -264,12 +297,16 @@ final class Field {
         boolean trail, dead;
     }
 
-    /** 보스 스킬 효과: nova 폭발 · drop 바위/운석 · glob 독액 덩이 · pool 독 웅덩이 · tornado 회오리 · spike 가시 · bolt 낙뢰 · beam 광선 · rise 소환 빛 */
+    /** 보스 스킬 효과: nova 폭발 · drop 바위/운석 · glob 독액 덩이 · pool 독 웅덩이 · tornado 회오리 · spike 가시 · bolt 낙뢰 · beam 광선 · rise 소환 빛 · hit 빛나는 범위 공격(BossFx) */
     static final class Hazard {
         String kind = "", obj = "";
         float x, y, x0, y0, tx, t, life, delay, r, hitT = -1, T = 1, dur, tick = 0.5f, tickT, speed, w, hgt, seed, atk, mult = 1;
         int color = Color.WHITE, dir = 1;
         boolean done, dead;
+        String k = "", shape = "";
+        float at, tele, bx, by, x1;
+        int n;
+        boolean heavy;
     }
 
     static final class Coin {
@@ -993,7 +1030,7 @@ final class Field {
         mobShots.clear();
         shake = Math.max(shake, 8);
         flash = 0.5f;
-        flashColor = s.skill != null ? s.skill.color : 0xffffe9a8;
+        flashColor = s.tint;
         burst(s.x, s.y + 10, 0xffffd447, 26, 110, 140, 0.9f, 2);
         sparkle(s.x, 6, 0xffffd447, 24);
         addText("BOSS DOWN!", s.x, s.y + 34, 0xffffd447, 2, 8, 2.2f, 0);
@@ -2142,7 +2179,10 @@ final class Field {
         m.light = d.light;
         m.x = fromLeft ? b[0] - 30 : b[1] + 30;
         m.face = fromLeft ? 1 : -1;
-        m.skill = d.skill != null ? d.skill : new BossSkill();
+        m.skills = d.skills.length > 0 ? d.skills : new BossSkill[]{new BossSkill()};
+        m.skill = m.skills[0];
+        m.skillN = 0;
+        m.tint = m.skill.color;
         m.crown = d.crown;
         m.horns = d.horns;
         m.skillT = BOSS_FIRST;
@@ -2152,6 +2192,26 @@ final class Field {
         shake = Math.max(shake, 5);
         addText("BOSS!", clamp(fromLeft ? b[0] + 24 : b[1] - 24, 20, W - 20), 30, 0xffff4d6d, 2, 22, 1.6f, 0);
         return m;
+    }
+
+    /** 스킬을 쓰고 제자리에 멈춰 있는 시간: 연속 공격은 마지막 공격이 터질 때까지 */
+    static float bossHold(BossSkill sk) {
+        return sk.hits.length > 0 ? sk.hits[sk.hits.length - 1].at + 0.2f : BOSS_RECOVER;
+    }
+
+    /** 다음 스킬 (고유 1 → 고유 2 → 소환). 부른 몬스터가 아직 남아 있으면 소환은 건너뛴다 */
+    private BossSkill nextBossSkill(Slime s) {
+        BossSkill sk = s.skills[s.skillN % s.skills.length];
+        if ("summon".equals(sk.kind)) {
+            int left = 0;
+            for (Slime m : slimes) if (m.summoned && !m.dead) left++;
+            if (left >= sk.count) {
+                s.skillN++;
+                sk = s.skills[s.skillN % s.skills.length];
+            }
+        }
+        s.skillN++;
+        return sk;
     }
 
     /** 보스: 재사용 대기 → 예고(힘 모으기 · 맞을 자리 표시) → 발동 → 잠깐 멈춤. 스킬 중이면 true */
@@ -2172,7 +2232,7 @@ final class Field {
                 return true;
             }
             if ("charge".equals(sk.kind) && !c.done) { chargeStep(s, c, dt); return true; }
-            if (c.t >= BOSS_RECOVER) {
+            if (c.t >= bossHold(sk)) {
                 s.cast = null;
                 s.skillT = sk.cd;
                 return false;
@@ -2191,7 +2251,8 @@ final class Field {
     /** 스킬 예고: 용사 쪽을 보고 힘을 모은다. 떨어질 자리 · 소환 자리는 지금 정한다 */
     private void bossTele(Slime s) {
         Hero h = hero;
-        BossSkill sk = s.skill;
+        BossSkill sk = nextBossSkill(s);
+        s.skill = sk;
         float[] b = bounds();
         int dir = (int) Math.signum(h.x - s.x);
         if (dir == 0) dir = s.face != 0 ? s.face : 1;
@@ -2205,7 +2266,7 @@ final class Field {
             for (int i = 0; i < n; i++) c.spots[i] = clamp(h.x + (i - (n - 1) / 2f) * sk.spread + rand(-3, 3), b[0], b[1]);
         } else if ("summon".equals(sk.kind)) {
             c.spots = new float[n];
-            for (int i = 0; i < n; i++) c.spots[i] = clamp(s.x + (i % 2 == 1 ? 1 : -1) * (16 + 8 * (i / 2)), b[0], b[1]);
+            for (int i = 0; i < n; i++) c.spots[i] = clamp(s.x + (i % 2 == 1 ? -1 : 1) * dir * (22 + 16 * (i / 2)), b[0], b[1]);
         }
         s.cast = c;
         // 스킬 이름은 보스 이름표(체력바 위) 보다 한 줄 위에
@@ -2269,7 +2330,15 @@ final class Field {
                 }
                 break;
             case "summon":
-                for (float x : c.spots) summonMob(sk.monster, x, sk.color);
+                for (int i = 0; i < c.spots.length && sk.monsters.length > 0; i++) {
+                    float x = c.spots[i];
+                    hazards.add(bossHazard(s, sk, new BossHit(sk.fx[0], 0.3f, s.x - x - 10, s.x - x + 10, 0.3f, sk.fx[1]), i, -1));
+                    summonMob(sk.monsters[i % sk.monsters.length], x, sk.color);
+                }
+                break;
+            case "combo":
+                for (int i = 0; i < sk.hits.length; i++) hazards.add(bossHazard(s, sk, sk.hits[i], i, c.dir));
+                if (sk.hop && !"fly".equals(s.move)) { s.vy = 130; s.onGround = false; }
                 break;
             case "bolt":
                 for (int i = 0; i < c.spots.length; i++) {
@@ -2287,6 +2356,19 @@ final class Field {
             }
             default:
         }
+    }
+
+    /** 빛나는 범위 공격 하나. 자리는 '보스가 오른쪽, 용사가 왼쪽'으로 계산하고 dir > 0 이면 보스를 축으로 뒤집어 그린다 (battle.js bossHazard) */
+    private Hazard bossHazard(Slime s, BossSkill sk, BossHit e, int n, int dir) {
+        Hazard z = hazard("hit", s, sk);
+        float hx = dir > 0 ? 2 * s.x - hero.x : hero.x;
+        boolean aim = e.a == -1 && sk.hits.length > 0;
+        z.k = e.k; z.shape = e.shape; z.at = e.at; z.tele = e.tele; z.n = n; z.dir = dir;
+        z.bx = s.x; z.by = s.y + 14;
+        z.x0 = aim ? hx - e.b : s.x - e.b;
+        z.x1 = aim ? hx + e.b : s.x - e.a;
+        z.heavy = sk.hits.length > 0 && n == sk.hits.length - 1;
+        return z;
     }
 
     /** 돌진: 용사 쪽으로 정해진 거리만큼 (벽에 닿으면 멈춤), 부딪히면 크게 튕겨 나간다 */
@@ -2315,8 +2397,8 @@ final class Field {
 
     /** 부하 소환 (리치의 해골 병사 등). 몬스터가 너무 많으면 건너뛴다 */
     private void summonMob(String id, float x, int color) {
-        MonDef d = stage == null ? null : stage.summon != null && stage.summon.id.equals(id) ? stage.summon : null;
-        if (d == null && stage != null) for (MonDef m : stage.monsters) if (m.id.equals(id)) d = m;
+        MonDef d = null;
+        if (stage != null) for (MonDef m : stage.monsters) if (m.id.equals(id)) d = m;
         if (d == null) return;
         int alive = 0;
         for (Slime m : slimes) if (!m.dead) alive++;
@@ -2348,6 +2430,17 @@ final class Field {
                 case "nova":
                 case "rise":
                     if (z.t >= z.life) z.dead = true;
+                    break;
+                case "hit":
+                    if (!z.done && z.t >= z.at) {
+                        z.done = true;
+                        if (z.mult > 0) {
+                            shake = Math.max(shake, z.heavy ? 4 : 2);
+                            float hx = z.dir > 0 ? 2 * z.bx - h.x : h.x;
+                            if (canHurtHero(false) && hx >= z.x0 - 2 && hx <= z.x1 + 2) hurtHero(z.atk, z.mult, z.bx, z.heavy, !z.heavy, false, 0, null);
+                        }
+                    }
+                    if (z.t >= z.at + 1.8f) z.dead = true;
                     break;
                 case "drop": {
                     if (z.hitT >= 0) {

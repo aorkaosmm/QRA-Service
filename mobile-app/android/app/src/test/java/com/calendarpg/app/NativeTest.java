@@ -1768,8 +1768,8 @@ public class NativeTest {
     }
 
     @Test
-    public void everyStageBossCastsItsSkill() throws Exception {
-        String[] kinds = {"nova", "charge", "drop", "pool", "tornado", "spikes", "drop", "summon", "bolt", "beam"};
+    public void everyStageBossCyclesItsThreeSkills() throws Exception {
+        String[] kinds = {"nova", "charge", "drop", "pool", "tornado", "spikes", "drop", "combo", "bolt", "beam"};
         for (int n = 1; n <= 10; n++) {
             Field.reset();
             Store.prefs(ctx).edit().clear().commit();
@@ -1780,6 +1780,7 @@ public class NativeTest {
             Field.Slime b = f.boss;
             b.hp = b.maxHp = 1e9f;
             assertEquals(kinds[n - 1], b.skill.kind);
+            assertEquals("고유 2개 + 소환", 3, b.skills.length);
             assertTrue(n + "단계 보스 입장", runUntil(f, 15000, () -> b.entered));
             b.skillT = 0;
             assertTrue(n + "단계 예고", runUntil(f, 3000, () -> b.cast != null && "tele".equals(b.cast.phase) && b.cast.t > 0.4f));
@@ -1789,13 +1790,8 @@ public class NativeTest {
             save(render(f, FieldRenderer.STRIP, 1080, 294), String.format(Locale.ROOT, "field-stage%02d-tele.png", n));
             assertTrue(n + "단계 발동", runUntil(f, 3000, () -> b.cast != null && "act".equals(b.cast.phase)));
             String k = kinds[n - 1];
-            if ("summon".equals(k)) {
-                run(f, 100);
-                int minions = 0;
-                for (Field.Slime s : f.slimes) if (s.summoned) minions++;
-                assertEquals("해골 병사 2마리", 2, minions);
-            } else if (!"charge".equals(k)) {
-                String hz = "pool".equals(k) ? "glob" : "spikes".equals(k) ? "spike" : k;
+            if (!"charge".equals(k)) {
+                String hz = "pool".equals(k) ? "glob" : "spikes".equals(k) ? "spike" : "combo".equals(k) ? "hit" : k;
                 boolean has = false;
                 for (Field.Hazard z : f.hazards) has |= hz.equals(z.kind);
                 assertTrue(n + "단계 효과 " + hz, has);
@@ -1804,6 +1800,30 @@ public class NativeTest {
             run(f, wait);
             save(render(f, FieldRenderer.STRIP, 1080, 294), String.format(Locale.ROOT, "field-stage%02d-act.png", n));
             if (n == 10) save(render(f, FieldRenderer.WALLPAPER, 1080, 2400), "field-stage10-wallpaper.png");
+            // 두 번째: 빛나는 연속 공격 → 세 번째: 이 사냥터 몬스터 소환
+            for (int i = 1; i <= 2; i++) {
+                f.maxHp = 1000000000;
+                f.hero.hp = f.maxHp;
+                assertTrue(n + "단계 스킬 끝", runUntil(f, 6000, () -> b.cast == null));
+                b.skillT = 0;
+                assertTrue(n + "단계 스킬 " + (i + 1), runUntil(f, 5000, () -> b.cast != null && "act".equals(b.cast.phase)));
+                assertEquals(i == 1 ? "combo" : "summon", b.skill.kind);
+                assertEquals(b.skills[i], b.skill);
+                boolean lit = false;
+                for (Field.Hazard z : f.hazards) lit |= "hit".equals(z.kind);
+                assertTrue("빛나는 범위", lit);
+                run(f, i == 1 ? 1000 : 400);
+                save(render(f, FieldRenderer.STRIP, 1080, 294), String.format(Locale.ROOT, "field-stage%02d-skill%d.png", n, i + 1));
+            }
+            int minions = 0;
+            for (Field.Slime s : f.slimes) {
+                if (!s.summoned) continue;
+                minions++;
+                boolean own = false;
+                for (Field.MonDef d : f.stage.monsters) own |= d.id.equals(s.color);
+                assertTrue("이 사냥터 몬스터", own);
+            }
+            assertTrue(n + "단계 소환 " + minions, minions >= 1);
         }
     }
 

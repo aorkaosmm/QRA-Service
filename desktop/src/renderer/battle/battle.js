@@ -659,7 +659,7 @@ function bossDefeated(s) {
   game.mobShots = [];
   game.shake = Math.max(game.shake, 8);
   game.flash = 0.5;
-  game.flashColor = (s.skill && s.skill.color) || '#ffe9a8';
+  game.flashColor = s.tint || '#ffe9a8';
   burst(s.x, s.y + 10, '#ffd447', 26, { speed: 110, up: 140, life: 0.9, size: 2 });
   sparkle(s.x, 6, '#ffd447', 24);
   addText('BOSS DOWN!', s.x, s.y + 34, '#ffd447', 2, { life: 2.2, vy: 8 });
@@ -1589,7 +1589,10 @@ function spawnBoss() {
     color: b.id, arch: b.arch, role: 'boss', kind: 'boss', size: 2, name: b.name,
     hp: b.hp, atk: b.atk, def: b.def, speed: 1, x: fromLeft ? bx0 - 30 : bx1 + 30, face: fromLeft ? 1 : -1,
   });
-  m.skill = b.skill;
+  m.skills = b.skills;
+  m.skill = b.skills[0];
+  m.skillN = 0;
+  m.tint = b.skill.color; // 오라 · 체력바 빛깔 (쓰는 스킬이 바뀌어도 그대로)
   m.crown = Boolean(b.crown);
   m.horns = Boolean(b.horns);
   m.skillT = BOSS_FIRST;
@@ -1599,6 +1602,20 @@ function spawnBoss() {
   game.shake = Math.max(game.shake, 5);
   addText('BOSS!', clamp(fromLeft ? bx0 + 24 : bx1 - 24, 20, W - 20), 30, '#ff4d6d', 2, { life: 1.6 });
   return m;
+}
+
+/** 스킬을 쓰고 제자리에 멈춰 있는 시간: 연속 공격은 마지막 공격이 터질 때까지 */
+const bossHold = (sk) => (sk.hits ? sk.hits[sk.hits.length - 1][1] + 0.2 : BOSS_RECOVER);
+
+/** 다음 스킬 (고유 1 → 고유 2 → 소환). 부른 몬스터가 아직 남아 있으면 소환은 건너뛴다 */
+function nextBossSkill(s) {
+  let sk = s.skills[s.skillN % s.skills.length];
+  if (sk.kind === 'summon' && game.slimes.filter((m) => m.summoned && !m.dead).length >= sk.count) {
+    s.skillN += 1;
+    sk = s.skills[s.skillN % s.skills.length];
+  }
+  s.skillN += 1;
+  return sk;
 }
 
 /** 보스: 재사용 대기 → 예고(힘 모으기 · 맞을 자리 표시) → 발동 → 잠깐 멈춤. 스킬 중이면 true */
@@ -1618,7 +1635,7 @@ function bossLogic(s, dt, active) {
       return true;
     }
     if (sk.kind === 'charge' && !c.done) { chargeStep(s, c, dt); return true; }
-    if (c.t >= BOSS_RECOVER) {
+    if (c.t >= bossHold(sk)) {
       s.cast = null;
       s.skillT = sk.cd;
       return false;
@@ -1637,7 +1654,8 @@ function bossLogic(s, dt, active) {
 /** 스킬 예고: 용사 쪽을 보고 힘을 모은다. 떨어질 자리 · 소환 자리는 지금 정한다 */
 function bossTele(s) {
   const h = game.hero;
-  const sk = s.skill;
+  const sk = nextBossSkill(s);
+  s.skill = sk;
   const [bx0, bx1] = bounds();
   const dir = Math.sign(h.x - s.x) || s.face || 1;
   s.face = dir;
@@ -1647,7 +1665,7 @@ function bossTele(s) {
   if (sk.kind === 'drop' || sk.kind === 'bolt' || sk.kind === 'pool') {
     for (let i = 0; i < n; i++) c.spots.push(clamp(h.x + (i - (n - 1) / 2) * (sk.spread || 0) + rand(-3, 3), bx0, bx1));
   } else if (sk.kind === 'summon') {
-    for (let i = 0; i < n; i++) c.spots.push(clamp(s.x + (i % 2 ? 1 : -1) * (16 + 8 * Math.floor(i / 2)), bx0, bx1));
+    for (let i = 0; i < n; i++) c.spots.push(clamp(s.x + (i % 2 ? -1 : 1) * dir * (22 + 16 * Math.floor(i / 2)), bx0, bx1));
   }
   s.cast = c;
   // 스킬 이름은 보스 이름표(체력바 위) 보다 한 줄 위에
@@ -1687,7 +1705,14 @@ function bossAct(s, c) {
       for (let i = 0; i < sk.count; i++) game.hazards.push({ ...base, kind: 'spike', x: s.x + c.dir * (12 + i * sk.step), delay: i * sk.interval, r: sk.radius, done: false });
       break;
     case 'summon':
-      for (const x of c.spots) summonMob(sk.monster, x, sk.color);
+      c.spots.forEach((x, i) => {
+        game.hazards.push(bossHazard(s, c, sk, [sk.fx[0], 0.3, s.x - x - 10, s.x - x + 10, 0.3, sk.fx[1]], i, -1));
+        summonMob(sk.monsters[i % sk.monsters.length], x, sk.color);
+      });
+      break;
+    case 'combo':
+      sk.hits.forEach((hit, i) => game.hazards.push(bossHazard(s, c, sk, hit, i, c.dir)));
+      if (sk.hop && s.move !== 'fly') { s.vy = 130; s.onGround = false; }
       break;
     case 'bolt':
       c.spots.forEach((x, i) => game.hazards.push({ ...base, kind: 'bolt', x, delay: i * 0.12, r: sk.radius, done: false, seed: rand(0, 100) }));
@@ -1699,6 +1724,19 @@ function bossAct(s, c) {
     default:
   }
   sfx('hit');
+}
+
+/**
+ * 빛나는 범위 공격 하나 (그림 = bossfx.js bossHit). bossHit 은 '보스가 오른쪽, 용사가 왼쪽'으로 그리므로
+ * 자리는 그 방향으로 계산하고, 보스가 오른쪽을 보면(dir > 0) 보스를 축으로 뒤집는다
+ */
+function bossHazard(s, c, sk, [k, at, a, b, tele, shape], n, dir) {
+  const hx = dir > 0 ? 2 * s.x - game.hero.x : game.hero.x;
+  const aim = a === -1 && Boolean(sk.hits);
+  return {
+    kind: 'hit', k, shape, at, tele, n, dir, bx: s.x, by: s.y + 14, color: sk.color, atk: s.atk, mult: sk.mult, t: 0, done: false,
+    x0: aim ? hx - b : s.x - b, x1: aim ? hx + b : s.x - a, heavy: sk.hits ? n === sk.hits.length - 1 : false,
+  };
 }
 
 /** 돌진: 용사 쪽으로 정해진 거리만큼 (벽에 닿으면 멈춤), 부딪히면 크게 튕겨 나간다 */
@@ -1746,6 +1784,17 @@ function updateHazards(dt) {
       case 'nova':
       case 'rise':
         if (z.t >= z.life) z.dead = true;
+        break;
+      case 'hit':
+        if (!z.done && z.t >= z.at) {
+          z.done = true;
+          if (z.mult > 0) {
+            game.shake = Math.max(game.shake, z.heavy ? 4 : 2);
+            const hx = z.dir > 0 ? 2 * z.bx - h.x : h.x;
+            if (canHurtHero() && hx >= z.x0 - 2 && hx <= z.x1 + 2) hurtHero({ atk: z.atk, mult: z.mult, x: z.bx, heavy: z.heavy, ranged: !z.heavy });
+          }
+        }
+        if (z.t >= z.at + 1.8) z.dead = true;
         break;
       case 'drop': {
         if (z.hitT >= 0) {
@@ -1835,6 +1884,16 @@ function updateHazards(dt) {
   game.hazards = game.hazards.filter((z) => !z.dead).concat(added);
 }
 
+/** 단계 보스의 빛나는 범위 공격 (레이드 보스와 같은 그림, 오른쪽을 보면 뒤집어서) */
+function drawBossHazard(z) {
+  const flip = z.dir > 0;
+  bossHit({
+    px: (x, y, w, h, c, a) => LIGHT.px(flip ? 2 * z.bx - x - w : x, y, w, h, c, a),
+    glow: (x, y, r, c, a) => LIGHT.glow(flip ? 2 * z.bx - x : x, y, r, c, a),
+    tint: () => z.color,
+  }, z.k, z.shape, z.x0, z.x1, H - 2, 4, z.bx - 8, H - z.by, z.t, z.at, z.tele, z.n);
+}
+
 /** 단계 몬스터 · 보스 스킬 그리기 (예고 · 효과 · 투사체 · 원거리 몬스터 힘 모으기) */
 function drawStageFx() {
   for (const s of game.slimes) {
@@ -1845,7 +1904,7 @@ function drawStageFx() {
       G.glow(m.x, m.y, 3 + 4 * (1 - s.aimT / AIM_TIME), s.projColor, 0.55);
     }
   }
-  for (const z of game.hazards) SF.drawHazard(z, G, W);
+  for (const z of game.hazards) if (z.kind === 'hit') drawBossHazard(z); else SF.drawHazard(z, G, W);
   for (const sh of game.mobShots) SF.drawMobShot(sh, G);
 }
 
@@ -2089,7 +2148,7 @@ function drawBar(x, y, w, ratio, color, h = 1) {
 /** 몬스터 그림 고르기: 통통 뛰는 체형은 납작 · 늘어남, 걷기 · 날기는 두 그림을 번갈아, 쏘거나 스킬을 쓸 때는 공격 그림 */
 function mobFrame(s) {
   const A = MONSTER_ARCHS[s.arch] || MONSTER_ARCHS.slime;
-  const casting = Boolean(s.cast) && (s.cast.phase === 'tele' || (s.skill.kind !== 'charge' && s.cast.t < BOSS_RECOVER));
+  const casting = Boolean(s.cast) && (s.cast.phase === 'tele' || (s.skill.kind !== 'charge' && s.cast.t < bossHold(s.skill)));
   if (s.move === 'hop') {
     if (s.flash > 0 && A.frames.hurt) return 'hurt';
     if (s.aimT > 0 || casting) return 'atk';
@@ -2120,7 +2179,7 @@ function drawMob(s) {
   const x0 = Math.round(s.x - w / 2);
   const y0 = H - hh - Math.round(s.y);
   const aura = s.kind === 'boss' && !s.dead && s.skill ? STAGE_AURAS[game.stage.n - 1] : null;
-  const lit = (front) => aura && bossAura(LIGHT, s.x, y0 + hh / 2, H - 2, 32, game.time, aura, s.skill.color, '#fff3d0', front);
+  const lit = (front) => aura && bossAura(LIGHT, s.x, y0 + hh / 2, H - 2, 32, game.time, aura, s.tint, '#fff3d0', front);
   lit(false);
   if (s.dead) ctx.globalAlpha = Math.max(0, 1 - s.deadT / 0.25);
   ctx.drawImage(spr, x0, y0, w, hh);
@@ -2144,7 +2203,7 @@ function drawMob(s) {
   if (s.kind === 'boss') {
     // 보스 체력바 + 이름 (머리 위)
     const by = y0 - 5;
-    drawBar(s.x, by, 30, s.hp / s.maxHp, (s.skill && s.skill.color) || '#ff4d6d', 2);
+    drawBar(s.x, by, 30, s.hp / s.maxHp, s.tint || '#ff4d6d', 2);
     game.signs.push({ text: s.name, x: s.x, y: H - by + 3, color: '#ffe9a8', px: 9, stroke: true });
   } else if (game.time - s.lastHurt < 4 && s.hp < s.maxHp) {
     drawBar(s.x, y0 - 3, 10 * s.size, s.hp / s.maxHp, '#ff6d6d');

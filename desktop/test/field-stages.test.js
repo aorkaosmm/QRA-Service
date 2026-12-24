@@ -5,7 +5,7 @@ import { setAdminEnabled, createInitialState, applyAction, migrate } from '../sr
 setAdminEnabled(true);
 import {
   FIELD_STAGES, FIELD_MAX_STAGE, FIELD_KILL_TARGET, FIELD_TUNING, MONSTER_PROJ, BOSS_SKILL_KINDS,
-  fieldStage, fieldProgress, xpPerKill, monsterById,
+  fieldStage, fieldProgress, xpPerKill,
 } from '../src/core/field-stages.js';
 import { fieldRate, ACCRUE_MAX_MIN } from '../src/core/engine.js';
 import { killsPerMinuteByDamage, skillTargets } from '../src/core/idle-hunt.js';
@@ -38,6 +38,7 @@ test('10단계 · 단계마다 근거리 2 · 원거리 1 몬스터와 고유 �
   const ids = new Set();
   const skillIds = new Set();
   const skillKinds = new Set();
+  const combos = new Set();
   FIELD_STAGES.forEach((st, i) => {
     assert.equal(st.n, i + 1);
     assert.ok(st.name && st.desc && st.theme && st.theme.grass);
@@ -58,12 +59,24 @@ test('10단계 · 단계마다 근거리 2 · 원거리 1 몬스터와 고유 �
     const b = st.boss;
     assert.ok(b.name && MONSTER_ARCHS[b.arch] && MONSTER_PALETTES[b.id], `${st.name} 보스`);
     assert.ok(b.hp > st.monsters[0].hp * 20, '보스 체력은 몬스터보다 훨씬 많다');
-    assert.ok(b.skill && b.skill.name && b.skill.desc && BOSS_SKILL_KINDS[b.skill.kind], `${b.name} 스킬`);
-    assert.ok(!skillIds.has(b.skill.id));
-    skillIds.add(b.skill.id);
+    assert.equal(b.skills.length, 3, '고유 스킬 2개 + 소환');
+    assert.equal(b.skill, b.skills[0]);
+    for (const k of b.skills) {
+      assert.ok(k.name && k.desc && BOSS_SKILL_KINDS[k.kind], `${b.name} 스킬`);
+      assert.ok(!skillIds.has(k.id), k.id);
+      skillIds.add(k.id);
+      assert.ok(k.cd >= 6 && k.tele > 0.5, '스킬은 예고 뒤에 몇 초마다');
+      if (k.kind === 'combo') {
+        assert.ok(!combos.has(JSON.stringify(k.hits)), `${k.name}: 보스마다 다른 공격`);
+        combos.add(JSON.stringify(k.hits));
+        for (const [i, h] of k.hits.entries()) assert.ok(h.length === 6 && (i === 0 || h[1] > k.hits[i - 1][1]), `${k.name} 순서`);
+      }
+    }
     skillKinds.add(b.skill.kind);
-    assert.ok(b.skill.cd >= 6 && b.skill.tele > 0.5, '스킬은 예고 뒤에 몇 초마다');
-    if (b.skill.kind === 'summon') assert.ok(monsterById(b.skill.monster), '소환하는 몬스터가 있다');
+    const call = b.skills[2];
+    assert.equal(call.kind, 'summon');
+    assert.equal(call.monsters.length, call.count);
+    for (const id of call.monsters) assert.ok(st.monsters.some((m) => m.id === id), `${b.name}: 이 사냥터 몬스터만 소환 (${id})`);
   });
   assert.ok(skillKinds.size >= 9, '보스 스킬은 거의 모두 다른 모양');
 });
@@ -271,12 +284,15 @@ test('단계 보스: 처치 수를 채운 뒤에만, 쓰러뜨리면 보상 상�
   assert.equal(r.state.field.stage, 10);
   assert.equal(r.state.field.kills, 0);
   assert.equal(r.events.find((e) => e.type === 'fieldStage').final, true);
-  // 방치 중: 목표를 채웠고 보스를 2분 안에 잡을 만큼 세면 자동으로 다음 단계
+  // 방치 중: 목표를 채우면 보스가 나타나고, 쓰러뜨리는 데 걸리는 시간이 지나야 다음 단계
   const u = fresh();
   u.inventory.forEach((x) => { x.enh = { lv: 30, fails: 0, breaks: 3, awaken: 3 }; });
   u.field.kills = FIELD_KILL_TARGET - 1;
   u.hero.level = 3000; // 공격력 약 6,000
-  const w = act(u, 'system/tick', {}, NOW + 2 * MIN);
+  const w0 = act(u, 'system/tick', {}, NOW + 2 * MIN);
+  assert.equal(w0.state.field.stage, 1, '나타나자마자 이기지는 않는다');
+  const w = act(w0.state, 'system/tick', {}, NOW + 5 * MIN);
+  assert.equal(w.state.field.bossAt, undefined);
   assert.ok(w.state.field.stage >= 2, `자동 처치 ${w.state.field.stage}`);
   void RARITY_ORDER;
   void heroStats;

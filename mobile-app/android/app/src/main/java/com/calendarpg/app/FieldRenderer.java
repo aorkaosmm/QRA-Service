@@ -527,6 +527,36 @@ final class FieldRenderer {
         painter.cv = null;
     }
 
+    /** 보스를 축으로 좌우를 뒤집어 그리는 붓 (단계 보스가 오른쪽을 볼 때) */
+    private final class Side implements BossFx.Pen {
+        Field.Hazard z;
+
+        @Override
+        public void px(double x, double y, double w, double h, int color, double a) {
+            light.px(z.dir > 0 ? 2 * z.bx - x - w : x, y, w, h, color, a);
+        }
+
+        @Override
+        public void glow(double x, double y, double r, int color, double a) {
+            light.glow(z.dir > 0 ? 2 * z.bx - x : x, y, r, color, a);
+        }
+
+        @Override
+        public int tint(int i) {
+            return z.color;
+        }
+    }
+
+    private final Side side = new Side();
+
+    /** 단계 보스의 빛나는 범위 공격 (레이드 보스와 같은 그림, battle.js drawBossHazard) */
+    private void drawBossHazard(Canvas c, Field.Hazard z) {
+        light.cv = c;
+        side.z = z;
+        BossFx.hit(side, z.k, z.shape, z.x0, z.x1, H - 2, 4, z.bx - 8, H - z.by, z.t, z.at, z.tele, z.n);
+        p.setAlpha(255);
+    }
+
     /** 단계 몬스터 · 보스 스킬 (예고 · 효과 · 투사체 · 원거리 몬스터 힘 모으기), battle.js 의 drawStageFx */
     private void drawStage(Canvas c, Field f) {
         painter.cv = c;
@@ -538,7 +568,7 @@ final class FieldRenderer {
                 painter.glow(m[0], m[1], 3 + 4 * (1 - s.aimT / Field.AIM_TIME), s.projColor, 0.55f);
             }
         }
-        for (Field.Hazard z : f.hazards) StageFx.drawHazard(z, painter, W);
+        for (Field.Hazard z : f.hazards) if ("hit".equals(z.kind)) drawBossHazard(c, z); else StageFx.drawHazard(z, painter, W);
         for (Field.MobShot sh : f.mobShots) StageFx.drawMobShot(sh, painter);
         painter.cv = null;
     }
@@ -546,7 +576,7 @@ final class FieldRenderer {
     /** 몬스터 그림 고르기 (battle.js 의 mobFrame): 통통 뛰는 체형은 납작 · 늘어남, 걷기 · 날기는 두 그림을 번갈아, 쏘거나 스킬을 쓸 때는 공격 그림 */
     String mobFrame(Field.Slime s) {
         boolean casting = s.cast != null && s.skill != null
-                && ("tele".equals(s.cast.phase) || (!"charge".equals(s.skill.kind) && s.cast.t < Field.BOSS_RECOVER));
+                && ("tele".equals(s.cast.phase) || (!"charge".equals(s.skill.kind) && s.cast.t < Field.bossHold(s.skill)));
         if ("hop".equals(s.move)) {
             if (s.flash > 0 && archHas(s.arch, "hurt")) return "hurt";
             if (s.aimT > 0 || casting) return "atk";
@@ -580,7 +610,7 @@ final class FieldRenderer {
         int y0 = H - hh - Math.round(s.y);
         String aura = "boss".equals(s.kind) && !s.dead && s.skill != null ? BossFx.stageAura(f.stage.n) : "";
         light.cv = c;
-        if (!aura.isEmpty()) BossFx.aura(light, s.x, y0 + hh / 2f, H - 2, 32, f.time, aura, s.skill.color, 0xfffff3d0, false);
+        if (!aura.isEmpty()) BossFx.aura(light, s.x, y0 + hh / 2f, H - 2, 32, f.time, aura, s.tint, 0xfffff3d0, false);
         if (s.dead) bp.setAlpha(Math.round(255 * Math.max(0, 1 - s.deadT / 0.25f)));
         dst.set(x0, y0, x0 + w, y0 + hh);
         c.drawBitmap(spr, null, dst, bp);
@@ -602,14 +632,14 @@ final class FieldRenderer {
         }
         bp.setAlpha(255);
         if (s.dead) return;
-        if (!aura.isEmpty()) BossFx.aura(light, s.x, y0 + hh / 2f, H - 2, 32, f.time, aura, s.skill.color, 0xfffff3d0, true);
+        if (!aura.isEmpty()) BossFx.aura(light, s.x, y0 + hh / 2f, H - 2, 32, f.time, aura, s.tint, 0xfffff3d0, true);
         painter.cv = c;
         SkillFx.drawStatus(s.x, s.y, Math.round(w * 0.7f), Math.round(hh * 0.85f), st, f.time + s.phase, painter);
         painter.cv = null;
         if ("boss".equals(s.kind)) {
             // 보스 체력바 + 이름 (머리 위)
             int by = y0 - 5;
-            drawBar(c, s.x, by, 30, s.hp / Math.max(1, s.maxHp), s.skill != null ? s.skill.color : 0xffff4d6d, 2);
+            drawBar(c, s.x, by, 30, s.hp / Math.max(1, s.maxHp), s.tint, 2);
             sign(s.name, s.x, H - by + 3, 0xffffe9a8, 9);
         } else if (f.time - s.lastHurt < 4 && s.hp < s.maxHp) {
             drawBar(c, s.x, y0 - 3, 10 * s.size, s.hp / Math.max(1, s.maxHp), 0xffff6d6d, 1);

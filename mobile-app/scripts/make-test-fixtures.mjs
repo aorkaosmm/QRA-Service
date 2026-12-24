@@ -135,4 +135,4 @@ writeFileSync(`${OUT}setfx-from-app.json`, `${JSON.stringify(setFx)}\n`);
 console.log(`setfx-from-app.json: 무늬 ${SET_FX_KINDS.length}가지 × ${FX_T.length}순간 · 풀세트 ${setFx.full.setup.gear.setFx && setFx.full.setup.gear.setFx.kind} · 레이드 ${setFx.raid.setup.gear.setFx && setFx.raid.setup.gear.setFx.kind} · 3부위 ${setFx.partial.setup.gear.setFx}`);
 console.log(`raid-from-app.json: 자동 시전 ${activity.casts.length}번 · 파티원 ${activity.allies.length}명 · 스킬 ${setup.autos.length}개 (${setup.attack.kind}/${setup.attack.proj})`);
 console.log(`skills-from-app.json: 스킬 ${skills.autos.length}개`);
-console.log(`stages-from-app.json: ${stages.map((x) => `${x.stage.n}:${x.stage.boss.skill.kind}(${x.stage.kills})`).join(' ')}`);
+console.log(`stages-from-app.json: ${stages.map((x) => `${x.stage.n}:${x.stage.boss.skills.map((k) => k.kind).join('+')}(${x.stage.kills})`).join(' ')}`);

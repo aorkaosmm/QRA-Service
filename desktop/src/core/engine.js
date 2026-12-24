@@ -18,7 +18,7 @@ import {
   SOCKET_MAX, socketsOf, socketCost, socketClearCost, cantAddSocket, RUNES, RUNE_IDS, runeUpgradeCost, nextRune,
   stageRuneMax, RUNE_DROP_CHANCE, rollRune, GEM_TIERS, gemName, emptyGemStones, matchRuneword,
 } from './sockets.js';
-import { FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, xpPerKill } from './field-stages.js';
+import { FIELD_TUNING, FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, xpPerKill } from './field-stages.js';
 import { killsPerMinuteByDamage } from './idle-hunt.js';
 import {
   JOBS, JOB_LEVELS, JOB_RESET_GOLD, WEAPON_LABELS, WEAPON_TYPES, currentJob, classWeapon, jobCost, jobSkill, jobPathName,
@@ -1849,8 +1849,10 @@ function fieldItemLevel(s) {
 
 /** 한 번에 정산하는 최대 시간 (그 이상 안 열었으면 그만큼만) */
 export const ACCRUE_MAX_MIN = 30 * 24 * 60;
-/** 단계 보스를 이 시간(분) 안에 쓰러뜨릴 수 있으면 자동으로 이긴다 (화면 보스전 제한 시간과 같은 몫) */
+/** 단계 보스를 이 시간(분) 안에 쓰러뜨릴 수 있으면 자동으로 이긴다. 보스 체력 배수 30 기준이라 배수가 크면 그만큼 늘어난다 */
 export const FIELD_BOSS_AUTO_MIN = 5;
+/** 자동 처치는 계산한 시간보다 넉넉하게: 화면에 보이는 보스전이 먼저 끝나도록 */
+const BOSS_AUTO_SLACK = 1.5;
 /** 단계 보스가 기다리는 동안(처치 목표를 채운 뒤) 처치 경험치 배율 */
 export const WAITING_XP = 0.1;
 /** 처치 한 마리 동전 수 (화면 필드의 평균: 1~2닢 + 가끔 왕 · 금빛) */
@@ -1898,6 +1900,7 @@ function accrueField(s, c) {
     const k = Math.floor(raw);
     f.killFrac = raw - k;
     creditFieldKills(s, c, k, acc);
+    stepFieldBoss(s, c, t0);
   }
   fieldLootEvent(s, c, acc);
   if (whole >= 10 && acc.kills > 0) c.events.push({ type: 'fieldIdle', stage: f.stage, sec: whole * 60, kills: acc.kills, coins: acc.coins });
@@ -1960,8 +1963,19 @@ function creditFieldKills(s, c, k, acc) {
     addRunes(s, got);
     acc.runes = (acc.runes || []).concat(got);
   }
-  // 단계 보스: 처치 목표를 채웠고 이길 수 있으면 자동으로
-  if (f.kills >= st.target && !fieldBossLocked(s) && bossMinutes(s, st) <= FIELD_BOSS_AUTO_MIN) clearFieldStage(s, c);
+}
+
+/**
+ * 단계 보스 자동 처치: 처치 목표를 채우면 보스가 나타나고, 쓰러뜨리는 데 걸리는 시간이 지나야 이긴다.
+ * 화면에서는 그동안 보스전이 벌어지고, 먼저 쓰러뜨리면 바로 넘어간다 (battle/report). at = 지금 정산하는 때
+ */
+function stepFieldBoss(s, c, at) {
+  const f = s.field;
+  const st = fieldStage(f.stage);
+  if (f.kills < st.target || fieldBossLocked(s)) { delete f.bossAt; return; }
+  if (!f.bossAt || f.bossAt > at) { f.bossAt = at; return; }
+  const min = bossMinutes(s, st);
+  if (min <= FIELD_BOSS_AUTO_MIN * (FIELD_TUNING.bossHp[st.n - 1] / 30) && at - f.bossAt >= (min * BOSS_AUTO_SLACK + 0.5) * 60000) clearFieldStage(s, c);
 }
 
 function fieldLootEvent(s, c, acc) {
@@ -1983,6 +1997,7 @@ function clearFieldStage(s, c) {
   const item = generateItem(rng, { level: st.bossItemLevel, rarity, source: 'fieldStage', now: c.now, weaponPref: classWeapon(s.job.path) });
   f.clears += 1;
   f.kills = 0;
+  delete f.bossAt;
   if (f.stage < FIELD_MAX_STAGE) f.stage += 1;
   f.best = Math.max(f.best || 1, f.stage);
   const next = fieldStage(f.stage);

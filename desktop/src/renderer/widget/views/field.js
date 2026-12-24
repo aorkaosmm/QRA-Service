@@ -80,7 +80,6 @@ function fieldCard(ctx) {
   const st = viewN ? fieldStage(viewN) : fp.stage;
   const isCur = st.n === cur;
   const boss = st.boss;
-  const sk = boss.skill;
   const status = fieldStatus(ctx);
   const chips = Array.from({ length: FIELD_MAX_STAGE }, (_, i) => i + 1).map((n) => {
     const cls = [n < cur ? 'done' : '', n === cur ? 'cur' : '', n === st.n ? 'on' : '', n > fp.best ? 'lock' : ''].filter(Boolean).join(' ');
@@ -113,7 +112,7 @@ function fieldCard(ctx) {
         <div class="info">
           <div class="nm">필드 보스 「${esc(boss.name)}」</div>
           <div class="st"><span>체력 ${fmt(boss.hp)}</span><span>공격 ${fmt(boss.atk)}</span><span>방어 ${fmt(boss.def)}</span></div>
-          <div class="sk"><i class="fs-dot" style="background:${sk.color}"></i><b>${esc(sk.name)}</b> <span class="muted">${sk.cd}초마다</span> ${esc(sk.desc)}</div>
+          ${boss.skills.map((k) => `<div class="sk"><i class="fs-dot" style="background:${k.color}"></i><b>${esc(k.name)}</b>${k.kind === 'summon' ? ' <span class="muted">소환</span>' : ''} ${esc(k.desc)}</div>`).join('')}
         </div>
       </div>
       <div class="fs-rew">

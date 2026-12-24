@@ -6,7 +6,7 @@ import { BATTLE, DAY_DUNGEON } from '../../desktop/src/core/constants.js';
 import { dayKey } from '../../desktop/src/core/dates.js';
 import { activityNow, buildPlace, chatterText } from '../../desktop/src/renderer/battle/activity.js';
 import { ATTACKS, autoSkillOf, elemGlow } from '../../desktop/src/core/skills.js';
-import { fieldProgress, monsterById, MONSTER_PROJ } from '../../desktop/src/core/field-stages.js';
+import { fieldProgress, MONSTER_PROJ } from '../../desktop/src/core/field-stages.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../desktop/src/shared/monsters.js';
 import { itemArt, itemArtKey, wornColors, wornKey } from '../../desktop/src/shared/item-art.js';
 import { setFxOf } from '../../desktop/src/shared/set-fx.js';
@@ -96,8 +96,7 @@ export function stageForField(s) {
     locked: fieldBossLocked(s),
     theme: stage.theme,
     monsters: stage.monsters.map(monForField),
-    boss: { ...monForField({ ...b, role: 'boss', speed: 1 }), crown: Boolean(b.crown), horns: Boolean(b.horns), skill: { ...b.skill } },
-    summon: b.skill.kind === 'summon' ? monForField(monsterById(b.skill.monster)) : null,
+    boss: { ...monForField({ ...b, role: 'boss', speed: 1 }), crown: Boolean(b.crown), horns: Boolean(b.horns), skills: b.skills.map((k) => ({ ...k })) },
     projs: MONSTER_PROJ,
   };
 }

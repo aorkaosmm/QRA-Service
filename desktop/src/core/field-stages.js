@@ -1,5 +1,6 @@
 // 사냥터(필드) 10단계.
-// 단계마다 몬스터 3종(근거리 2 · 원거리 1)과 고유 스킬 1개를 쓰는 보스 1마리가 있다.
+// 단계마다 몬스터 3종(근거리 2 · 원거리 1)과 고유 스킬 2개 + 몬스터 소환을 번갈아 쓰는 보스 1마리가 있다.
+// combo 스킬의 hits: [종류, 터지는 때(초), a, b, 예고(초), 생김새] — 그림은 레이드 보스와 같은 bossfx.js. a = -1 이면 용사 자리 ±b, 아니면 보스 앞 a~b 도트
 // 사냥은 방치형: 화면과 상관없이 24시간 돌아가고, 1분 처치 = 1분 피해(평타 + 스킬) ÷ 몬스터 체력 (engine.js accrueField).
 // 단계 처치 목표를 채우면 보스가 나타나고, 쓰러뜨리면 다음 단계로 넘어간다.
 // 몬스터 체력 · 처치 목표 · 경험치는 FIELD_TUNING 한 표로 정하고, tools/sim-growth.mjs 로 성장 일정에 맞춘다.
@@ -20,6 +21,8 @@ export const FIELD_TUNING = {
   target: [504000, 605000, 706000, 1386000, 1800000, 1700000, 1610000, 1628000, 1760000, 2000000],
   xpPer100: [0.3, 0.58, 0.92, 1.1, 1.12, 1.16, 2.48, 3.48, 3.98, 4.47],
   /** 단계 보스 추천 성장 점수(progression.js growthScore): 장착 장비를 강화 · 돌파 · 각성 · 홈 · 보석 · 룬워드로 키워야 단계 보스가 나온다 */
+  /** 단계 보스 체력 = 근거리 몬스터 체력의 몇 배 */
+  bossHp: [120, 90, 75, 70, 50, 50, 50, 50, 50, 50],
   bossGrowth: [5, 10, 15, 20, 25, 60, 65, 70, 75, 80],
 };
 /** 1단계 보스까지 처치 수 (단계마다 다름: stage.target) */
@@ -54,6 +57,7 @@ export const BOSS_SKILL_KINDS = {
   summon: '부하 소환',
   bolt: '낙뢰',
   beam: '가로 광선',
+  combo: '연속 범위 공격',
 };
 
 // m(id, 이름, 체형, 역할, { 체력 · 공격 배율, 이동 빠르기, 원거리: 사거리 · 발사 간격 · 투사체 · 색 })
@@ -78,8 +82,16 @@ const STAGES = [
     ],
     boss: {
       id: 'mush-chief', name: '왕버섯 대장', arch: 'mush', crown: true, hp: 1, atk: 1,
-      skill: { id: 'spore-burst', name: '포자 폭발', kind: 'nova', cd: 8, tele: 1.1, mult: 2.2, radius: 30, color: '#c6f27a',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'spore-burst', name: '포자 폭발', kind: 'nova', cd: 6, tele: 1.1, mult: 2.2, radius: 30, color: '#c6f27a',
         desc: '몸을 부풀렸다가 주변 30칸에 독 포자를 터뜨려요 (공격력의 220%)' },
+        { id: 'mush-march', name: '버섯 행진', kind: 'combo', cd: 6, tele: 0.6, mult: 1.5, color: '#ff9aa8', hop: true,
+          hits: [['spikes', 0.5, 8, 24, 0.4, 'mushroom'], ['spikes', 0.8, 28, 44, 0.4, 'mushroom'], ['spikes', 1.1, 48, 64, 0.4, 'mushroom'], ['spikes', 1.5, -1, 12, 0.5, 'mushroom']],
+          desc: '쿵 뛰면 버섯이 줄지어 솟다가 마지막엔 용사 발밑에서 솟아요 (한 번에 공격력의 150%)' },
+        { id: 'spore-call', name: '포자 싹틔우기', kind: 'summon', count: 2, monsters: ['leaf-slime', 'little-mush'], fx: ['cloud', ''], cd: 6, tele: 1.1, mult: 0, color: '#c6f27a',
+          desc: '포자를 뿌려 풀잎 슬라임과 꼬마 버섯을 깨워요' },
+      ],
     },
   },
   {
@@ -93,8 +105,16 @@ const STAGES = [
     ],
     boss: {
       id: 'alpha-wolf', name: '우두머리 늑대', arch: 'beast', crown: true, hp: 1, atk: 1.05,
-      skill: { id: 'gale-charge', name: '질풍 돌진', kind: 'charge', cd: 8, tele: 0.9, mult: 2, speed: 170, color: '#e6ecf5',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'gale-charge', name: '질풍 돌진', kind: 'charge', cd: 6, tele: 0.9, mult: 2, speed: 170, color: '#e6ecf5',
         desc: '몸을 낮췄다가 용사를 향해 바람처럼 돌진해요 (부딪히면 공격력의 200%)' },
+        { id: 'moon-claw', name: '달빛 할퀴기', kind: 'combo', cd: 6, tele: 0.6, mult: 1.4, color: '#bfe0ff', hop: true,
+          hits: [['claw', 0.45, -1, 14, 0.4, ''], ['claw', 0.95, -1, 16, 0.4, ''], ['slash', 1.5, -1, 22, 0.45, '']],
+          desc: '뛰어올라 두 번 할퀴고 초승달처럼 크게 베어요 (한 번에 공격력의 140%)' },
+        { id: 'pack-howl', name: '무리 부르기', kind: 'summon', count: 2, monsters: ['gray-wolf', 'gray-wolf'], fx: ['ring', ''], cd: 6, tele: 1.1, mult: 0, color: '#e6ecf5',
+          desc: '길게 울어 회색 늑대 2마리를 불러요' },
+      ],
     },
   },
   {
@@ -108,8 +128,16 @@ const STAGES = [
     ],
     boss: {
       id: 'rock-golem', name: '바위 골렘', arch: 'golem', crown: false, horns: true, hp: 1.1, atk: 1,
-      skill: { id: 'rockfall', name: '낙석', kind: 'drop', obj: 'rock', count: 3, spread: 26, radius: 8, cd: 8, tele: 1.1, mult: 1.8, color: '#d8c3a0',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'rockfall', name: '낙석', kind: 'drop', obj: 'rock', count: 3, spread: 26, radius: 8, cd: 6, tele: 1.1, mult: 1.8, color: '#d8c3a0',
         desc: '땅을 내리쳐 용사 주변에 바위 3개를 떨어뜨려요 (맞으면 공격력의 180%)' },
+        { id: 'earth-split', name: '대지 가르기', kind: 'combo', cd: 6, tele: 0.6, mult: 1.7, color: '#ffb35c', hop: true,
+          hits: [['quake', 0.6, 8, 62, 0.5, ''], ['quake', 1.1, 56, 120, 0.45, ''], ['blast', 1.6, -1, 15, 0.5, '']],
+          desc: '쿵 내려앉아 땅을 두 번 가르고 용사 자리를 터뜨려요 (한 번에 공격력의 170%)' },
+        { id: 'rock-call', name: '바위 깨우기', kind: 'summon', count: 2, monsters: ['rock-crab', 'kobold'], fx: ['fall', 'rock'], cd: 6, tele: 1.1, mult: 0, color: '#d8c3a0',
+          desc: '바위를 굴려 바위 게와 코볼트 전사를 깨워요' },
+      ],
     },
   },
   {
@@ -123,8 +151,16 @@ const STAGES = [
     ],
     boss: {
       id: 'maneater-queen', name: '식인꽃 여왕', arch: 'plant', crown: true, hp: 1.05, atk: 1,
-      skill: { id: 'venom-pool', name: '독 웅덩이', kind: 'pool', count: 3, spread: 24, radius: 9, dur: 3.5, tick: 0.5, cd: 9, tele: 1, mult: 0.55, color: '#8fe05a',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'venom-pool', name: '독 웅덩이', kind: 'pool', count: 3, spread: 24, radius: 9, dur: 3.5, tick: 0.5, cd: 6, tele: 1, mult: 0.55, color: '#8fe05a',
         desc: '독액 세 덩이를 뱉어 3.5초 동안 남는 독 웅덩이를 만들어요 (0.5초마다 공격력의 55%)' },
+        { id: 'vine-lash', name: '덩굴 채찍', kind: 'combo', cd: 6, tele: 0.6, mult: 1.4, color: '#ff8fc0',
+          hits: [['spikes', 0.5, 8, 40, 0.4, 'root'], ['spikes', 0.95, -1, 14, 0.4, 'root'], ['cloud', 1.5, 14, 84, 0.5, 'long']],
+          desc: '덩굴이 솟아 휘감고 꽃가루 안개를 퍼뜨려요 (한 번에 공격력의 140%)' },
+        { id: 'seedling', name: '씨앗 심기', kind: 'summon', count: 2, monsters: ['bog-slime', 'spore-flower'], fx: ['pool', ''], cd: 6, tele: 1.1, mult: 0, color: '#8fe05a',
+          desc: '씨앗을 뱉어 늪 슬라임과 독포자 꽃을 피워요' },
+      ],
     },
   },
   {
@@ -138,8 +174,16 @@ const STAGES = [
     ],
     boss: {
       id: 'scorpion-king', name: '거대 왕전갈', arch: 'crab', crown: true, hp: 1.1, atk: 1.05,
-      skill: { id: 'sandstorm', name: '모래 폭풍', kind: 'tornado', speed: 42, width: 10, dur: 4, tick: 0.4, cd: 9, tele: 0.9, mult: 0.7, color: '#f0cf86',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'sandstorm', name: '모래 폭풍', kind: 'tornado', speed: 42, width: 10, dur: 4, tick: 0.4, cd: 6, tele: 0.9, mult: 0.7, color: '#f0cf86',
         desc: '꼬리를 휘둘러 모래 회오리를 보내요. 4초 동안 지나가며 0.4초마다 공격력의 70%' },
+        { id: 'sting-rain', name: '독침 세례', kind: 'combo', cd: 6, tele: 0.6, mult: 1.5, color: '#c9a0ff',
+          hits: [['fall', 0.5, 16, 32, 0.45, 'spear'], ['fall', 0.75, 44, 60, 0.45, 'spear'], ['fall', 1.0, 72, 88, 0.45, 'spear'], ['fall', 1.4, -1, 9, 0.45, 'spear'], ['pool', 1.6, -1, 16, 0.4, '']],
+          desc: '꼬리 침을 비처럼 쏟고 용사 발밑에 독을 남겨요 (한 번에 공격력의 150%)' },
+        { id: 'burrow', name: '모래 굴 파기', kind: 'summon', count: 2, monsters: ['desert-scorpion', 'mummy-caster'], fx: ['blast', ''], cd: 6, tele: 1.1, mult: 0, color: '#f0cf86',
+          desc: '모래 속에서 사막 전갈과 미라 주술사를 불러내요' },
+      ],
     },
   },
   {
@@ -153,8 +197,16 @@ const STAGES = [
     ],
     boss: {
       id: 'frost-giant', name: '서리 거인', arch: 'golem', horns: true, hp: 1.15, atk: 1.05,
-      skill: { id: 'ice-spikes', name: '얼음 가시', kind: 'spikes', count: 6, step: 11, interval: 0.12, radius: 5, cd: 8, tele: 0.9, mult: 1.7, color: '#9fe6ff',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'ice-spikes', name: '얼음 가시', kind: 'spikes', count: 6, step: 11, interval: 0.12, radius: 5, cd: 6, tele: 0.9, mult: 1.7, color: '#9fe6ff',
         desc: '땅을 얼려 용사 쪽으로 얼음 가시 6개를 줄지어 솟게 해요 (공격력의 170%)' },
+        { id: 'avalanche', name: '눈사태', kind: 'combo', cd: 6, tele: 0.6, mult: 1.6, color: '#ffffff', hop: true,
+          hits: [['fall', 0.5, 24, 40, 0.45, 'snow'], ['fall', 0.75, 60, 76, 0.45, 'snow'], ['wave', 1.3, 8, 130, 0.7, 'big']],
+          desc: '눈덩이를 떨어뜨린 뒤 눈사태로 밀어붙여요 (한 번에 공격력의 160%)' },
+        { id: 'snow-call', name: '눈덩이 뭉치기', kind: 'summon', count: 3, monsters: ['snow-golem', 'frost-wisp', 'frost-wolf'], fx: ['spikes', 'ice'], cd: 6, tele: 1.1, mult: 0, color: '#9fe6ff',
+          desc: '얼음을 깨고 눈덩이 골렘 · 서리 정령 · 서리 늑대가 나와요' },
+      ],
     },
   },
   {
@@ -168,8 +220,16 @@ const STAGES = [
     ],
     boss: {
       id: 'magma-king', name: '마그마 왕슬라임', arch: 'slime', crown: true, hp: 1.2, atk: 1.05,
-      skill: { id: 'meteor', name: '메테오', kind: 'drop', obj: 'meteor', count: 1, spread: 0, radius: 18, cd: 9, tele: 1.4, mult: 3, color: '#ff7a2a',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'meteor', name: '메테오', kind: 'drop', obj: 'meteor', count: 1, spread: 0, radius: 18, cd: 6, tele: 1.4, mult: 3, color: '#ff7a2a',
         desc: '하늘을 갈라 용사 머리 위로 거대한 운석을 떨어뜨려요 (주변 18칸, 공격력의 300%)' },
+        { id: 'lava-tide', name: '용암 파도', kind: 'combo', cd: 6, tele: 0.6, mult: 1.7, color: '#ffb02a', hop: true,
+          hits: [['sweep', 0.6, 8, 110, 0.55, ''], ['spikes', 1.3, -1, 20, 0.5, 'flame'], ['pool', 1.6, -1, 22, 0.4, 'fire']],
+          desc: '불길이 훑고 지나간 뒤 발밑에서 용암이 솟아요 (한 번에 공격력의 170%)' },
+        { id: 'split', name: '용암 분열', kind: 'summon', count: 3, monsters: ['lava-slime', 'fire-beetle', 'flame-imp'], fx: ['spikes', 'flame'], cd: 6, tele: 1.1, mult: 0, color: '#ff7a2a',
+          desc: '몸을 나눠 용암 슬라임 · 화염 딱정벌레 · 화염 임프를 만들어요' },
+      ],
     },
   },
   {
@@ -183,8 +243,17 @@ const STAGES = [
     ],
     boss: {
       id: 'lich-warden', name: '묘지기 리치', arch: 'knight', crown: true, hp: 1.15, atk: 1.05,
-      skill: { id: 'raise-dead', name: '망자 소환', kind: 'summon', count: 2, monster: 'skeleton', cd: 10, tele: 1.2, mult: 0, color: '#b48cff',
-        desc: '지팡이를 들어 해골 병사 2마리를 땅속에서 불러내요' },
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'death-orb', name: '죽음의 낫', kind: 'combo', cd: 6, tele: 0.7, mult: 1.7, color: '#b48cff',
+          hits: [['claw', 0.4, -1, 16, 0.35, ''], ['slash', 0.9, -1, 22, 0.4, ''], ['blast', 1.5, -1, 18, 0.5, '']],
+          desc: '보랏빛 낫으로 두 번 베고 영혼을 터뜨려요 (한 번에 공격력의 170%)' },
+        { id: 'soul-cage', name: '영혼 감옥', kind: 'combo', cd: 6, tele: 0.6, mult: 1.8, color: '#7affc8',
+          hits: [['orb', 0.7, 20, 36, 0.6, ''], ['orb', 0.95, 50, 66, 0.6, ''], ['cage', 1.6, -1, 22, 0.6, ''], ['spikes', 2.0, -1, 18, 0.4, 'hand']],
+          desc: '영혼 구슬을 던지고, 용사를 가둔 뒤 손이 솟아요 (한 번에 공격력의 180%)' },
+        { id: 'raise-dead', name: '망자 소환', kind: 'summon', count: 3, monsters: ['skeleton', 'skeleton', 'ghoul'], fx: ['spikes', 'hand'], cd: 6, tele: 1.1, mult: 0, color: '#b48cff',
+          desc: '지팡이를 들어 해골 병사 2마리와 구울을 땅속에서 불러내요' },
+      ],
     },
   },
   {
@@ -198,8 +267,16 @@ const STAGES = [
     ],
     boss: {
       id: 'storm-griffin', name: '뇌운의 그리폰', arch: 'bat', crown: true, hp: 1.15, atk: 1.1,
-      skill: { id: 'thunder', name: '낙뢰', kind: 'bolt', count: 3, spread: 22, radius: 6, cd: 8, tele: 1, mult: 2, color: '#fff27a',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'thunder', name: '낙뢰', kind: 'bolt', count: 3, spread: 22, radius: 6, cd: 6, tele: 1, mult: 2, color: '#fff27a',
         desc: '날개를 펼쳐 용사 주변 세 곳에 번개를 내리꽂아요 (공격력의 200%)' },
+        { id: 'storm-wing', name: '폭풍 날개', kind: 'combo', cd: 6, tele: 0.6, mult: 1.7, color: '#8fe0ff',
+          hits: [['slash', 0.5, -1, 20, 0.45, ''], ['chain', 1.0, 6, 130, 0.5, ''], ['cross', 1.6, -1, 26, 0.5, '']],
+          desc: '날개로 베고 번개 사슬을 뻗은 뒤 십자 바람을 일으켜요 (한 번에 공격력의 170%)' },
+        { id: 'storm-call', name: '폭풍 부르기', kind: 'summon', count: 3, monsters: ['gargoyle', 'spark-spirit', 'clockwork'], fx: ['bolt', ''], cd: 6, tele: 1.1, mult: 0, color: '#fff27a',
+          desc: '번개를 내리쳐 돌 가고일 · 번개 정령 · 태엽 병정을 깨워요' },
+      ],
     },
   },
   {
@@ -213,8 +290,16 @@ const STAGES = [
     ],
     boss: {
       id: 'abyss-lord', name: '심연의 군주', arch: 'knight', crown: true, horns: true, hp: 1.3, atk: 1.15,
-      skill: { id: 'abyss-beam', name: '심연 광선', kind: 'beam', height: 12, dur: 0.7, cd: 9, tele: 1.4, mult: 3.2, color: '#9a6bff',
+      // 순서대로 번갈아: 고유 스킬 1 → 고유 스킬 2(빛나는 연속 범위 공격) → 이 사냥터의 몬스터 소환
+      skills: [
+        { id: 'abyss-beam', name: '심연 광선', kind: 'beam', height: 12, dur: 0.7, cd: 6, tele: 1.4, mult: 3.2, color: '#9a6bff',
         desc: '심연의 힘을 모아 필드를 가로지르는 광선을 쏴요 (공격력의 320%)' },
+        { id: 'abyss-rift', name: '심연의 균열', kind: 'combo', cd: 6, tele: 0.6, mult: 2, color: '#ff5ad8',
+          hits: [['vortex', 1.3, 14, 96, 1.1, ''], ['column', 1.7, 70, 86, 0.4, ''], ['column', 1.95, 40, 56, 0.4, ''], ['column', 2.25, -1, 12, 0.45, '']],
+          desc: '블랙홀이 터진 뒤 빛기둥이 용사 쪽으로 다가와요 (한 번에 공격력의 200%)' },
+        { id: 'gate-open', name: '심연의 문 열기', kind: 'summon', count: 3, monsters: ['hellhound', 'abyss-knight', 'abyss-caster'], fx: ['ring', ''], cd: 6, tele: 1.1, mult: 0, color: '#9a6bff',
+          desc: '문을 열어 지옥견 · 심연 기사 · 심연 술사를 불러요' },
+      ],
     },
   },
 ];
@@ -263,12 +348,12 @@ export function monsterStats(stage, mon) {
   };
 }
 
-/** 보스 능력치: 체력 = 근거리 몬스터의 30배, 공격 2.2배 */
+/** 보스 능력치: 체력 = 근거리 몬스터의 bossHp 배, 공격 2.2배 */
 export function bossStats(stage) {
   const SL = stage.level;
   const b = stage.boss;
   return {
-    hp: Math.round((16 + 8 * SL) * 30 * (b.hp ?? 1) * FIELD_TUNING.hpMult[stage.n - 1]),
+    hp: Math.round((16 + 8 * SL) * FIELD_TUNING.bossHp[stage.n - 1] * (b.hp ?? 1) * FIELD_TUNING.hpMult[stage.n - 1]),
     atk: Math.round((3 + 1.4 * SL) * 2.2 * (b.atk ?? 1) * 10) / 10,
     def: Math.round(SL * 0.6 * 10) / 10,
   };
@@ -278,7 +363,7 @@ function buildStage(st) {
   const itemLevel = Math.max(3, st.level);
   const stage = { ...st, itemLevel, bossItemLevel: itemLevel + 5, ...rewardsFor(st.n) };
   stage.monsters = st.monsters.map((mon) => ({ ...mon, ...monsterStats(stage, mon) }));
-  stage.boss = { ...st.boss, ...bossStats(stage) };
+  stage.boss = { ...st.boss, skill: st.boss.skills[0], ...bossStats(stage) };
   return stage;
 }
 export const FIELD_STAGES = STAGES.map(buildStage);
