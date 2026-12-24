@@ -105,9 +105,22 @@ test('단계가 오를수록 몬스터 능력치 · 경험치 · 동전 · 드�
   assert.equal(fieldStage(99).n, 10);
 });
 
+test('몬스터 체력: 단계마다 약함 · 보통 · 단단함, 예전 저장은 처치 진행률을 지킨다', () => {
+  for (const st of FIELD_STAGES) {
+    const [low, mid, high] = st.monsters.map((m) => m.hp).sort((a, b) => a - b);
+    assert.equal(low, st.monsters[2].hp, `${st.name}: 원거리가 가장 약하다`);
+    assert.ok(high > mid * 1.5 && mid > low * 1.3, `${st.name}: 단단한 몬스터`);
+  }
+  const s = fresh();
+  s.field = { stage: 2, kills: 302500, best: 2 };
+  const m = migrate(s, NOW);
+  assert.equal(m.field.kills, fieldStage(2).target / 2, '605,000마리 중 절반 → 새 목표의 절반');
+  assert.equal(migrate(m, NOW).field.kills, m.field.kills, '한 번만 바꾼다');
+});
+
 test('새 저장 · 예전 저장은 1단계에서 시작', () => {
   const s = createInitialState(NOW, { seed: 'field-seed' });
-  assert.deepEqual(s.field, { stage: 1, kills: 0, best: 1, clears: 0, xpAcc: 0, total: 0 });
+  assert.deepEqual(s.field, { stage: 1, kills: 0, best: 1, clears: 0, xpAcc: 0, total: 0, scale: 2 });
   const old = fresh();
   delete old.field;
   const m = migrate(JSON.parse(JSON.stringify(old)), NOW);

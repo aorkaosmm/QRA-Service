@@ -3,6 +3,7 @@
 // 사냥터는 방치형: 엔진이 1시간마다(system/tick) 1분 피해(평타 + 스킬) ÷ 몬스터 체력으로 24시간 사냥을 정산한다 (화면에서 더 잡는 몫은 넣지 않는다 = 최소 기준).
 // 하루 3번(아침 · 점심 · 밤) 앱을 열어 장비 정리 · 전직 · 강화를 한다.
 // TUNE='{"hpMult":[..],"target":[..],"xpPer100":[..]}' 로 사냥터 조정값을 바꿔 돌릴 수 있다.
+import { appendFileSync } from 'node:fs';
 if (process.env.ITEM_POWER) globalThis.__ITEM_POWER__ = Number(process.env.ITEM_POWER);
 const R = process.argv[2] || new URL('../src/core', import.meta.url).pathname;
 const { createInitialState, applyAction } = await import(`${R}/engine.js`);
@@ -335,6 +336,12 @@ for (let day = 0; day < DAYS; day++) {
   { const k = kpm(); const ps = perStage[s.field.stage] || (perStage[s.field.stage] = { days: 0, kpm: 0, lv0: s.hero.level }); ps.days += 1; ps.kpm += k.byDamage; ps.lv1 = s.hero.level; }
   for (const lv of [10, 30, 60, 90]) if (!milestones[`lv${lv}`] && s.hero.level >= lv) milestones[`lv${lv}`] = day + 1;
   for (let n = 2; n <= 10; n++) if (!milestones[`st${n}`] && s.field.stage >= n) { milestones[`st${n}`] = day + 1; stageCp[n - 1] = `${gearScore(s)}/${growthScore(s)}`; }
+  // SNAP=파일: 하루마다 한 대 피해(평타 · 스킬 1번, 치명타 없이)와 몬스터 체력을 적는다 (몇 대에 죽는지 볼 때)
+  if (process.env.SNAP) {
+    const h = heroStats(s);
+    const st = fieldStage(s.field.stage);
+    appendFileSync(process.env.SNAP, `${JSON.stringify({ day: day + 1, st: st.n, lv: s.hero.level, prog: Math.round((s.field.kills / st.target) * 100) / 100, basic: Math.round(h.atk * (h.attack ? h.attack.mult : 1) - st.monsters[0].def / 2), crit: Math.round((h.critChance || 0) * 100) / 100, critM: h.critMult, casts: (h.autos || []).map((x) => Math.round(h.atk * x.mult - st.monsters[0].def / 2)), hp: st.monsters.map((m) => m.hp), xp: s.hero.xp })}\n`);
+  }
   if ((day + 1) % 7 === 0) {
     const k = kpm();
     log.push({ week: (day + 1) / 7, lv: s.hero.level, job: s.job.path.length, stage: s.field.stage, kills: s.field.kills, cp: combatPower(s), gs: gearScore(s), grow: growthScore(s), runes: Object.values(s.runes).reduce((a, b) => a + b, 0), rw: Object.values(s.hero.equipment).map((id) => (s.inventory.find((x) => x.id === id) || {}).rw).filter(Boolean).join('+'), so: Object.values(s.hero.equipment).map((id) => ((s.inventory.find((x) => x.id === id) || {}).sockets || []).length).join(''), atk: heroStats(s).atk, dpm: Math.round(k.dmg), hp: Math.round(k.avgHp), kpm: Math.round(k.byDamage * 10) / 10, sk: Math.round(k.skills), gold: s.hero.gold, gems: GEM_ORDER.map((g) => s.gems[g] || 0).join('/') });

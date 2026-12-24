@@ -17,12 +17,14 @@ export const WEEK_SEC = 7 * 24 * 3600;
  *  hpMult = 몬스터 체력 배율 (단계가 오를수록 지수적으로), target = 보스까지 처치 수, xpPer100 = 100마리당 경험치
  */
 export const FIELD_TUNING = {
-  hpMult: [1.54, 1.7, 3.5, 10.7, 29.5, 33, 34.9, 37.7, 38.5, 42],
-  target: [504000, 605000, 706000, 1386000, 1800000, 1700000, 1610000, 1628000, 1760000, 2000000],
-  xpPer100: [0.3, 0.58, 0.92, 1.1, 1.12, 1.16, 2.48, 3.48, 3.98, 4.47],
+  hpMult: [3.7, 3.06, 4.9, 10.7, 29.5, 33, 34.9, 37.7, 38.5, 42],
+  target: [210000, 336000, 504000, 1386000, 1800000, 1700000, 1610000, 1628000, 1760000, 2000000],
+  xpPer100: [0.72, 1.04, 1.08, 1.1, 1.12, 1.16, 2.48, 3.48, 3.98, 4.47],
+  /** 한 마리 처치마다 장비가 떨어질 확률 */
+  dropChance: [0.0003, 0.000305, 0.00031, 0.000315, 0.00032, 0.000325, 0.00035, 0.000375, 0.0004, 0.000425],
   /** 단계 보스 추천 성장 점수(progression.js growthScore): 장착 장비를 강화 · 돌파 · 각성 · 홈 · 보석 · 룬워드로 키워야 단계 보스가 나온다 */
   /** 단계 보스 체력 = 근거리 몬스터 체력의 몇 배 */
-  bossHp: [120, 90, 75, 70, 50, 50, 50, 50, 50, 50],
+  bossHp: [50, 50, 53.5, 70, 50, 50, 50, 50, 50, 50],
   bossGrowth: [5, 10, 15, 20, 25, 60, 65, 70, 75, 80],
 };
 /** 1단계 보스까지 처치 수 (단계마다 다름: stage.target) */
@@ -66,6 +68,7 @@ const m = (id, name, arch, role, o = {}) => ({
   ...(role === 'ranged' ? { range: o.range ?? 64, shotCd: o.shotCd ?? 2.8, proj: o.proj, projColor: o.color } : {}),
 });
 
+// 단계마다 체력 배율 평균은 그대로 두고 셋으로 나눈다: 원거리(약함, 스킬 한 번) · 보통 · 단단한 근거리(스킬을 맞고도 버팀)
 const STAGES = [
   {
     n: 1, key: 'meadow', name: '초록 들판', level: 1,
@@ -76,9 +79,9 @@ const STAGES = [
       night: { grass: '#2b6d3b', light: '#3f9b55', dark: '#22552f', hill: '#1f1934', far: '#2a2142' },
     },
     monsters: [
-      m('leaf-slime', '풀잎 슬라임', 'slime', 'melee', { hp: 1, atk: 1 }),
-      m('little-mush', '꼬마 버섯', 'mush', 'melee', { hp: 1.25, atk: 0.85, speed: 0.9 }),
-      m('seed-flower', '씨앗 뱉는 꽃', 'plant', 'ranged', { hp: 0.8, atk: 0.9, range: 60, shotCd: 2.8, proj: 'seed', color: '#b8f07a' }),
+      m('leaf-slime', '풀잎 슬라임', 'slime', 'melee', { hp: 0.91, atk: 1 }),
+      m('little-mush', '꼬마 버섯', 'mush', 'melee', { hp: 1.52, atk: 0.85, speed: 0.9 }),
+      m('seed-flower', '씨앗 뱉는 꽃', 'plant', 'ranged', { hp: 0.61, atk: 0.9, range: 60, shotCd: 2.8, proj: 'seed', color: '#b8f07a' }),
     ],
     boss: {
       id: 'mush-chief', name: '왕버섯 대장', arch: 'mush', crown: true, hp: 1, atk: 1,
@@ -99,9 +102,9 @@ const STAGES = [
     desc: '아침 안개가 걷히지 않는 숲. 늑대 울음과 고블린 발소리가 들려요.',
     theme: { grass: '#3f7f4a', light: '#62b06a', dark: '#2f5f3a', hill: '#2c5a3c', far: '#4a7a5a' },
     monsters: [
-      m('gray-wolf', '회색 늑대', 'beast', 'melee', { hp: 1, atk: 1.15, speed: 1.3 }),
-      m('forest-goblin', '숲 고블린', 'imp', 'melee', { hp: 1.2, atk: 1 }),
-      m('sting-wasp', '독침 말벌', 'bat', 'ranged', { hp: 0.75, atk: 0.9, range: 56, shotCd: 2.4, proj: 'sting', color: '#ffe066' }),
+      m('gray-wolf', '회색 늑대', 'beast', 'melee', { hp: 0.89, atk: 1.15, speed: 1.3 }),
+      m('forest-goblin', '숲 고블린', 'imp', 'melee', { hp: 1.48, atk: 1 }),
+      m('sting-wasp', '독침 말벌', 'bat', 'ranged', { hp: 0.59, atk: 0.9, range: 56, shotCd: 2.4, proj: 'sting', color: '#ffe066' }),
     ],
     boss: {
       id: 'alpha-wolf', name: '우두머리 늑대', arch: 'beast', crown: true, hp: 1, atk: 1.05,
@@ -122,9 +125,9 @@ const STAGES = [
     desc: '붉은 바위가 겹겹이 솟은 협곡. 단단한 게와 코볼트 무리가 살아요.',
     theme: { grass: '#9a7a52', light: '#c9a56e', dark: '#6e5538', hill: '#7a5a3e', far: '#a08060' },
     monsters: [
-      m('rock-crab', '바위 게', 'crab', 'melee', { hp: 1.5, atk: 0.9, speed: 0.8 }),
-      m('kobold', '코볼트 전사', 'knight', 'melee', { hp: 1.1, atk: 1.1 }),
-      m('kobold-slinger', '코볼트 투석꾼', 'imp', 'ranged', { hp: 0.8, atk: 0.95, range: 66, shotCd: 2.6, proj: 'rock', color: '#c9b79c' }),
+      m('rock-crab', '바위 게', 'crab', 'melee', { hp: 1.7, atk: 0.9, speed: 0.8 }),
+      m('kobold', '코볼트 전사', 'knight', 'melee', { hp: 1.02, atk: 1.1 }),
+      m('kobold-slinger', '코볼트 투석꾼', 'imp', 'ranged', { hp: 0.68, atk: 0.95, range: 66, shotCd: 2.6, proj: 'rock', color: '#c9b79c' }),
     ],
     boss: {
       id: 'rock-golem', name: '바위 골렘', arch: 'golem', crown: false, horns: true, hp: 1.1, atk: 1,
@@ -145,9 +148,9 @@ const STAGES = [
     desc: '발이 푹푹 빠지는 늪지대. 독 포자가 안개처럼 떠다녀요.',
     theme: { grass: '#4d6b3a', light: '#7a9a4e', dark: '#34492a', hill: '#3a4f34', far: '#5b6e4a' },
     monsters: [
-      m('bog-slime', '늪 슬라임', 'slime', 'melee', { hp: 1.2, atk: 1 }),
-      m('marsh-lizard', '늪 도마뱀', 'beast', 'melee', { hp: 1.1, atk: 1.15, speed: 1.1 }),
-      m('spore-flower', '독포자 꽃', 'plant', 'ranged', { hp: 0.85, atk: 0.95, range: 64, shotCd: 2.6, proj: 'poison', color: '#a6e05a' }),
+      m('bog-slime', '늪 슬라임', 'slime', 'melee', { hp: 1.58, atk: 1 }),
+      m('marsh-lizard', '늪 도마뱀', 'beast', 'melee', { hp: 0.95, atk: 1.15, speed: 1.1 }),
+      m('spore-flower', '독포자 꽃', 'plant', 'ranged', { hp: 0.63, atk: 0.95, range: 64, shotCd: 2.6, proj: 'poison', color: '#a6e05a' }),
     ],
     boss: {
       id: 'maneater-queen', name: '식인꽃 여왕', arch: 'plant', crown: true, hp: 1.05, atk: 1,
@@ -168,9 +171,9 @@ const STAGES = [
     desc: '뜨거운 모래바람이 부는 사막. 전갈과 미라 주술사가 길을 막아요.',
     theme: { grass: '#d9b46a', light: '#f0d58e', dark: '#a8853f', hill: '#c49a52', far: '#e3c27e' },
     monsters: [
-      m('desert-scorpion', '사막 전갈', 'crab', 'melee', { hp: 1.3, atk: 1.1 }),
-      m('sand-lizard', '모래 도마뱀', 'beast', 'melee', { hp: 1, atk: 1.15, speed: 1.35 }),
-      m('mummy-caster', '미라 주술사', 'imp', 'ranged', { hp: 0.85, atk: 1, range: 70, shotCd: 2.8, proj: 'curse', color: '#d9a6ff' }),
+      m('desert-scorpion', '사막 전갈', 'crab', 'melee', { hp: 1.58, atk: 1.1 }),
+      m('sand-lizard', '모래 도마뱀', 'beast', 'melee', { hp: 0.95, atk: 1.15, speed: 1.35 }),
+      m('mummy-caster', '미라 주술사', 'imp', 'ranged', { hp: 0.63, atk: 1, range: 70, shotCd: 2.8, proj: 'curse', color: '#d9a6ff' }),
     ],
     boss: {
       id: 'scorpion-king', name: '거대 왕전갈', arch: 'crab', crown: true, hp: 1.1, atk: 1.05,
@@ -191,9 +194,9 @@ const STAGES = [
     desc: '끝없이 하얀 설원. 숨을 쉬면 입김마저 얼어붙어요.',
     theme: { grass: '#dfeefa', light: '#ffffff', dark: '#a9c6de', hill: '#c3d9ec', far: '#e9f3fb' },
     monsters: [
-      m('frost-wolf', '서리 늑대', 'beast', 'melee', { hp: 1.05, atk: 1.15, speed: 1.3 }),
-      m('snow-golem', '눈덩이 골렘', 'golem', 'melee', { hp: 1.6, atk: 0.9, speed: 0.75 }),
-      m('frost-wisp', '서리 정령', 'ghost', 'ranged', { hp: 0.8, atk: 1, range: 68, shotCd: 2.5, proj: 'ice', color: '#bfefff' }),
+      m('frost-wolf', '서리 늑대', 'beast', 'melee', { hp: 1.04, atk: 1.15, speed: 1.3 }),
+      m('snow-golem', '눈덩이 골렘', 'golem', 'melee', { hp: 1.73, atk: 0.9, speed: 0.75 }),
+      m('frost-wisp', '서리 정령', 'ghost', 'ranged', { hp: 0.69, atk: 1, range: 68, shotCd: 2.5, proj: 'ice', color: '#bfefff' }),
     ],
     boss: {
       id: 'frost-giant', name: '서리 거인', arch: 'golem', horns: true, hp: 1.15, atk: 1.05,
@@ -214,9 +217,9 @@ const STAGES = [
     desc: '용암이 흐르는 검은 대지. 하늘에서 불똥이 비처럼 내려요.',
     theme: { grass: '#5a3a36', light: '#8a4f3a', dark: '#3a2426', hill: '#4a2c2a', far: '#6e3f32' },
     monsters: [
-      m('lava-slime', '용암 슬라임', 'slime', 'melee', { hp: 1.2, atk: 1.1 }),
-      m('fire-beetle', '화염 딱정벌레', 'crab', 'melee', { hp: 1.4, atk: 1 }),
-      m('flame-imp', '화염 임프', 'imp', 'ranged', { hp: 0.8, atk: 1.05, range: 70, shotCd: 2.5, proj: 'fire', color: '#ff9a3c' }),
+      m('lava-slime', '용암 슬라임', 'slime', 'melee', { hp: 1.02, atk: 1.1 }),
+      m('fire-beetle', '화염 딱정벌레', 'crab', 'melee', { hp: 1.7, atk: 1 }),
+      m('flame-imp', '화염 임프', 'imp', 'ranged', { hp: 0.68, atk: 1.05, range: 70, shotCd: 2.5, proj: 'fire', color: '#ff9a3c' }),
     ],
     boss: {
       id: 'magma-king', name: '마그마 왕슬라임', arch: 'slime', crown: true, hp: 1.2, atk: 1.05,
@@ -237,9 +240,9 @@ const STAGES = [
     desc: '달빛 아래 묘비가 늘어선 묘지. 잠들지 못한 망자들이 일어나요.',
     theme: { grass: '#3c4a52', light: '#5c6e78', dark: '#2a343a', hill: '#2e3a44', far: '#45545e' },
     monsters: [
-      m('skeleton', '해골 병사', 'knight', 'melee', { hp: 1.1, atk: 1.1 }),
-      m('ghoul', '구울', 'imp', 'melee', { hp: 1.3, atk: 1.05, speed: 1.1 }),
-      m('wraith-mage', '망령 마법사', 'ghost', 'ranged', { hp: 0.85, atk: 1.05, range: 72, shotCd: 2.6, proj: 'dark', color: '#b48cff' }),
+      m('skeleton', '해골 병사', 'knight', 'melee', { hp: 0.97, atk: 1.1 }),
+      m('ghoul', '구울', 'imp', 'melee', { hp: 1.62, atk: 1.05, speed: 1.1 }),
+      m('wraith-mage', '망령 마법사', 'ghost', 'ranged', { hp: 0.65, atk: 1.05, range: 72, shotCd: 2.6, proj: 'dark', color: '#b48cff' }),
     ],
     boss: {
       id: 'lich-warden', name: '묘지기 리치', arch: 'knight', crown: true, hp: 1.15, atk: 1.05,
@@ -261,9 +264,9 @@ const STAGES = [
     desc: '구름 위에 떠 있는 옛 도시의 폐허. 번개가 쉬지 않고 내리쳐요.',
     theme: { grass: '#8a8fa8', light: '#b8bdd6', dark: '#5f6480', hill: '#6c7190', far: '#9aa0bc' },
     monsters: [
-      m('gargoyle', '돌 가고일', 'bat', 'melee', { hp: 1.3, atk: 1.05 }),
-      m('clockwork', '태엽 병정', 'knight', 'melee', { hp: 1.2, atk: 1.1 }),
-      m('spark-spirit', '번개 정령', 'ghost', 'ranged', { hp: 0.8, atk: 1.1, range: 72, shotCd: 2.3, proj: 'spark', color: '#ffe95a' }),
+      m('gargoyle', '돌 가고일', 'bat', 'melee', { hp: 1.65, atk: 1.05 }),
+      m('clockwork', '태엽 병정', 'knight', 'melee', { hp: 0.99, atk: 1.1 }),
+      m('spark-spirit', '번개 정령', 'ghost', 'ranged', { hp: 0.66, atk: 1.1, range: 72, shotCd: 2.3, proj: 'spark', color: '#ffe95a' }),
     ],
     boss: {
       id: 'storm-griffin', name: '뇌운의 그리폰', arch: 'bat', crown: true, hp: 1.15, atk: 1.1,
@@ -284,9 +287,9 @@ const STAGES = [
     desc: '세상의 끝, 심연으로 이어지는 문 앞. 가장 강한 자만 설 수 있어요.',
     theme: { grass: '#3a2448', light: '#5a3a70', dark: '#24162e', hill: '#2c1a38', far: '#4a2e5c' },
     monsters: [
-      m('hellhound', '지옥견', 'beast', 'melee', { hp: 1.1, atk: 1.2, speed: 1.4 }),
-      m('abyss-knight', '심연 기사', 'knight', 'melee', { hp: 1.4, atk: 1.15 }),
-      m('abyss-caster', '심연 술사', 'imp', 'ranged', { hp: 0.9, atk: 1.1, range: 74, shotCd: 2.6, proj: 'abyss', color: '#7f5cff' }),
+      m('hellhound', '지옥견', 'beast', 'melee', { hp: 1.02, atk: 1.2, speed: 1.4 }),
+      m('abyss-knight', '심연 기사', 'knight', 'melee', { hp: 1.7, atk: 1.15 }),
+      m('abyss-caster', '심연 술사', 'imp', 'ranged', { hp: 0.68, atk: 1.1, range: 74, shotCd: 2.6, proj: 'abyss', color: '#7f5cff' }),
     ],
     boss: {
       id: 'abyss-lord', name: '심연의 군주', arch: 'knight', crown: true, horns: true, hp: 1.3, atk: 1.15,
@@ -330,7 +333,7 @@ function rewardsFor(n) {
     coin: Math.ceil(n / 2),
     coinCap: BATTLE.coinDailyCap + 30 * (n - 1),
     /** 한 마리 처치마다 장비가 떨어질 확률 */
-    dropChance: Math.round((0.0002 + 0.000025 * (n - 1)) * 1e6) / 1e6,
+    dropChance: FIELD_TUNING.dropChance[n - 1],
     weights,
     bossWeights,
     bossXp: 300 * n,

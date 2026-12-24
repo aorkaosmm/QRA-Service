@@ -129,7 +129,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     job: { path: [], at: null, weapons: [] },
     forge: { n: 0 },
     // 사냥터 단계: 지금 단계 · 이번 단계에서 잡은 수(보스까지) · 가 본 가장 높은 단계 · 보스 처치 횟수 · 모아 둔 처치 경험치(소수)
-    field: { stage: 1, kills: 0, best: 1, clears: 0, xpAcc: 0, total: 0 },
+    field: { stage: 1, kills: 0, best: 1, clears: 0, xpAcc: 0, total: 0, scale: 2 },
     ...adventureDefaults(today),
     log: [],
     settings: { ...DEFAULT_SETTINGS },
@@ -255,6 +255,12 @@ export function migrate(raw, now = Date.now()) {
     nerfItemsForSockets(s);
   }
   s.field.stage = clampInt(s.field.stage, 1, FIELD_MAX_STAGE);
+  // 1~3단계 몬스터 체력을 올리며 처치 목표를 줄였다: 예전 저장의 처치 수도 같은 비율로 (진행률 그대로)
+  if (!(raw.field && raw.field.scale === 2)) {
+    const old = [504000, 605000, 706000][s.field.stage - 1];
+    if (old) s.field.kills = Math.floor((Number(s.field.kills) || 0) * (fieldStage(s.field.stage).target / old));
+    s.field.scale = 2;
+  }
   s.field.kills = clampInt(s.field.kills, 0, fieldStage(s.field.stage).target);
   s.field.at = clampInt(s.field.at, 0, 1e15);
   s.field.killFrac = Math.max(0, Math.min(1, Number(s.field.killFrac) || 0));
