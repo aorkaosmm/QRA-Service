@@ -112,7 +112,7 @@ footer{color:var(--muted);font-size:13px}
   <div class="wrap top">
     <div>
       <h1>직업 · 스킬 도감</h1>
-      <p class="lede">4계열 84직업. 직업마다 자동 시전 스킬 1개와 패시브 1개가 있고, 스킬 84개는 모두 다른 방식으로 움직여요. 소환 스킬은 이름 그대로의 소환수가 나오고, 전사의 돌진 · 도약 스킬은 용사가 직접 몸을 날려요. 전직해도 앞 단계 스킬을 그대로 가져가 3차는 자동 시전 3개 · 패시브 3개.</p>
+      <p class="lede">4계열 84직업. 직업마다 자동 시전 스킬 1개와 패시브 1개가 있고, 스킬 84개는 모두 다른 방식으로 움직여요. 3차 스킬은 모두 용사가 직접 움직이며 여러 번 때리고 크게 터뜨리는 공격 스킬이에요. 전직해도 앞 단계 스킬을 그대로 가져가 3차는 자동 시전 3개 · 패시브 3개.</p>
     </div>
     <div class="classes" id="classes" role="group" aria-label="계열"></div>
   </div>
@@ -174,7 +174,7 @@ const pathOf = (id) => { const p = []; for (let j = J[id]; j; j = j.parent ? J[j
 let cur = 'warrior';
 
 const T = DATA.tierAuto;
-$('#tierRule').textContent = `1차는 ${T[1].cd}초마다 공격력의 ${pct(T[1].mult)}, 2차 ${T[2].cd}초 ${pct(T[2].mult)}, 3차 ${T[3].cd}초 ${pct(T[3].mult)}. 빠른 스킬은 대기 · 피해 ×0.8, 무거운 스킬은 둘 다 ×1.25. 닿는 거리 안에 몬스터가 있으면 저절로 나가요. ${DATA.mechCount}개 스킬이 모두 다른 방식(돌진 · 소환 · 장판 · 연쇄 · 처형 …)으로 움직이고, 기절 · 빙결 · 화상 · 중독 · 변이 같은 상태 이상을 걸어요.`;
+$('#tierRule').textContent = `1차는 ${T[1].cd}초마다 공격력의 ${pct(T[1].mult)}, 2차 ${T[2].cd}초 ${pct(T[2].mult)}, 3차 ${T[3].cd}초 ${pct(T[3].mult)}. 빠른 스킬은 대기 · 피해 ×0.8, 무거운 스킬은 둘 다 ×1.25. 닿는 거리 안에 몬스터가 있으면 저절로 나가요. ${DATA.mechCount}개 스킬이 모두 다른 방식으로 움직이고, 3차 스킬은 모두 전설 무기급 공격 스킬이에요. 기절 · 빙결 · 화상 · 중독 같은 상태 이상을 걸어요.`;
 
 function renderClasses() {
   const c = J[cur].cls;

@@ -679,6 +679,14 @@ export const SKILL_ART = {
     a: ['.oo.oo.', 'orroRRo'.replace(/R/g, 'r'), 'ossoSSo', 'ossoSSo', 'ossoSSo', 'ossoSSo', 'oSSoSSo', '.oo.oo.', '.ww.ww.', '.fw.wf.', '.ff.ff.', '..f..f.', '.....f.'],
     b: ['.oo.oo.', 'orrorro', 'ossoSSo', 'ossoSSo', 'ossoSSo', 'ossoSSo', 'oSSoSSo', '.oo.oo.', '.ww.ww.', '.wf.fw.', '.f...f.', '.f...f.', '.......'],
   }),
+  lgrocket: art({ w: '#f4f6fa', s: '#8a93a5', S: '#aab2c2', r: '#ff5a4a', R: '#b8302a', f: '#ff9f2a', y: '#fff0a0' }, {
+    a: ['oo..................', 'orroo...............', '.orrrooooooooooo....', '..owwwwwwwwwwwrroo..', 'ffowwwswwwswwwrrrroo', 'yfowwwswwwswwwrrrrro', 'ffoSSSSSSSSSSSRRRoo.', '..oSSoooooooooooo...', '.orrro..............', 'orroo...............', 'ooo.................'],
+    b: ['oo..................', 'orroo...............', '.orrrooooooooooo....', '..owwwwwwwwwwwrroo..', 'ffowwwswwwswwwrrrroo', 'ffowwwswwwswwwrrrrro', 'ffoSSSSSSSSSSSRRRoo.', '..oSSoooooooooooo...', '.orrro..............', 'orroo...............', 'ooo.................'],
+  }),
+  lgwings: art({ w: '#ffffff', y: '#ffe9a8' }, {
+    a: ['.ooo.................ooo.', 'owwwoo.............oowwwo', 'owwwwwoo.........oowwwwwo', '.owwwwwwoo.....oowwwwwwo.', '.owyywwwwwo...owwwwwyywo.', '..owwwwwwwwo.owwwwwwwwo..', '..oyywwwwwwyoywwwwwwyyo..', '...owwwwwwyyoyywwwwwwo...', '....oyywwyyo.oyywwyyo....', '.....oowyyo...oyywoo.....', '.......ooo.....ooo.......'],
+    b: ['.........................', '.........................', '....ooo...........ooo....', '..oowwwoo.......oowwwoo..', '.owwwwwwwoo...oowwwwwwwo.', 'owwwwwwwwwwo.owwwwwwwwwwo', 'owyywwwwwwwyoywwwwwwwyywo', '.oowwyywwwyyoyywwwyywwoo.', '...oowwwyyyo.oyyywwwoo...', '.....oooooo...oooooo.....', '.........................'],
+  }),
   lgbike: art({ r: '#e0434a', R: '#9a2430', k: '#30343e', s: '#c4ccda', y: '#fff0a0' }, {
     a: [
       '................ooo.......', '...............osso.......', '..oooo........oso.........', '.okkkkooo..ooorroo........', '..ookkkkkoorrrrrryyo......', '....oorrrrrrrrrrroo.......', '..ooooRRrRssRrrooooo......', '.okkkkoRRossoRokkkkko.....', 'okksskkosssssookssskko....', 'okskkskoossssokskkksko....', 'okskkskkkkkkkokskkksko....', 'okksskko.....okkssskko....', '.okkkko.......okkkkko.....', '..oooo.........ooooo......',

@@ -23,6 +23,8 @@ function painter() {
     line(x0, y0, x1, y1, c, a = 1) { g.px(x0, y0, 1, 1, c, a); },
     ring(cx, cy, rx, ry, c, a = 1) { assert.ok(ok(cx, cy, rx, ry), 'ring NaN'); if (rx > 0 && ry > 0) g.px(cx, cy, 1, 1, c, a); },
     disc(cx, cy, r, c, a = 1) { assert.ok(ok(cx, cy, r), 'disc NaN'); if (r > 0) g.px(cx, cy, 1, 1, c, a); },
+    spriteS(name, frame, x, y, flip, a = 1, sc = 1) { assert.ok(ok(sc) && sc > 0, 'spriteS 크기'); g.sprite(name, SKILL_ART[name] && SKILL_ART[name].frames[frame] ? frame : frame === 'b' || frame === 'a' ? Object.keys(SKILL_ART[name].frames)[0] : frame, x, y, flip, a); },
+    weapon(key, art, cat, x, y, px, ang, flip, a = 1) { assert.ok(ok(x, y, px, ang, a), 'weapon NaN'); assert.equal(art.rows.length, 16); if (a > 0.01) g.pxCount += 4; },
     sprite(name, frame, x, y, flip, a = 1) {
       assert.ok(SKILL_ART[name] && SKILL_ART[name].frames[frame], `그림 없음 ${name}.${frame}`);
       assert.ok(ok(x, y, a), 'sprite NaN');
@@ -109,10 +111,12 @@ function run(a, boss, opts) {
 
 test('84개 직업 스킬은 모두 다른 메커니즘 (색 · 개수만 다른 스킬 없음)', () => {
   assert.equal(autos.length, 84);
-  const mechs = new Set(autos.map((a) => a.mech));
-  assert.equal(mechs.size, 84, '메커니즘 84가지');
-  assert.deepEqual([...mechs].sort(), Object.keys(MECHS).sort(), '정의한 메커니즘을 모두 쓴다');
-  for (const m of mechs) assert.ok(FX.hasMech(m), `${m} 움직임 구현`);
+  const low = autos.filter((a) => a.tier < 3);
+  assert.deepEqual(low.map((a) => a.mech).sort(), Object.keys(MECHS).sort(), '1차 · 2차는 메커니즘을 하나씩 모두 쓴다');
+  for (const m of Object.keys(MECHS)) assert.ok(FX.hasMech(m), `${m} 움직임 구현`);
+  const top = autos.filter((a) => a.tier === 3);
+  assert.equal(top.length, 64);
+  assert.equal(new Set(top.map((a) => JSON.stringify([a.seq.d, a.seq.m]))).size, 64, '3차는 저마다 다른 동작표');
   assert.equal(new Set(autos.map((a) => a.name)).size, 84, '이름도 모두 다르다');
 });
 
@@ -136,22 +140,16 @@ for (const a of autos) {
 }
 
 test('소환 스킬은 이름에 맞는 그림을 그린다', () => {
-  const want = {
-    guards: 'guard', wolves: 'wolf', hawk: 'hawk', fox: 'fox', turret: 'turret', tesla: 'coil', mech: 'mech', drones: 'drone',
-    phoenix: 'phoenix', skeletons: 'skel', snowman: 'snowman', hammer: 'hammer', swords: 'sword', execute: 'scythe', trap: 'trap',
-    mines: 'mine', sticky: 'bomb', frag: 'grenade', airraid: 'plane', bell: 'bell', cloud: 'vial',
-  };
+  const want = { turret: 'turret', skeletons: 'skel', trap: 'trap' };
   for (const [mech, art] of Object.entries(want)) {
     const a = autos.find((x) => x.mech === mech);
     const { g } = run(a, false);
     assert.ok(g.sprites.has(art), `${mech} → ${art} 그림 (그린 것: ${[...g.sprites].join(',')})`);
   }
-  // 그림자 분신은 용사 모습으로
-  assert.ok(run(autos.find((x) => x.mech === 'clones'), false).g.heroes > 0);
 });
 
 test('전사 돌진류는 용사가 직접 움직인다 (보스전에서는 제자리로 돌아온다)', () => {
-  for (const mech of ['dash', 'rush', 'dive', 'spin', 'blinks', 'iai', 'teleport', 'vault']) {
+  for (const mech of ['dash', 'rush', 'spin']) {
     const a = autos.find((x) => x.mech === mech);
     const { mvs, t0 } = run(a, false);
     assert.ok(mvs.length > 5, `${mech}: 용사 움직임`);
@@ -170,20 +168,41 @@ test('전사 돌진류는 용사가 직접 움직인다 (보스전에서는 제�
 test('메커니즘마다 고유 효과: 상태 이상 · 끌어당김 · 벽 · 미끼 · 회복', () => {
   const st = (mech) => run(autos.find((x) => x.mech === mech), false).w;
   assert.ok(st('rush').statuses.has('stun'));
-  assert.ok(st('wall').walls > 0);
-  assert.ok(st('gather').pulls > 0);
-  assert.ok(st('dome').pulls > 0);
-  assert.ok(st('vortex').pulls > 0);
-  assert.ok(st('roll').moves > 0);
-  assert.ok(st('tornado').moves > 0);
-  assert.ok(st('snowman').taunts > 0 && st('snowman').walls > 0);
-  assert.ok(st('firering').walls > 0);
-  assert.ok(st('pillar').healed > 0 && st('drain').healed > 0 && st('blinks').healed > 0);
-  assert.ok(st('overheat').buffs.has('fire'));
-  const expect = {
-    chains: 'root', vines: 'root', trap: 'root', zero: 'freeze', bloom: 'freeze', snowman: 'freeze', wildfire: 'burn', cloud: 'poison',
-    wolves: 'bleed', roar: 'fear', net: 'vuln', flare: 'vuln', hex: 'frog', lift: 'lift', link: 'link', bounty: 'mark', headshot: 'crit',
-    execute: 'exec', nova: 'slow', geyser: 'up', meteor: 'push',
-  };
+  assert.ok(st('pillar').healed > 0);
+  const expect = { trap: 'root', nova: 'slow', fireball: 'burn', chain: 'stun' };
   for (const [mech, k] of Object.entries(expect)) assert.ok(st(mech).statuses.has(k), `${mech} → ${k}`);
+});
+
+/* ───────────── 3차 직업 스킬: 전설 무기급 공격 스킬 (job-moves.js) ───────────── */
+test('3차 스킬은 모두 직접 공격하는 스킬이다 (변이 · 미끼 · 결계 · 강화 없음)', () => {
+  const ATTACK_FX = new Set(['burn', 'bleed', 'poison', 'stun', 'slow', 'freeze', 'vuln']);
+  for (const a of autos.filter((x) => x.tier === 3)) {
+    const h = a.seq.h;
+    const tag = `${a.job} 「${a.name}」`;
+    assert.ok(h.length >= 3, `${tag}: 여러 번 때린다 (${h.length})`);
+    assert.ok(Math.abs(h.reduce((n, x) => n + x[6], 0) - 1) < 5e-3, `${tag}: 피해 몫의 합`);
+    assert.equal(h.at(-1)[0], 'theme', `${tag}: 마지막이 가장 크게 터진다`);
+    assert.ok(h.at(-1)[6] >= 0.3, `${tag}: 마무리 몫`);
+    assert.ok(ATTACK_FX.has(a.fx[0]), `${tag}: ${a.fx[0]}`);
+    assert.ok(a.scale >= 1.5 && a.vol === 3, `${tag}: 전설 무기의 가장 큰 단계`);
+    assert.ok(a.seq.T > 1.8 && a.seq.T < 4, `${tag}: ${a.seq.T}초`);
+    for (const d of a.seq.d) {
+      assert.ok(FX.LEGEND_DRAWS.includes(d[0]), `${tag}: ${d[0]}`);
+      assert.ok(d.slice(2).every(Number.isFinite), `${tag}: ${JSON.stringify(d)}`);
+      assert.ok(d[2] < d[3] && d[3] <= a.seq.T, `${tag}: ${d[0]} 시간 ${d[2]}~${d[3]}`);
+      if (['spr', 'ride', 'fly'].includes(d[0])) {
+        const [n, f] = d[1].split(':');
+        assert.ok(SKILL_ART[n], `${tag}: 그림 ${n}`);
+        if (f) for (const k of f.split(',')) assert.ok(SKILL_ART[n].frames[k], `${tag}: ${n}.${k}`);
+      }
+    }
+    for (let i = 1; i < a.seq.m.length; i++) assert.ok(a.seq.m[i][2] === a.seq.m[i - 1][3] && a.seq.m[i][3] > a.seq.m[i][2], `${tag}: 길이 이어진다`);
+    for (const boss of [false, true]) {
+      const { mvs, w, g } = run(a, boss);
+      assert.ok(Math.max(...mvs.map((m) => Math.max(Math.abs(m.x - 100), m.y))) > 15, `${tag}: 용사가 움직인다`);
+      assert.ok(w.hits >= h.length * 0.8, `${tag}: ${w.hits}/${h.length} 맞음`);
+      assert.ok(g.pxCount > 200 && g.glowCount > 60, `${tag}: 화려함 ${g.pxCount} · ${g.glowCount}`);
+      if (boss) assert.ok(Math.abs(mvs.at(-1).x - 100) < 14, `${tag}: 보스전은 제자리로`);
+    }
+  }
 });

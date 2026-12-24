@@ -45,6 +45,8 @@ final class LegendFx {
     static final class Seq {
         float T = 1, scale = 1, heal, artAngle;
         int vol = 1;
+        /** 3단계 마무리에 하늘까지 솟는 빛기둥을 세우는지 */
+        boolean pil = true;
         Row[] m, d, h;
         String look = "arcane", artKey = "", fxKind = "slow";
         float fxT, fxV, fxM;
@@ -64,6 +66,7 @@ final class LegendFx {
             q.vol = o.optInt("vol", 1);
             q.heal = (float) o.optDouble("heal", 0);
             q.look = o.optString("look", q.look);
+            q.pil = o.optBoolean("pil", true);
             JSONArray f = o.optJSONArray("fx");
             if (f != null) {
                 q.fxKind = f.optString(0, q.fxKind);
@@ -161,9 +164,11 @@ final class LegendFx {
             if (s.vol >= 3) {
                 late(fx, look, 0.16f, x - r * 0.85f, r * 0.6f);
                 late(fx, look, 0.16f, x + r * 0.85f, r * 0.6f);
-                e.pil.add(new float[] {t, x, r});
-                e.pil.add(new float[] {t + 0.1f, x - r * 0.8f, r * 0.5f});
-                e.pil.add(new float[] {t + 0.1f, x + r * 0.8f, r * 0.5f});
+                if (s.pil) {
+                    e.pil.add(new float[] {t, x, r});
+                    e.pil.add(new float[] {t + 0.1f, x - r * 0.8f, r * 0.5f});
+                    e.pil.add(new float[] {t + 0.1f, x + r * 0.8f, r * 0.5f});
+                }
             } else if (s.vol == 2) e.pil.add(new float[] {t, x, r * 0.7f});
         }
         return true;
@@ -189,8 +194,13 @@ final class LegendFx {
         }
     }
 
-    private static void spr(SkillFx.Painter g, String name, float t, float x, float y, boolean flip, float a, float sc) {
-        g.spriteS(name, SkillFx.floor(t * 12) % 2 != 0 ? "b" : "a", x, y, flip, a, sc);
+    private static final String[] AB = {"a", "b"};
+
+    /** 그림 이름 뒤에 ':장면1,장면2'가 붙으면 그 장면을 번갈아 그린다 */
+    private static void spr(SkillFx.Painter g, String art, float t, float x, float y, boolean flip, float a, float sc) {
+        int c = art.indexOf(':');
+        String[] f = c < 0 ? AB : art.substring(c + 1).split(",");
+        g.spriteS(c < 0 ? art : art.substring(0, c), f[SkillFx.floor(t * 12) % f.length], x, y, flip, a, sc);
     }
 
     /** 용사에게 붙은 것의 높이: 머리 위(o > 10, 헬기)는 작아져도 머리에 닿지 않고, 화면 위로 나가지 않게 */
@@ -259,6 +269,9 @@ final class LegendFx {
                 g.glow(x, y + 6 * S, 16 * S, fx.c, (t - q.n(2) < 0.25f ? 0.9f : 0.35f) * a);
                 break;
             }
+            case "fly": fly(e, fx, g, q, t, span, a); break;
+            case "meteor": meteor(e, fx, g, q, t, span, a); break;
+            case "flame": flame(e, fx, g, q, t, a); break;
             case "rope": {
                 float x = X(e, fx, q.n(4), q.n(5));
                 float y = q.n(6) * S;
@@ -535,6 +548,77 @@ final class LegendFx {
                 break;
             default: break;
         }
+    }
+
+    /** 날아가는 그림 (늑대 · 불사조 · 폭격기 · 거대한 망치 …) */
+    private static void fly(Run e, SkillFx.Fx fx, SkillFx.Painter g, Row q, float t, float v, float a) {
+        int ease = (int) q.n(11);
+        float u = ease == 1 ? SkillFx.easeOut(v) : ease == 2 ? SkillFx.easeIn(v) : v;
+        float x = SkillFx.lerp(X(e, fx, q.n(4), q.n(5)), X(e, fx, q.n(7), q.n(8)), u);
+        float y = SkillFx.lerp(q.n(6), q.n(9), u) * e.S;
+        float k = q.n(10) * e.S;
+        spr(g, q.name, t, x, y, q.n(12) * fx.dir < 0, SkillFx.clamp((t - q.n(2)) / 0.05f, 0, 1), k);
+        g.glow(x, y + 5 * k, 11 * k, fx.c, 0.5f * a);
+    }
+
+    /** 덩어리 색 [몸, 밝은 곳, 꼬리, 테두리] */
+    private static int[] lumpColors(String look, SkillFx.Fx fx) {
+        switch (look) {
+            case "fire": return new int[] {0xffc2401a, 0xffffb347, 0xffff7a2a, 0xffffe08a};
+            case "ice": return new int[] {0xff7fc0f0, 0xffe8f8ff, 0xffa8dcff, 0xffffffff};
+            case "iron": return new int[] {0xff4a5160, 0xff8f9ab0, 0xff8a93a5, 0xffd5dcea};
+            case "rock": return new int[] {0xff6e5a48, 0xffa68c70, 0xffb09a80, 0xffd8c8a8};
+            case "dark": return new int[] {0xff1a1030, 0xff3a2060, 0xff7a4ad0, 0xffc8a0ff};
+            default: return new int[] {fx.c, fx.c2, fx.c, fx.c};
+        }
+    }
+
+    /** 꼬리를 끄는 큰 덩어리: 운석 · 포탄 · 빙산 · 바위 · 마력 */
+    private static void meteor(Run e, SkillFx.Fx fx, SkillFx.Painter g, Row q, float t, float v, float a) {
+        int[] M = lumpColors(q.name, fx);
+        // 떨어지는 것은 땅에 닿는 순간까지 또렷하고, 튀어 오르는 조각만 서서히 사라진다
+        if (q.n(9) <= q.n(6)) a = SkillFx.clamp((t - q.n(2)) / 0.08f, 0, 1);
+        float x0 = X(e, fx, q.n(4), q.n(5));
+        float x1 = X(e, fx, q.n(7), q.n(8));
+        float y0 = q.n(6) * e.S;
+        float y1 = q.n(9) * e.S;
+        float r = q.n(10) * e.S;
+        float far = SkillFx.hypot(x1 - x0, y1 - y0);
+        if (far > 1) for (int k = 7; k >= 1; k--) {
+            float u = v - k * r * 0.45f / far;
+            if (u < 0) continue;
+            g.disc(SkillFx.lerp(x0, x1, u), SkillFx.lerp(y0, y1, u), r * (1 - k / 9f), k % 2 != 0 ? M[2] : M[3], 0.45f * (1 - k / 9f) * a);
+        }
+        float x = SkillFx.lerp(x0, x1, v);
+        float y = SkillFx.lerp(y0, y1, v);
+        g.glow(x, y, r * 2.2f, M[2], 0.8f * a);
+        boolean lump = "rock".equals(q.name) || "ice".equals(q.name);
+        if (lump) for (int k = 0; k < 6; k++) g.disc(x + SkillFx.cos(k * 1.05f + 0.4f) * r * 0.62f, y + SkillFx.sin(k * 1.05f + 0.4f) * r * 0.62f, r * (k % 2 != 0 ? 0.46f : 0.58f), k % 3 != 0 ? M[0] : M[2], a);
+        g.disc(x, y, lump ? r * 0.8f : r, M[0], a);
+        g.disc(x - r * 0.18f * fx.dir, y + r * 0.2f, r * 0.66f, M[1], 0.9f * a);
+        for (int k = 0; k < 4; k++) g.px(x + SkillFx.cos(k * 1.9f + 1) * r * 0.5f, y + SkillFx.sin(k * 2.7f) * r * 0.5f, Math.max(1, r * 0.22f), Math.max(1, r * 0.16f), k % 2 != 0 ? M[0] : M[3], 0.8f * a);
+        if (!lump) g.ring(x, y, r, r, M[3], 0.8f * a);
+    }
+
+    /** 타오르는 불바다 (스킬 색 불꽃 혀) */
+    private static void flame(Run e, SkillFx.Fx fx, SkillFx.Painter g, Row q, float t, float a) {
+        float x = X(e, fx, q.n(4), q.n(5));
+        float r = q.n(6) * e.S;
+        float gr = SkillFx.easeOut(SkillFx.clamp((t - q.n(2)) / 0.16f, 0, 1));
+        int n = Math.max(3, Math.round(r / 2.5f));
+        float w = Math.max(1.5f, r / n * 1.3f);
+        for (int k = -n; k <= n; k++) {
+            float c = 1 - Math.abs(k) / (n + 1f);
+            float h = q.n(7) * e.S * gr * (0.25f + 0.75f * c) * (0.72f + 0.28f * SkillFx.sin(t * 19 + k * 2.3f));
+            float cx = x + k * r / n;
+            float wv = SkillFx.sin(t * 11 + k) * 1.5f;
+            g.px(cx - w / 2, 0, w, h * 0.5f, fx.c, 0.75f * a);
+            g.px(cx - w / 3 + wv * 0.5f, h * 0.5f, w * 0.67f, h * 0.3f, fx.c, 0.65f * a);
+            g.px(cx - w / 6 + wv, h * 0.8f, w / 3, h * 0.2f, fx.c2, 0.7f * a);
+            g.px(cx - w / 4, 0, w / 2, h * 0.42f * c, fx.c2, 0.85f * a);
+        }
+        g.glow(x, q.n(7) * e.S * 0.3f, r * 1.5f, fx.c, 0.8f * a);
+        g.glow(x, q.n(7) * e.S * 0.7f, r, fx.c, 0.45f * a);
     }
 
     private static void ground(Run e, SkillFx.Fx fx, SkillFx.Painter g, Row q, float t, Pos p, float a) {

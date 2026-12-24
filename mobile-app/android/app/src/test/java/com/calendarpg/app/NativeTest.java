@@ -1407,7 +1407,7 @@ public class NativeTest {
         for (int i = 0; i < autos.length(); i++) {
             SkillFx.Auto a = SkillFx.Auto.parse(autos.getJSONObject(i));
             assertTrue(a.job + " 메커니즘 " + a.mech, SkillFx.hasMech(a.mech));
-            mechs.add(a.mech);
+            mechs.add(a.legend != null ? "job-" + a.job : a.mech);
             // 필드처럼: 닿는 거리 안에 적 둘이 있을 때 시전 (적은 용사 쪽으로 걸어오고, 돌진하면 용사가 따라 움직인다)
             final float t0 = 100 + Math.min(a.reach * 0.6f, 40);
             for (boolean boss : new boolean[]{false, true}) {
@@ -1436,7 +1436,7 @@ public class NativeTest {
                 if (SkillFx.movesHero(a.mech)) assertTrue(what + ": 용사가 움직인다 (" + moved + ")", moved >= 1);
             }
         }
-        assertEquals("스킬마다 다른 메커니즘 84가지", 84, mechs.size());
+        assertEquals("스킬마다 다른 동작 84가지", 84, mechs.size());
         // 원거리 기본 공격 3가지도 빛난다
         JSONObject ats = k.getJSONObject("attacks");
         for (String wt : new String[]{"staff", "gun", "bow"}) {

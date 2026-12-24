@@ -6,15 +6,15 @@
 //   d 그림 · h 피해 [모양, 시각, u, o, 반지름, 몫(부품 안에서의 비율)]. 자리 (u, o, y)는 legend-skills.js 설명 참고
 
 /* ── 자주 쓰는 줄 ── */
-const S = (dt, u, o, y, ...r) => [dt, u, o, y, ...r];
-const trail = (a, b) => ['trail', '', a, b];
-const shot = (look, a, b, o, y = 5) => ['shoth', look, a, b, 1, o, y];
+export const S = (dt, u, o, y, ...r) => [dt, u, o, y, ...r];
+export const trail = (a, b) => ['trail', '', a, b];
+export const shot = (look, a, b, o, y = 5) => ['shoth', look, a, b, 1, o, y];
 /** 하늘에서 떨어지는 것들 */
-const rain = (look, t0, os, gap = 0.08) => os.map((o, i) => ['shot', look, t0 + i * gap, t0 + i * gap + 0.22, 1, o - 7, 44, 1, o, 2]);
+export const rain = (look, t0, os, gap = 0.08) => os.map((o, i) => ['shot', look, t0 + i * gap, t0 + i * gap + 0.22, 1, o - 7, 44, 1, o, 2]);
 /** 가운데를 향해 앞뒤에서 날아드는 것들 */
-const wpnRain = (t0, os, gap, size = 1) => os.map((o, i) => ['wpn', '', t0 + i * gap, t0 + i * gap + 0.4, 1, o, 40, -90, 1, o, 7, -90, size]);
-const ride = (name, a, b, dx, dy) => ['ride', name, a, b, dx, dy];
-const hits = (look, ts, os, r = 10) => ts.map((t, i) => [look, t, 1, os[i % os.length], r, 1]);
+export const wpnRain = (t0, os, gap, size = 1) => os.map((o, i) => ['wpn', '', t0 + i * gap, t0 + i * gap + 0.4, 1, o, 40, -90, 1, o, 7, -90, size]);
+export const ride = (name, a, b, dx, dy) => ['ride', name, a, b, dx, dy];
+export const hits = (look, ts, os, r = 10) => ts.map((t, i) => [look, t, 1, os[i % os.length], r, 1]);
 
 /* ───────────── 다가가기 ───────────── */
 export const APPROACH = {
@@ -154,7 +154,7 @@ export const ATTACK = {
 
 /* ───────────── 마무리 (마지막 타격은 무기 테마의 모양 · 효과) ───────────── */
 const END = 0.42; // 마지막 타격 뒤 여운
-const fin = (nm, ds, t, m, d, h = [], o = 0, r = 20) => ({ nm, ds, T: t + END, m: [...m, S(t + END, ...m.at(-1).slice(1, 4), 'atk2', 0, 0, m.at(-1)[7] === -1 ? -1 : 1)], d, h: [...h, ['theme', t, 1, o, r, 5]] });
+export const fin = (nm, ds, t, m, d, h = [], o = 0, r = 20) => ({ nm, ds, T: t + END, m: [...m, S(t + END, ...m.at(-1).slice(1, 4), 'atk2', 0, 0, m.at(-1)[7] === -1 ? -1 : 1)], d, h: [...h, ['theme', t, 1, o, r, 5]] });
 export const FINISH = {
   weapon: fin('무기 강타', '자기 무기를 닮은 거대한 환영을 내리쳐', 0.5, [S(0.2, 1, -17, 0, 'atk0', 0, 5), S(0.5, 1, -17, 0, 'atk2')], [['wpn', '', 0.02, 0.24, 1, 0, 25, 90, 1, 0, 25, 90, 2.4], ['wpn', '', 0.24, 0.85, 1, 0, 25, 90, 1, 0, 9, -80, 2.4], ['rune', '', 0, 0.85, 1, 0, 17]]),
   dive: fin('급강하', '하늘로 솟았다가 온몸으로 내리꽂혀', 0.5, [S(0.32, 1, 0, 25, 'atk0', 1), S(0.5, 1, 0, 0, 'atk2', 2)], [trail(0, 0.55), ['rune', '', 0.05, 0.85, 1, 0, 17], ['nova', '', 0.48, 0.9, 1, 0, 20]]),

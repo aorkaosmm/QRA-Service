@@ -21,7 +21,7 @@ const jobs = Object.values(JOBS).map((j) => {
     id: j.id, name: j.name, desc: j.desc, tier: j.tier, parent: j.parent, cls: j.classId, weapon: j.weapon, color: j.color,
     focus: FOCUS_LABELS[j.focus] || j.focus, bonus: { atk: pct(j.bonus.atk), def: pct(j.bonus.def), hp: pct(j.bonus.hp), luck: pct(j.bonus.luck) },
     ult: { name: j.skill.name, mult: j.skill.mult }, children: j.children,
-    auto: { name: a.name, mech: a.mech, label: a.label, color: a.color, color2: a.color2, pace: a.pace, cd: a.cd, mult: a.mult, reach: a.reach, desc: autoDesc(a) },
+    auto: { name: a.name, mech: a.lg || a.mech, label: a.label, color: a.color, color2: a.color2, pace: a.pace, cd: a.cd, mult: a.mult, reach: a.reach, desc: autoDesc(a) },
     passive: { name: p.name, desc: passiveDesc(p) },
     look: { cape: look.cape, aura: look.aura }, title: jobTitle(j.id), titleColor: jobTitleColor(j.id),
   };
@@ -29,7 +29,7 @@ const jobs = Object.values(JOBS).map((j) => {
 // 스킬은 직업마다 다른 메커니즘 하나씩 (색 · 개수만 바꾼 스킬 없음)
 const mechs = new Set(jobs.map((j) => j.auto.mech));
 if (mechs.size !== jobs.length) throw new Error(`메커니즘이 겹쳐요: 직업 ${jobs.length} · 메커니즘 ${mechs.size}`);
-for (const m of mechs) if (!MECHS[m]) throw new Error(`skills.js MECHS 에 없는 메커니즘: ${m}`);
+for (const m of mechs) if (!MECHS[m] && !m.startsWith('job-')) throw new Error(`skills.js MECHS 에 없는 메커니즘: ${m}`);
 
 const classes = CLASS_IDS.map((id) => ({ id, name: JOBS[id].name, weapon: JOBS[id].weapon, weaponLabel: WEAPON_LABELS[JOBS[id].weapon], color: JOBS[id].color, desc: JOBS[id].desc, attack: ATTACKS[JOBS[id].weapon] }));
 const data = { jobs, classes, tierAuto: TIER_AUTO, mechCount: mechs.size };

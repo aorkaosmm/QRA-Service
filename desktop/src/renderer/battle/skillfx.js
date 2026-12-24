@@ -13,7 +13,7 @@
 // 용사 움직임은 fx.mv = { x, y, pose, a, face } 로 알리고 필드가 시전한 쪽(용사 · 파티원)을 그 자리에 놓는다 (없으면 null).
 
 import { MECHS } from '../../core/skills.js';
-import { legendWeaponStub } from '../../core/legend-skills.js';
+import { skillWeaponStub } from '../../core/legend-skills.js';
 import { itemArt, itemArtKey } from '../../shared/item-art.js';
 
 const R = (a, b) => a + Math.random() * (b - a);
@@ -89,7 +89,6 @@ function ent(fx, k, mode, t0, p) {
 /** 가까운 적 (시전한 쪽에서) */
 function targets(fx, w, r = fx.reach) { return w.foes(fx.ox, r) || []; }
 function firstFoe(fx, w, r = fx.reach) { const l = targets(fx, w, r); return l.length ? l[0] : null; }
-function farFoe(fx, w) { const l = targets(fx, w); return l.length ? l[l.length - 1] : null; }
 const aimX = (fx, f) => (f ? f.x : fx.tx);
 const bodyY = (f) => f.y + 5 * f.s;
 /** 시전한 쪽에서 앞으로 lo~hi 사이로 맞춘 x */
@@ -162,7 +161,7 @@ function aimAt(x, y, f, sp, fallbackX, dir) {
 export const hasMech = (mech) => Object.prototype.hasOwnProperty.call(CAST, mech);
 
 /** 시전한 쪽이 직접 움직이는 메커니즘 (돌진 · 도약 · 순간이동 · 회전): 둘이 겹치면 뒤의 것을 잠깐 미룬다 */
-const MOVES = new Set(['dash', 'rush', 'dive', 'spin', 'blinks', 'iai', 'teleport', 'vault', 'flip', 'twirl', 'gather', 'legend']);
+const MOVES = new Set(['dash', 'rush', 'spin', 'flip', 'twirl', 'legend']);
 export const movesHero = (mech) => MOVES.has(mech);
 
 const CAST = {
@@ -175,89 +174,17 @@ const CAST = {
     const tx = aimX(fx, firstFoe(fx, w));
     mv(fx, 'rush', { x1: fx.boss ? tx - fx.dir * 10 : inside(w, along(fx, tx + fx.dir * 6, 16, 46)) });
   },
-  wall(fx, w) {
-    const wx = along(fx, aimX(fx, firstFoe(fx, w)) - fx.dir * 8, 8, 22);
-    ent(fx, 'zone', 'wall', 0, { x: wx, life: 4.3, tick: 0.5, acc: 0, m: fx.mult * 0.1, rise: false });
-    hold(fx, 'atk2', 0.3);
-  },
-  guards(fx) {
-    for (let i = 0; i < 2; i++) {
-      ent(fx, 'pet', 'guard', i * 0.12, { x: fx.x - fx.dir * (5 + i * 9), y: 0, face: fx.dir, life: 2.7, cd: 0.25, m: fx.mult / 8, act: 0 });
-    }
-  },
-  dive(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    mv(fx, 'dive', { x1: fx.boss ? tx - fx.dir * 6 : inside(w, tx) });
-  },
-  hammer(fx, w) {
-    const L = clamp(Math.abs(aimX(fx, firstFoe(fx, w)) - fx.x) + 16, 30, fx.reach + 6);
-    shot(fx, 'boomer', 0.08, { x0: fx.x + fx.dir * 6, L, T: 0.45, look: 'hammer', hit: 'boomer', m: fx.mult * 0.5, back: new Set(), life: 1.2, r: 5 });
-    hold(fx, 'atk1', 0.2);
-  },
   spin(fx, w) {
     const tx = aimX(fx, firstFoe(fx, w));
     mv(fx, 'spin', { x1: fx.boss ? tx - fx.dir * 10 : inside(w, along(fx, tx + fx.dir * 10, 8, 40)), acc: 0 });
-  },
-  gather(fx) {
-    mv(fx, 'hop', { dur: 0.7, h: 22 });
-    ent(fx, 'wave', 'gather', 0.3, { x: fx.x, life: 1.0, r: 46 });
-  },
-  blinks(fx, w) {
-    const list = targets(fx, w).slice(0, 5);
-    const ids = list.length >= 2 ? list.map((f) => f.id) : list.length ? [list[0].id, list[0].id, list[0].id] : [];
-    mv(fx, 'blink', { ids, single: list.length < 2, lines: [], cur: fx.x, face: fx.dir });
-  },
-  roar(fx) {
-    hold(fx, 'atk0', 0.55);
-    ent(fx, 'wave', 'roar', 0.05, { x: fx.x, life: 0.7, r: 34 });
-  },
-  execute(fx, w) {
-    let best = null;
-    for (const f of targets(fx, w)) if (!best || f.hp < best.hp) best = f;
-    ent(fx, 'strike', 'scythe', 0, { id: best ? best.id : -99, x: best ? best.x : fx.tx, y: best ? best.y : 0, s: best ? best.s : 1, life: 1.0, m: fx.mult });
   },
   wave(fx) {
     hold(fx, 'atk1', 0.25);
     shot(fx, 'line', 0.05, { y: fx.hand - 3, vx: fx.dir * 150, life: (fx.reach + 12) / 150, look: 'crescent', hit: 'pierce', r: 5, m: fx.mult, E: [PUSH(20, fx.x)], useY: false });
   },
-  swords(fx, w) {
-    const list = targets(fx, w).slice(0, 6);
-    if (!list.length) list.push({ id: -99, x: fx.tx, y: 0, s: 1 });
-    list.forEach((f, i) => ent(fx, 'strike', 'sword', i * 0.07, { id: f.id, x: f.x, drop: 0.95 - i * 0.07, life: 1.5 - i * 0.07, m: fx.mult * 0.6 }));
-  },
-  orbit(fx) {
-    for (let i = 0; i < 3; i++) {
-      shot(fx, 'orbit', 0, { ang: (i * TAU) / 3, rx: 15, ry: 6, cy: 9, spin: 7.5 * fx.dir, life: 4, look: 'blade', hit: 'contact', cool: new Map(), cd: 0.35, m: fx.mult * 0.11, r: 4 });
-    }
-  },
-  iai(fx, w) {
-    const far = aimX(fx, farFoe(fx, w));
-    mv(fx, 'iai', { x1: fx.boss ? far - fx.dir * 4 : inside(w, along(fx, far + fx.dir * 10, 24, 56)) });
-  },
-  teleport(fx, w) {
-    const f = farFoe(fx, w);
-    const sx = fx.boss ? aimX(fx, f) - fx.dir * 8 : inside(w, aimX(fx, f));
-    const T = clamp(Math.abs(sx - fx.x) / 160, 0.15, 0.4);
-    shot(fx, 'arc', 0, { x0: fx.x + fx.dir * 5, y0: fx.hand, x1: sx, y1: 2, T, h: 6, look: 'magicsword', on: 'stuck', life: T + 0.75 });
-    mv(fx, 'tele', { x1: sx - fx.dir * 4, sx, at: T + 0.12 });
-  },
   pillar(fx, w) {
     ent(fx, 'strike', 'pillar', 0, { x: aimX(fx, firstFoe(fx, w)), life: 0.8, m: fx.mult });
     ent(fx, 'strike', 'heal', 0.3, { life: 0.9 });
-  },
-  dome(fx) {
-    ent(fx, 'zone', 'dome', 0, { life: 3, r: 20, tick: 0.5, acc: 0.25, m: fx.mult / 6 });
-  },
-  chains(fx, w) {
-    targets(fx, w).slice(0, 6).forEach((f, i) => ent(fx, 'strike', 'chain', i * 0.05, { id: f.id, x: f.x, y: f.y, s: f.s, life: 2.3, m: fx.mult * 0.4 }));
-    hold(fx, 'atk0', 0.4);
-  },
-  vault(fx, w) {
-    const far = aimX(fx, farFoe(fx, w));
-    mv(fx, 'vault', { x1: fx.boss ? far - fx.dir * 8 : inside(w, along(fx, far + fx.dir * 12, 24, 58)), drops: 0 });
-  },
-  bell(fx) {
-    ent(fx, 'wave', 'bell', 0, { life: 1.7, n: 0, m: fx.mult / 3 });
   },
 
   // ── 궁수 ──
@@ -268,49 +195,10 @@ const CAST = {
     for (let i = 0; i < 8; i++) ent(fx, 'strike', 'arrow', 0.3 + i * 0.06, { x: i === 0 ? tx : tx + R(-16, 16), life: 0.55, m: fx.mult * 0.22 });
   },
   flip(fx, w) { mv(fx, 'flip', { x1: inside(w, fx.x - fx.dir * 18), fired: false }); },
-  tornado(fx) {
-    hold(fx, 'atk1', 0.2);
-    shot(fx, 'line', 0, { vx: fx.dir * 160, vy: -50, life: 0.1, look: 'windarrow' });
-    ent(fx, 'zone', 'tornado', 0.1, { x: fx.x + fx.dir * 14, life: 2.3, tick: 0.3, acc: 0.15, m: fx.mult / 7.5, sp: 26 });
-  },
-  wolves(fx) {
-    for (let i = 0; i < 2; i++) {
-      ent(fx, 'pet', 'wolf', i * 0.15, { x: fx.x - fx.dir * (4 + i * 7), y: 0, vy: 0, face: fx.dir, life: 4, cd: 0.1 + i * 0.25, m: fx.mult * 0.12, jump: 0, id: null });
-    }
-    ent(fx, 'boom', 'howl', 0, { x: fx.x - fx.dir * 6, y: 10, r: 10, life: 0.5 });
-  },
-  split(fx, w) {
-    const f = firstFoe(fx, w);
-    const v = aimAt(fx.x + fx.dir * 6, fx.hand, f, 200, fx.tx, fx.dir);
-    hold(fx, 'atk1', 0.2);
-    shot(fx, 'line', 0, { vx: v.vx, vy: v.vy, life: 1, look: 'goldarrow', hit: 'first', m: fx.mult * 0.4, on: 'split' });
-  },
-  vines(fx) {
-    ent(fx, 'zone', 'vines', 0, { x0: fx.x + fx.dir * 4, len: 50, grow: 0.6, life: 3.0, tick: 0.6, acc: 0, m: fx.mult * 0.5, mt: fx.mult * 0.08, hits: new Set() });
-    hold(fx, 'atk0', 0.35);
-  },
   pierce(fx) {
     ent(fx, 'beam', 'sight', 0, { life: 0.45 });
     hold(fx, 'atk0', 0.45);
     shot(fx, 'line', 0.45, { vx: fx.dir * 420, life: (fx.reach + 14) / 420, look: 'snipe', hit: 'pierce', ramp: 0.25, m: fx.mult * 0.6, r: 4 });
-  },
-  hawk(fx, w) {
-    ent(fx, 'pet', 'hawk', 0, { x: fx.x - fx.dir * 24, y: 34, face: fx.dir, life: 2.7, dives: [0.45, 1.15, 1.85], ki: 0, m: fx.mult / 3, cx: aimX(fx, firstFoe(fx, w)) });
-  },
-  clones(fx) {
-    for (let i = 0; i < 2; i++) {
-      ent(fx, 'pet', 'clone', 0, { x: fx.x - fx.dir * (12 + 12 * i), y: i * 2, face: fx.dir, life: 1.9, shots: [0.4 + i * 0.12, 0.8 + i * 0.12, 1.2 + i * 0.12], ki: 0, m: fx.mult / 6 });
-    }
-  },
-  headshot(fx, w) {
-    let best = null;
-    for (const f of targets(fx, w)) if (!best || f.maxHp > best.maxHp) best = f;
-    ent(fx, 'strike', 'reticle', 0, { id: best ? best.id : -99, x: best ? best.x : fx.tx, y: best ? best.y : 0, s: best ? best.s : 1, life: 1.05, m: fx.mult });
-    hold(fx, 'atk0', 0.85);
-  },
-  zigzag(fx) {
-    hold(fx, 'atk1', 0.2);
-    shot(fx, 'zig', 0, { vx: fx.dir * 140, life: (fx.reach + 12) / 140, look: 'boltarrow', hit: 'pierce', r: 4, m: fx.mult, E: [st('stun', 0.4)] });
   },
   triple(fx, w) {
     const list = targets(fx, w);
@@ -323,52 +211,12 @@ const CAST = {
     }
     hold(fx, 'atk1', 0.45);
   },
-  wildfire(fx, w) {
-    const f = firstFoe(fx, w);
-    const v = aimAt(fx.x + fx.dir * 6, fx.hand, f, 190, fx.tx, fx.dir);
-    hold(fx, 'atk1', 0.2);
-    shot(fx, 'line', 0, { vx: v.vx, vy: v.vy, life: 1, look: 'firearrow', hit: 'first', m: fx.mult * 0.5, E: [st('burn', 4, 3, 0.08)], on: 'firearrow' });
-  },
-  bloom(fx) {
-    hold(fx, 'atk1', 0.2);
-    shot(fx, 'line', 0, { vx: fx.dir * 190, life: (fx.reach + 12) / 190, look: 'icearrow', hit: 'pierce', r: 4, m: fx.mult * 0.3, E: [st('slow', 2, 0.4)], on: 'bloom', useY: false });
-  },
-  prism(fx, w) {
-    const f = firstFoe(fx, w);
-    const v = aimAt(fx.x + fx.dir * 6, fx.hand, f, 320, fx.tx, fx.dir);
-    hold(fx, 'atk1', 0.2);
-    shot(fx, 'line', 0, { vx: v.vx, vy: v.vy, life: 1, look: 'lightarrow', hit: 'first', m: fx.mult * 0.5, E: [st('stun', 0.3)], on: 'prism' });
-  },
-  fox(fx) {
-    ent(fx, 'pet', 'fox', 0, { x: fx.x, y: 12, face: fx.dir, life: 4.5, cd: 0.4, ang: 0, m: fx.mult * 0.12 });
-  },
   trap(fx, w) {
     const list = targets(fx, w);
     hold(fx, 'atk2', 0.25);
     for (let i = 0; i < 2; i++) {
       const tx = list[i] ? list[i].x : aimX(fx, list[0]) + fx.dir * 10 * i;
       shot(fx, 'arc', i * 0.12, { x0: fx.x + fx.dir * 4, y0: fx.hand, x1: tx, y1: 0, T: 0.32, h: 12, look: 'trap', on: 'trap', life: 6, m: fx.mult * 0.55 });
-    }
-  },
-  net(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    hold(fx, 'atk1', 0.25);
-    shot(fx, 'arc', 0, { x0: fx.x + fx.dir * 5, y0: fx.hand, x1: tx, y1: 3, T: 0.35, h: 14, look: 'netball', on: 'net', life: 1, m: fx.mult });
-  },
-  cloud(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    hold(fx, 'atk2', 0.25);
-    shot(fx, 'arc', 0, { x0: fx.x + fx.dir * 5, y0: fx.hand, x1: tx, y1: 1, T: 0.35, h: 14, look: 'vial', on: 'cloud', life: 1, m: fx.mult });
-  },
-  bounty(fx, w) {
-    targets(fx, w).slice(0, 3).forEach((f, i) => ent(fx, 'strike', 'bounty', i * 0.1, { id: f.id, x: f.x, y: f.y, s: f.s, life: 0.9, m: fx.mult * 0.4 }));
-    hold(fx, 'atk1', 0.35);
-  },
-  mines(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    hold(fx, 'atk2', 0.3);
-    for (let i = 0; i < 5; i++) {
-      shot(fx, 'arc', i * 0.06, { x0: fx.x + fx.dir * 4, y0: fx.hand, x1: tx + (i - 2) * 9, y1: 0, T: 0.3, h: 10, look: 'mine', on: 'mine', life: 6, m: fx.mult * 0.35, trig: -1 });
     }
   },
 
@@ -382,32 +230,6 @@ const CAST = {
     }
   },
   twirl(fx) { mv(fx, 'twirl', {}); },
-  buckshot(fx, w) {
-    const f = firstFoe(fx, w);
-    const base = Math.atan2((f ? bodyY(f) : fx.hand) - fx.hand, (aimX(fx, f) - fx.x) || fx.dir);
-    for (let i = 0; i < 7; i++) {
-      const ang = base + (i - 3) * 0.1;
-      shot(fx, 'line', 0, { vx: Math.cos(ang) * 260, vy: Math.sin(ang) * 260, life: 34 / 260, look: 'pellet', hit: 'first', m: fx.mult * 0.2, E: [PUSH(80, fx.x)] });
-    }
-    boom(fx, 'muzzle', fx.x + fx.dir * 9, fx.hand, 8, 0.3);
-    mv(fx, 'recoil', { x1: fx.x - fx.dir * 5, dur: 0.18 });
-  },
-  ricochet(fx, w) {
-    const f = firstFoe(fx, w);
-    hold(fx, 'atk1', 0.2);
-    shot(fx, 'hop', 0, { id: f ? f.id : null, tx: aimX(fx, f), ty: f ? bodyY(f) : 6, sp: 300, life: 3, look: 'bullet', m: fx.mult * 0.3, n: 0, lines: [], px: fx.x + fx.dir * 6, py: fx.hand });
-  },
-  counter(fx, w) {
-    const f = firstFoe(fx, w);
-    const v = aimAt(fx.x + fx.dir * 7, fx.hand, f, 320, fx.tx, fx.dir);
-    shot(fx, 'line', 0, { vx: v.vx, vy: v.vy, life: 0.6, look: 'bullet', hit: 'first', m: fx.mult * 0.3, on: 'muzzle' });
-    ent(fx, 'zone', 'stance', 0, { life: 3, r: 18, cool: new Map(), shots: [], m: fx.mult * 0.25 });
-  },
-  flare(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    hold(fx, 'atk1', 0.25);
-    shot(fx, 'arc', 0, { x0: fx.x + fx.dir * 6, y0: fx.hand, x1: tx, y1: 30, T: 0.45, h: 8, look: 'flare', on: 'flare', life: 1 });
-  },
   bounce(fx, w) {
     const tx = aimX(fx, firstFoe(fx, w));
     const T = 0.45;
@@ -415,78 +237,12 @@ const CAST = {
     shot(fx, 'ball', 0, { vx: (tx - fx.x - fx.dir * 6) / T, vy: (0 - fx.hand) / T + 0.5 * 300 * T, g: 300, n: 3, rest: 0.62, life: 3, look: 'cannonball', on: 'shellboom', m: fx.mult / 3 });
     boom(fx, 'muzzle', fx.x + fx.dir * 9, fx.hand, 7, 0.25);
   },
-  cluster(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    hold(fx, 'atk1', 0.3);
-    shot(fx, 'arc', 0, { x0: fx.x + fx.dir * 6, y0: fx.hand, x1: tx, y1: 0, T: 0.75, h: 34, look: 'shell', on: 'cluster', life: 1, m: fx.mult * 0.22, split: 0.55 });
-  },
-  roll(fx) {
-    hold(fx, 'atk1', 0.3);
-    shot(fx, 'roll', 0.05, { x: fx.x + fx.dir * 8, y: 0, sp: 55, dist: 60, life: 1.4, look: 'ironball', hit: 'roll', m: fx.mult * 0.3, r: 5, rot: 0 });
-    boom(fx, 'muzzle', fx.x + fx.dir * 9, 5, 9, 0.3);
-  },
-  missiles(fx, w) {
-    const list = targets(fx, w);
-    hold(fx, 'atk0', 0.35);
-    for (let i = 0; i < 4; i++) {
-      const f = list.length ? list[i % list.length] : null;
-      const ang = Math.PI / 2 + (i - 1.5) * 0.28 * -fx.dir;
-      shot(fx, 'home', i * 0.08, { x: fx.x - fx.dir * 2, y: 16, vx: Math.cos(ang) * 95, vy: Math.sin(ang) * 95, sp: 95, turn: 6.5, delay: 0.2, id: f ? f.id : null, fbx: fx.tx, life: 2.2, look: 'missile', hit: 'first', m: fx.mult * 0.3, on: 'missileboom', r: 4 });
-    }
-  },
-  airraid(fx) {
-    ent(fx, 'strike', 'plane', 0, { life: 1.5 });
-    for (let i = 0; i < 6; i++) {
-      shot(fx, 'fall', 0.3 + i * 0.12, { x: fx.x + fx.dir * (8 + i * 12), y: 40, vx: fx.dir * 12, sp: 95, look: 'bomb', on: 'bombboom', life: 2, m: fx.mult * 0.25 });
-    }
-  },
   turret(fx) {
     ent(fx, 'pet', 'turret', 0, { x: fx.x + fx.dir * 8, y: 14, vy: 0, face: fx.dir, life: 5, cd: 0.5, m: fx.mult * 0.08, fire: -1 });
-  },
-  tesla(fx) {
-    ent(fx, 'pet', 'coil', 0, { x: fx.x + fx.dir * 10, y: 0, face: fx.dir, life: 4.2, cd: 0.4, m: fx.mult * 0.07, arcs: [], zapT: -1 });
-  },
-  mech(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    ent(fx, 'pet', 'mech', 0, { x: fx.boss ? tx - fx.dir * 8 : tx - fx.dir * 4, y: 60, face: fx.dir, life: 4.2, landed: false, cd: 0.4, punch: -1, m: fx.mult * 0.15, mi: fx.mult * 0.4 });
-  },
-  drones(fx, w) {
-    const list = targets(fx, w);
-    for (let i = 0; i < 3; i++) {
-      const f = list.length ? list[i % list.length] : null;
-      ent(fx, 'pet', 'drone', i * 0.1, { x: fx.x, y: 14, face: fx.dir, life: 3.6, cd: 0.5 + i * 0.15, id: f ? f.id : null, off: (i - 1) * 5, m: fx.mult * 0.07, laser: -1, lx: 0 });
-    }
-  },
-  sweep(fx) {
-    hold(fx, 'atk1', 0.9);
-    ent(fx, 'beam', 'sweep', 0, { life: 0.95, hits: new Set(), m: fx.mult * 0.6, ex: fx.x + fx.dir * 8 });
   },
   flamer(fx) {
     hold(fx, 'atk1', 1.5);
     ent(fx, 'beam', 'flame', 0, { life: 1.5, acc: 0.25, m: fx.mult / 7 });
-  },
-  overheat(fx, w) {
-    const len = clamp(Math.abs(aimX(fx, firstFoe(fx, w)) - fx.x) + 8, 16, 40);
-    hold(fx, 'atk1', 0.3);
-    ent(fx, 'beam', 'vent', 0, { life: 0.4, len, m: fx.mult * 0.4 });
-    ent(fx, 'zone', 'heat', 0, { life: 4 });
-    w.buff('fire', 4);
-  },
-  sticky(fx, w) {
-    const f = firstFoe(fx, w);
-    hold(fx, 'atk2', 0.25);
-    shot(fx, 'arc', 0, { x0: fx.x + fx.dir * 5, y0: fx.hand, x1: aimX(fx, f), y1: f ? bodyY(f) : 3, T: 0.3, h: 10, look: 'bomb', on: 'stick', id: f ? f.id : null, life: 3, fuse: 2.0, m: fx.mult });
-  },
-  rail(fx) {
-    hold(fx, 'atk0', 0.45);
-    mv(fx, 'recoil', { t0: 0.45, x1: fx.x - fx.dir * 6, dur: 0.2 });
-    ent(fx, 'beam', 'rail', 0, { life: 1.35, m: fx.mult, fired: false, blown: false });
-  },
-  frag(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    const T = 0.42;
-    hold(fx, 'atk2', 0.25);
-    shot(fx, 'ball', 0, { vx: (tx - fx.dir * 6 - fx.x) / T, vy: (0 - fx.hand) / T + 0.5 * 300 * T, g: 300, n: 1, rest: 0.4, fuse: 0.75, life: 3, look: 'grenade', on: 'frag', m: fx.mult });
   },
 
   // ── 마법사 ──
@@ -500,68 +256,13 @@ const CAST = {
     hold(fx, 'atk1', 0.25);
     shot(fx, 'line', 0, { vx: v.vx, vy: v.vy, life: 1.2, look: 'fireball', hit: 'first', on: 'fireboom', m: fx.mult, r: 4 });
   },
-  firering(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    hold(fx, 'atk0', 0.35);
-    ent(fx, 'zone', 'ring', 0, { x: tx + fx.dir * 4, r: 16, life: 3.2, tick: 0.5, acc: 0.2, m: fx.mult * 0.16 });
-  },
-  phoenix(fx) {
-    ent(fx, 'pet', 'phoenix', 0, { x: fx.x - fx.dir * 22, y: 18, face: fx.dir, life: 1.9, hits: new Set(), m: fx.mult * 0.8 });
-  },
-  meteor(fx, w) {
-    ent(fx, 'strike', 'meteor', 0, { x: aimX(fx, firstFoe(fx, w)), life: 1.5, m: fx.mult });
-    hold(fx, 'atk0', 0.6);
-  },
-  geyser(fx, w) {
-    hold(fx, 'atk0', 0.3);
-    ent(fx, 'zone', 'geyser', 0, { x: aimX(fx, firstFoe(fx, w)), r: 12, life: 2.7, at: [0.5, 1.3, 2.1], ki: 0, m: fx.mult / 3 });
-  },
   nova(fx) {
     hold(fx, 'atk2', 0.3);
     ent(fx, 'wave', 'nova', 0, { x: fx.x, life: 0.6, r: 32, m: fx.mult });
   },
-  blizzard(fx, w) {
-    hold(fx, 'atk0', 0.35);
-    ent(fx, 'zone', 'blizzard', 0, { x: aimX(fx, firstFoe(fx, w)), r: 18, life: 3.2, tick: 0.3, acc: 0.1, m: fx.mult / 10 });
-  },
-  zero(fx) {
-    hold(fx, 'atk0', 0.5);
-    ent(fx, 'wave', 'zero', 0, { x: fx.x, life: 0.8, r: 44, m: fx.mult, done2: false });
-  },
-  snowman(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    hold(fx, 'atk0', 0.3);
-    ent(fx, 'pet', 'snowman', 0, { x: fx.boss ? tx - fx.dir * 12 : tx - fx.dir * 10, y: 0, face: -fx.dir, life: 3.1, m: fx.mult, wob: 0 });
-  },
-  spikes(fx) {
-    hold(fx, 'atk2', 0.4);
-    ent(fx, 'strike', 'spikes', 0, { life: 1.3, n: 0, hits: new Set(), m: fx.mult * 0.9, list: [] });
-  },
   chain(fx, w) {
     hold(fx, 'atk1', 0.3);
     ent(fx, 'beam', 'zap', 0, { life: 0.75, hops: [], n: 0, hits: new Set(), m: fx.mult * 0.45, px: fx.x + fx.dir * 6, py: fx.hand, w0: w ? 0 : 0 });
-  },
-  storm(fx, w) {
-    hold(fx, 'atk0', 0.3);
-    ent(fx, 'zone', 'storm', 0, { x: along(fx, aimX(fx, firstFoe(fx, w)), 0, fx.reach), life: 3.2, tick: 0.45, acc: 0.1, m: fx.mult * 0.16, bolts: [] });
-  },
-  vortex(fx, w) {
-    hold(fx, 'atk0', 0.35);
-    ent(fx, 'zone', 'vortex', 0, { x: aimX(fx, firstFoe(fx, w)), life: 2.6, tick: 0.4, acc: 0, m: fx.mult * 0.06, mb: fx.mult * 0.5, burst: false });
-  },
-  sparks(fx, w) {
-    const tx = aimX(fx, firstFoe(fx, w));
-    hold(fx, 'atk1', 0.25);
-    for (let i = 0; i < 6; i++) {
-      // 둘은 목표로, 나머지는 제멋대로
-      const T = 0.45;
-      const vx = i < 2 ? (tx - fx.x) / T + R(-10, 10) : fx.dir * R(25, 95);
-      shot(fx, 'spark', i * 0.04, { vx, vy: i < 2 ? 70 : R(40, 110), g: 260, life: 2, look: 'spark', hit: 'contact', cool: new Map(), cd: 0.4, m: fx.mult * 0.08, E: [st('stun', 0.15)], r: 3 });
-    }
-  },
-  lift(fx) {
-    hold(fx, 'atk0', 0.5);
-    ent(fx, 'wave', 'lift', 0, { x: fx.x, life: 1.9, r: 46, m: fx.mult, ids: [], hit: false });
   },
   skeletons(fx, w) {
     const list = targets(fx, w);
@@ -571,24 +272,6 @@ const CAST = {
       ent(fx, 'pet', 'skel', i * 0.15, { x: fx.boss ? aimX(fx, f) - fx.dir * (8 + i * 6) : x, y: 0, face: fx.dir, life: 3.9, cd: 0.6, m: fx.mult * 0.08, slash: -1 });
     }
     hold(fx, 'atk0', 0.4);
-  },
-  drain(fx, w) {
-    hold(fx, 'atk1', 2.2);
-    ent(fx, 'beam', 'drain', 0, { life: 2.2, ids: targets(fx, w).slice(0, 2).map((f) => f.id), acc: 0, m: fx.mult / 18 });
-  },
-  bones(fx, w) {
-    const f = firstFoe(fx, w);
-    hold(fx, 'atk0', 0.3);
-    ent(fx, 'zone', 'bones', 0, { id: f ? f.id : null, x: aimX(fx, f), y: f ? f.y : 0, life: 2.2, tick: 0.25, acc: 0, m: fx.mult / 9, ang: 0 });
-  },
-  link(fx, w) {
-    hold(fx, 'atk1', 0.35);
-    const list = targets(fx, w).slice(0, 4);
-    ent(fx, 'strike', 'link', 0, { ids: list.map((f) => f.id), pts: list.map((f) => [f.x, bodyY(f)]), life: 3.6, m: fx.mult * 0.3, hit: false });
-  },
-  hex(fx, w) {
-    hold(fx, 'atk0', 0.4);
-    targets(fx, w).slice(0, 3).forEach((f, i) => ent(fx, 'strike', 'hex', i * 0.08, { id: f.id, x: f.x, y: f.y, s: f.s, life: 0.8, m: fx.mult * 0.4 }));
   },
 };
 
@@ -609,12 +292,6 @@ STEP.mv = (e, fx, dt, w) => {
       setMv(fx, fx.ox, 0, e.pose);
       fx.mv.hold = true;
       return true;
-    case 'recoil': {
-      const D = e.dur || 0.15;
-      if (t >= D) return false;
-      setMv(fx, lerp(e.x0, e.x1, easeOut(t / D)), 0, 'atk2');
-      return true;
-    }
     case 'dash': {
       if (t < 0.08) { setMv(fx, e.x0 - d, 0, 'atk0'); return true; }
       if (t < 0.22) {
@@ -726,101 +403,6 @@ STEP.mv = (e, fx, dt, w) => {
       }
       return t < end + 0.6;
     }
-    case 'blink': {
-      const gap = 0.15;
-      const n = e.ids.length;
-      const k = Math.floor(t / gap);
-      if (k >= n) {
-        if (fx.boss && t < n * gap + 0.3) {
-          if (!e.home) { e.home = true; e.lines.push({ x0: e.cur, x1: e.x0, t: fx.t }); e.cur = e.x0; }
-          setMv(fx, e.x0, 0, 'idle0', 1, d);
-          return true;
-        }
-        return t < n * gap + 0.35;
-      }
-      if (k !== e.n) {
-        e.n = k;
-        const f = w.foe(e.ids[k]);
-        const tx = f ? f.x : e.cur + d * 10;
-        const from = e.cur;
-        let to;
-        if (fx.boss) to = tx - d * (6 + (k % 2) * 8);
-        else if (e.single) to = tx + (k % 2 ? 1 : -1) * d * 7;
-        else to = tx - (sgn(tx - from) || d) * 6;
-        to = inside(w, to);
-        e.lines.push({ x0: from, x1: to, t: fx.t });
-        e.cur = to;
-        e.face = sgn(tx - to) || d;
-        if (f) {
-          w.hitOne(e.ids[k], e.m * 0.45, fx, [st('bleed', 2, 0, 0.03)]);
-          w.heal(0.015);
-          boom(fx, 'blood', tx, (f.y || 0) + 7, 8, 0.3);
-        }
-      }
-      setMv(fx, e.cur, 0, t - k * gap < 0.05 ? 'atk0' : 'atk1', 1, e.face);
-      return true;
-    }
-    case 'iai': {
-      if (t < 0.35) {
-        setMv(fx, e.x0, 0, 'atk0');
-        if (Math.random() < 0.6) bit(fx, e.x0 + R(-6, 6), 1, 0, R(10, 25), 0.4, fx.c2);
-        return true;
-      }
-      if (!e.flash) { e.flash = fx.t; w.shake(1); }
-      if (t < 0.8) { setMv(fx, e.x1, 0, 'atk2', 1, d); return true; }
-      if (!e.hit) {
-        e.hit = fx.t;
-        w.hit(Math.min(e.x0, e.x1) - 2, Math.max(e.x0, e.x1) + 2, e.m, fx, NONE);
-        w.shake(4);
-        e.cuts = [];
-        for (let k = 0; k < 7; k++) e.cuts.push(lerp(e.x0, e.x1, (k + 0.5) / 7) + R(-2, 2));
-      }
-      if (fx.boss && t < 1.05) { setMv(fx, t < 0.95 ? e.x1 : e.x0, 0, 'idle0', 1, d); return true; }
-      return t < 1.15;
-    }
-    case 'tele': {
-      if (t < e.at) { setMv(fx, e.x0, 0, 'atk2'); return true; }
-      if (t < e.at + 0.08) {
-        if (!e.gone) { e.gone = true; spray(fx, e.x0, 8, 10, fx.c, 30, 40, 0.4, 0); }
-        setMv(fx, e.x0, 0, 'atk2', 0);
-        return true;
-      }
-      if (!e.hit && t >= e.at + 0.1) {
-        e.hit = fx.t;
-        blast(fx, w, e.sx, 18, e.m, [PUSH(60, e.sx)], 'arcane', 3);
-      }
-      if (t < e.at + 0.45) { setMv(fx, e.x1, 0, 'atk1'); return true; }
-      if (fx.boss && t < e.at + 0.6) { setMv(fx, e.x0, 0, 'idle0', t < e.at + 0.5 ? 0 : 1); return true; }
-      return t < e.at + 0.55;
-    }
-    case 'vault': {
-      const D = 0.62;
-      if (t < D) {
-        const u = t / D;
-        const x = lerp(e.x0, e.x1, u);
-        const y = 24 * hump(u);
-        trailAdd(e, fx, x, y);
-        setMv(fx, x, y, 'walk1');
-        const marks = [0.3, 0.5, 0.7];
-        while (e.drops < 3 && u >= marks[e.drops]) {
-          shot(fx, 'fall', 0, { x, y: y + 8, vx: d * 8, sp: 70, look: 'feather', on: 'featherboom', life: 2, m: e.m * 0.3 });
-          e.drops += 1;
-        }
-        return true;
-      }
-      if (!e.hit) {
-        e.hit = fx.t;
-        w.hit(e.x1 - 8, e.x1 + 8, e.m * 0.1, fx, NONE);
-        boom(fx, 'holy', e.x1, 2, 9, 0.35);
-      }
-      if (t < D + 0.2) { setMv(fx, e.x1, 0, 'atk2'); return true; }
-      if (fx.boss && t < D + 0.75) {
-        const u = (t - D - 0.2) / 0.55;
-        setMv(fx, lerp(e.x1, e.x0, u), 18 * hump(u), 'walk1', 1, -d);
-        return true;
-      }
-      return t < D + 0.5;
-    }
     case 'flip': {
       const D = 0.5;
       if (t < D) {
@@ -919,59 +501,6 @@ DRAW.mv = (e, fx, g) => {
       }
       break;
     }
-    case 'blink': {
-      for (const l of e.lines) {
-        const a = fade((fx.t - l.t) / 0.25);
-        if (a <= 0) continue;
-        g.line(l.x0, 9, l.x1, 9, fx.c, a);
-        g.line(l.x0, 10, l.x1, 10, fx.c2, a * 0.6);
-        g.hero(l.x0, 0, d < 0, fx.c, a * 0.5, 'atk0');
-        g.glow(l.x1, 9, 9, fx.c, 0.6 * a);
-      }
-      break;
-    }
-    case 'iai': {
-      const t = e.age;
-      if (t < 0.35) {
-        g.glow(e.x0 + d * 4, 10, 6 + 14 * (t / 0.35), fx.c2, 0.5 * (t / 0.35));
-        g.line(e.x0 - d * 3, 9, e.x0 + d * 6, 11, fx.c2, 0.6);
-      } else if (e.flash && fx.t - e.flash < 0.2) {
-        const a = fade((fx.t - e.flash) / 0.2);
-        g.line(e.x0, 10, e.x1, 10, '#ffffff', a);
-        g.line(e.x0, 9, e.x1, 9, fx.c2, a * 0.7);
-        g.glow((e.x0 + e.x1) / 2, 10, 24, fx.c2, 0.6 * a);
-      }
-      if (e.cuts) {
-        const a = fade((fx.t - e.hit) / 0.35);
-        for (const cx of e.cuts) {
-          g.line(cx - 4, 3, cx + 4, 15, '#ffffff', a);
-          g.line(cx - 3, 3, cx + 5, 15, fx.c, a * 0.6);
-          g.glow(cx, 9, 7, fx.c2, 0.5 * a);
-        }
-      }
-      break;
-    }
-    case 'tele': {
-      const t = e.age;
-      if (t >= e.at - 0.05 && t < e.at + 0.35) {
-        const u = clamp((t - e.at) / 0.35, 0, 1);
-        g.ring(e.x1, 1, 4 + 10 * u, 1 + 3 * u, fx.c, fade(u));
-        g.ring(e.x0, 1, 10 * (1 - u) + 2, 3 * (1 - u) + 1, fx.c2, fade(u) * 0.7);
-        g.glow(e.x1, 8, 12, fx.c, 0.7 * fade(u));
-      }
-      break;
-    }
-    case 'vault': {
-      if (m && e.age < 0.62) {
-        const flap = Math.floor(e.age * 16) % 2;
-        for (const s of [-1, 1]) {
-          const bx = m.x - d * 3;
-          for (let k = 0; k < 4; k++) g.px(bx - d * (2 + k * 2), m.y + 12 + (flap ? k : -k * 0.5) + s * 0, 2, 1, k % 2 ? fx.c2 : fx.c, 0.9);
-        }
-        g.glow(m.x - d * 4, m.y + 12, 8, fx.c, 0.35);
-      }
-      break;
-    }
     case 'hop': {
       if (m) g.glow(m.x, 2, 8, fx.c, 0.4);
       break;
@@ -996,13 +525,6 @@ STEP.proj = (e, fx, dt, w) => {
       if (e.look === 'orb') orbZap(e, fx, dt, w);
       if (e.y <= 0) { e.y = 0; return land(e, fx, w); }
       break;
-    case 'zig': {
-      e.x += e.vx * dt;
-      const ph = (e.age / 0.12) % 2;
-      e.y = 3 + 13 * (ph < 1 ? ph : 2 - ph);
-      if (Math.random() < 0.5) bit(fx, e.x, e.y, 0, 0, 0.2, fx.c);
-      break;
-    }
     case 'arc': {
       const u = Math.min(1, e.age / e.T);
       e.x = lerp(e.x0, e.x1, u);
@@ -1011,11 +533,6 @@ STEP.proj = (e, fx, dt, w) => {
       if (u >= 1) return land(e, fx, w);
       break;
     }
-    case 'fall':
-      e.x += (e.vx || 0) * dt;
-      e.y -= e.sp * dt;
-      if (e.y <= 0) { e.y = 0; return land(e, fx, w); }
-      break;
     case 'home': {
       let f = e.id !== null && e.id !== undefined ? w.foe(e.id) : null;
       if (!f) {
@@ -1038,23 +555,6 @@ STEP.proj = (e, fx, dt, w) => {
       if (e.y <= 0) { e.y = 0; return land(e, fx, w); }
       break;
     }
-    case 'boomer': {
-      const T = e.T;
-      const out = e.age < T;
-      const u = out ? e.age / T : (e.age - T) / T;
-      if (out) e.x = e.x0 + fx.dir * e.L * Math.sin((u * Math.PI) / 2);
-      else e.x = lerp(e.x0 + fx.dir * e.L, fx.ox + fx.dir * 4, easeIn(Math.min(1, u)));
-      e.y = fx.hand + Math.sin(u * Math.PI) * 2;
-      const set = out ? e.hits : e.back;
-      for (const f of touching(w, e.x, e.y, e.r, false)) {
-        if (set.has(f.id)) continue;
-        set.add(f.id);
-        w.hitOne(f.id, e.m, fx, [PUSH(30, out ? e.x - fx.dir * 10 : e.x + fx.dir * 10)]);
-        spray(fx, f.x, bodyY(f), 4, fx.c2, 30, 40, 0.3);
-      }
-      if (Math.random() < 0.5) bit(fx, e.x + R(-2, 2), e.y + R(-2, 2), 0, 0, 0.3, fx.c2);
-      return e.age < T * 2;
-    }
     case 'ball': {
       e.vy -= e.g * dt;
       e.x += e.vx * dt;
@@ -1074,31 +574,6 @@ STEP.proj = (e, fx, dt, w) => {
         e.vy = Math.abs(e.vy) * e.rest;
         e.vx *= 0.8;
       }
-      break;
-    }
-    case 'roll': {
-      const dx = fx.dir * e.sp * dt;
-      e.x += dx;
-      e.rot += dt * 12;
-      e.dist -= Math.abs(dx);
-      w.move(Math.min(e.x + fx.dir * 3, e.x + fx.dir * 10), Math.max(e.x + fx.dir * 3, e.x + fx.dir * 10), dx);
-      for (const f of touching(w, e.x + fx.dir * 4, 4, e.r, false)) {
-        if (e.hits.has(f.id)) continue;
-        e.hits.add(f.id);
-        w.hitOne(f.id, e.m, fx, NONE);
-      }
-      if (Math.random() < 0.6) bit(fx, e.x - fx.dir * 5, 1, -fx.dir * R(5, 20), R(5, 15), 0.4, '#b8a68a');
-      if (e.dist <= 0 || e.life <= 0) {
-        blast(fx, w, e.x, 14, fx.mult * 0.7, [UP(90)], 'fire', 4);
-        return false;
-      }
-      return true;
-    }
-    case 'orbit': {
-      e.ang += e.spin * dt;
-      const cx = fx.ox;
-      e.x = cx + Math.cos(e.ang) * e.rx;
-      e.y = e.cy + Math.sin(e.ang) * e.ry;
       break;
     }
     case 'spark': {
@@ -1176,18 +651,6 @@ function impact(e, fx, w, f) {
       blast(fx, w, e.x, 12, 0, NONE, 'fire', 2);
       w.hit(e.x - 12, e.x + 12, e.m, fx, [st('burn', 3, 0, 0.05)]);
       return false;
-    case 'missileboom':
-      blast(fx, w, e.x, 8, e.m, NONE, 'fire', 1);
-      return false;
-    case 'split': {
-      const d = fx.dir;
-      for (let i = 0; i < 4; i++) {
-        const ang = (i - 1.5) * 0.2;
-        shot(fx, 'line', 0, { x: e.x + d * 2, y: e.y, vx: d * Math.cos(ang) * 190, vy: Math.sin(ang) * 190, life: 0.25, look: 'goldarrow', hit: 'first', m: fx.mult * 0.25, hits: new Set([f.id]) });
-      }
-      boom(fx, 'spark', e.x, e.y, 6, 0.25);
-      return false;
-    }
     case 'prism': {
       const others = w.foes(f.x, 44).filter((o) => o.id !== f.id).slice(0, 3);
       const segs = [];
@@ -1246,11 +709,6 @@ function land(e, fx, w) {
       e.armT = 0.35;
       e.life = 5;
       return true;
-    case 'net':
-      w.hit(e.x - 14, e.x + 14, e.m, fx, [st('slow', 3, 0.7), st('vuln', 3, 0.25)]);
-      ent(fx, 'zone', 'netv', 0, { x: e.x, r: 14, life: 3 });
-      w.shake(1);
-      return false;
     case 'cloud':
       ent(fx, 'zone', 'cloud', 0, { x: e.x, r: 14, life: 3.6, tick: 0.5, acc: 0.3, m: e.m * 0.05 });
       boom(fx, 'poison', e.x, 2, 8, 0.4);
@@ -1262,26 +720,9 @@ function land(e, fx, w) {
       return true;
     case 'shellboom':
       return false;
-    case 'featherboom':
-      blast(fx, w, e.x, 7, e.m, NONE, 'holy', 1);
-      return false;
-    case 'bombboom':
-      blast(fx, w, e.x, 9, e.m, [UP(60)], 'fire', 2);
-      return false;
     case 'bombletboom':
       blast(fx, w, e.x, 6, e.m, NONE, 'fire', 1);
       return false;
-    case 'missileboom':
-      blast(fx, w, e.x, 8, e.m, NONE, 'fire', 1);
-      return false;
-    case 'frag': {
-      blast(fx, w, e.x, 10, e.m * 0.5, NONE, 'smoke', 3);
-      for (let i = 0; i < 8; i++) {
-        const ang = 0.25 + (i / 7) * (Math.PI - 0.5);
-        shot(fx, 'line', 0, { x: e.x, y: 3, vx: Math.cos(ang) * R(80, 120), vy: Math.sin(ang) * R(60, 110), life: 0.5, look: 'shrapnel', hit: 'first', m: e.m * 0.08 });
-      }
-      return false;
-    }
     case 'orbpop':
       blast(fx, w, e.x, 12, e.m * 0.4, NONE, 'arcane', 1);
       return false;
@@ -1412,31 +853,12 @@ DRAW.proj = (e, fx, g) => {
       g.sprite('hammer', Math.floor(e.age * 14) % 2 ? 'h1' : 'h0', x, y - 4, fx.dir < 0, 1);
       g.glow(x, y, 10, c, 0.6);
       break;
-    case 'blade': {
-      const a = e.age * 20;
-      g.line(x - Math.cos(a) * 3, y - Math.sin(a) * 3, x + Math.cos(a) * 3, y + Math.sin(a) * 3, c2, 1);
-      g.px(x, y, 1, 1, '#ffffff', 1);
-      g.glow(x, y, 6, c, 0.7);
-      break;
-    }
-    case 'magicsword':
-      if (e.mode === 'stuck') {
-        g.line(x - fx.dir * 4, 7, x, 0, '#d8c8ff', 1);
-        g.px(x - fx.dir * 4 - 1, 7, 3, 1, c, 1);
-        g.glow(x, 3, 9, c, 0.7 * fade(1 - e.life / 0.6));
-      } else {
-        g.line(x - fx.dir * 6, y + 1, x + fx.dir * 2, y - 1, '#e8e0ff', 1);
-        g.px(x - fx.dir * 6, y, 1, 3, c, 1);
-        g.glow(x, y, 9, c, 0.75);
-      }
-      break;
     case 'arrow':
     case 'goldarrow':
     case 'windarrow':
     case 'snipe':
     case 'firearrow':
     case 'icearrow':
-    case 'lightarrow':
     case 'shadowarrow':
     case 'boltarrow': {
       const len = e.look === 'snipe' ? 8 : 5;
@@ -1460,10 +882,6 @@ DRAW.proj = (e, fx, g) => {
       g.px(x, y, 1, 1, '#fff3c4', 1);
       g.line(x - ux * 3, y - uy * 3, x, y, c, 0.5);
       g.glow(x, y, 3, c, 0.5);
-      break;
-    case 'shrapnel':
-      g.px(x, y, 1, 1, '#d8d0c0', 1);
-      g.glow(x, y, 3, '#ff9f43', 0.5);
       break;
     case 'cannonball':
     case 'ironball': {
@@ -1505,11 +923,6 @@ DRAW.proj = (e, fx, g) => {
       g.sprite('grenade', 'g', x, y, false, 1);
       g.glow(x, y + 2, 4, c2, 0.4 + 0.4 * (Math.floor(e.age * 12) % 2));
       break;
-    case 'feather':
-      g.px(x, y, 1, 3, '#ffffff', 1);
-      g.px(x + (Math.floor(e.age * 8) % 2 ? 1 : -1), y + 1, 1, 2, c, 1);
-      g.glow(x, y + 1, 5, c, 0.7);
-      break;
     case 'trap':
       g.sprite('trap', e.shut ? 'shut' : 'open', x, y, false, e.shut ? fade((fx.t - e.shut - 2) / 0.5) : 1);
       if (!e.shut && e.mode === 'trap') g.glow(x, 1, 4, c2, 0.25);
@@ -1518,11 +931,6 @@ DRAW.proj = (e, fx, g) => {
     case 'mine':
       g.sprite('mine', Math.floor(e.age * (e.trig >= 0 ? 16 : 3)) % 2 ? 'm1' : 'm0', x, y, false, 1);
       g.glow(x, y + 2, 4, '#ff4d6d', Math.floor(e.age * 3) % 2 ? 0.6 : 0.15);
-      break;
-    case 'netball':
-      g.disc(x, y, 2, '#d8c48a', 1);
-      g.line(x - 2, y - 2, x + 2, y + 2, '#8a7a5a', 1);
-      g.glow(x, y, 4, c, 0.4);
       break;
     case 'vial':
       g.sprite('vial', 'v', x, y - 2, false, 1);
@@ -1601,46 +1009,12 @@ STEP.zone = (e, fx, dt, w) => {
       if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, [st('burn', 1.5, 0, 0.03)]);
       if (Math.random() < 0.5) bit(fx, e.x + R(-e.r, e.r), 1, R(-3, 3), R(10, 25), 0.5, Math.random() < 0.5 ? fx.c : fx.c2);
       break;
-    case 'wall': {
-      if (!e.rise) {
-        e.rise = true;
-        w.hit(e.x - 5, e.x + 5, fx.mult * 0.25, fx, [UP(90)]);
-        spray(fx, e.x, 2, 10, '#b8a68a', 30, 60, 0.5);
-        w.shake(2);
-      }
-      if (t < e.life - 0.3) {
-        w.wall(e.x - 3, e.x + 3);
-        if (tick(e, dt)) w.hit(e.x - 7, e.x + 7, e.m, fx, [PUSH(55, e.x)]);
-      }
-      break;
-    }
-    case 'dome':
-      e.x = fx.ox;
-      w.pull(e.x - e.r, e.x + e.r, e.x, -110, dt);
-      if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, NONE);
-      break;
-    case 'vines': {
-      const f = Math.min(1, t / e.grow);
-      const front = e.x0 + fx.dir * e.len * f;
-      for (const foe of touching(w, front, 3, 3, false)) {
-        if (e.hits.has(foe.id)) continue;
-        e.hits.add(foe.id);
-        w.hitOne(foe.id, e.m, fx, [st('root', 2.2, 0, 0, 'vine')]);
-      }
-      e.front = front;
-      if (f >= 1 && tick(e, dt)) w.hit(Math.min(e.x0, front), Math.max(e.x0, front), e.mt, fx, NONE);
-      break;
-    }
     case 'cloud': {
       const l = w.foes(e.x, 60);
       if (l.length) e.x += sgn(l[0].x - e.x) * Math.min(8 * dt, Math.abs(l[0].x - e.x));
       if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, [st('poison', 2, 5, 0.04)]);
       break;
     }
-    case 'blizzard':
-      if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, [st('slow', 1, 0.5)]);
-      if (Math.random() < 0.7) bit(fx, e.x + R(-e.r, e.r), 28, fx.dir * R(4, 10), -R(40, 60), 0.6, Math.random() < 0.5 ? '#ffffff' : fx.c2);
-      break;
     case 'flare': {
       if (e.src && !e.src.done) e.x = e.src.x;
       if (e.first) {
@@ -1648,82 +1022,6 @@ STEP.zone = (e, fx, dt, w) => {
         w.hit(e.x - e.r, e.x + e.r, fx.mult * 0.3, fx, NONE);
       }
       if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, [st('vuln', 1.1, 0.3), st('slow', 1.1, 0.3)]);
-      break;
-    }
-    case 'geyser':
-      if (e.ki < e.at.length && t >= e.at[e.ki]) {
-        e.ki += 1;
-        e.erupt = fx.t;
-        w.hit(e.x - 10, e.x + 10, e.m, fx, [UP(120), st('burn', 2, 0, 0.04)]);
-        spray(fx, e.x, 4, 14, fx.c2, 25, 140, 0.8);
-        w.shake(2);
-      }
-      if (Math.random() < 0.25) bit(fx, e.x + R(-e.r, e.r), 1, 0, R(8, 16), 0.4, fx.c2);
-      break;
-    case 'storm': {
-      const l = w.foes(e.x, 120);
-      if (l.length) e.x += sgn(l[0].x - e.x) * Math.min(30 * dt, Math.abs(l[0].x - e.x));
-      if (t > 0.35 && tick(e, dt)) {
-        const bx = e.x + R(-6, 6);
-        w.hit(bx - 6, bx + 6, e.m, fx, [st('stun', 0.25)]);
-        e.bolts.push({ x: bx, t: fx.t, jag: [R(-2, 2), R(-2, 2), R(-2, 2), R(-2, 2)] });
-        if (e.bolts.length > 4) e.bolts.shift();
-      }
-      break;
-    }
-    case 'vortex':
-      if (t < e.life - 0.2) {
-        w.pull(e.x - 30, e.x + 30, e.x, 42, dt);
-        if (tick(e, dt)) w.hit(e.x - 10, e.x + 10, e.m, fx, NONE);
-        if (Math.random() < 0.6) {
-          const a = R(0, TAU);
-          bit(fx, e.x + Math.cos(a) * 24, 4 + Math.abs(Math.sin(a)) * 12, -Math.cos(a) * 40, -Math.sin(a) * 8, 0.5, Math.random() < 0.5 ? fx.c : fx.c2);
-        }
-      } else if (!e.burst) {
-        e.burst = true;
-        blast(fx, w, e.x, 16, e.mb, [PUSH(90, e.x)], 'wind', 3);
-      }
-      break;
-    case 'ring':
-      if (t > 0.3 && t < e.life - 0.25) {
-        w.wall(e.x - e.r - 2, e.x - e.r + 2);
-        w.wall(e.x + e.r - 2, e.x + e.r + 2);
-        if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, [st('burn', 1, 0, 0.04)]);
-      }
-      if (Math.random() < 0.8) {
-        const side = Math.random() < 0.5 ? -1 : 1;
-        bit(fx, e.x + side * e.r + R(-1, 1), R(0, 10), R(-2, 2), R(15, 35), 0.4, Math.random() < 0.5 ? fx.c : fx.c2);
-      }
-      break;
-    case 'tornado': {
-      const dx = fx.dir * e.sp * dt;
-      const b = w.bounds();
-      if (e.x + dx > b[0] + 4 && e.x + dx < b[1] - 4) {
-        e.x += dx;
-        w.move(e.x - 7, e.x + 7, dx);
-      }
-      if (tick(e, dt)) w.hit(e.x - 7, e.x + 7, e.m, fx, NONE);
-      if (Math.random() < 0.5) bit(fx, e.x + R(-6, 6), R(2, 18), R(-30, 30), R(10, 30), 0.4, '#9be15d', 1, 0);
-      break;
-    }
-    case 'stance': {
-      e.x = fx.ox;
-      for (const f of w.foes(e.x, e.r)) {
-        if (Math.abs(f.x - e.x) > e.r) continue;
-        const last = e.cool.get(f.id);
-        if (last !== undefined && fx.t - last < 0.6) continue;
-        e.cool.set(f.id, fx.t);
-        w.hitOne(f.id, e.m, fx, [PUSH(110, e.x), st('stun', 0.3)]);
-        e.shots.push({ x: f.x, y: bodyY(f), t: fx.t, side: sgn(f.x - e.x) || fx.dir });
-        if (e.shots.length > 6) e.shots.shift();
-      }
-      break;
-    }
-    case 'bones': {
-      const f = e.id !== null ? w.foe(e.id) : null;
-      if (f) { e.x = f.x; e.y = f.y; }
-      e.ang += dt * 9;
-      if (tick(e, dt)) w.hit(e.x - 12, e.x + 12, e.m, fx, NONE);
       break;
     }
     default:
@@ -1745,52 +1043,6 @@ DRAW.zone = (e, fx, g) => {
       }
       g.glow(e.x, 2, e.r + 4, c, 0.45 * a);
       break;
-    case 'wall': {
-      const rise = clamp(t / 0.25, 0, 1);
-      const crumble = t > e.life - 0.3 ? fade((t - (e.life - 0.3)) / 0.3) : 1;
-      const h = Math.round(16 * rise * crumble);
-      for (let j = 0; j < h; j++) {
-        const off = (j >> 1) % 2;
-        g.px(e.x - 3, j, 7, 1, j % 2 ? '#8a7a64' : '#a8967a', 1);
-        g.px(e.x - 3 + off * 3, j, 1, 1, '#5a4e40', 1);
-      }
-      if (h > 2) {
-        g.px(e.x - 3, h, 7, 1, '#c8b89a', 1);
-        for (const sx of [-4, 4]) for (let j = 2; j < h; j += 4) g.px(e.x + sx, j, 1, 1, '#e8f6ff', 0.9);
-      }
-      g.glow(e.x, h / 2, 10, c2, 0.3 * a);
-      break;
-    }
-    case 'dome': {
-      const x = e.x;
-      g.ring(x, 0, e.r, 15, c, 0.75 * a, 0, Math.PI);
-      g.ring(x, 0, e.r - 1, 14, c2, 0.35 * a, 0, Math.PI);
-      for (let yy = 0; yy < 14; yy += 2) {
-        const hw = e.r * Math.sqrt(1 - (yy / 15) ** 2);
-        g.px(x - hw, yy, hw * 2, 1, c, 0.08 * a);
-      }
-      for (let k = 0; k < 5; k++) {
-        const ang = 0.35 + k * 0.6 + t;
-        g.px(x + Math.cos(ang) * (e.r - 4), Math.abs(Math.sin(ang)) * 11, 1, 3, c2, 0.5 * a);
-        g.px(x + Math.cos(ang) * (e.r - 4) - 1, Math.abs(Math.sin(ang)) * 11 + 1, 3, 1, c2, 0.5 * a);
-      }
-      g.glow(x, 8, 24, c, 0.4 * a);
-      break;
-    }
-    case 'vines': {
-      const front = e.front ?? e.x0;
-      const lo = Math.min(e.x0, front);
-      const hi = Math.max(e.x0, front);
-      for (let xx = lo; xx <= hi; xx += 1) {
-        const vy = 1 + Math.sin(xx * 0.7 + t * 4) * 1.2;
-        g.px(xx, vy, 1, 1, c, a);
-        if (Math.round(xx) % 5 === 0) { g.px(xx, vy + 1, 1, 2, c2, a); g.px(xx + 1, vy + 2, 1, 1, '#7ad65d', a); }
-        if (Math.round(xx) % 7 === 3) g.px(xx, 0, 1, 4 + Math.round(Math.sin(t * 6 + xx) * 1.5), '#2e8b57', a);
-      }
-      g.glow(front, 3, 8, c, 0.6 * a);
-      g.glow((lo + hi) / 2, 2, 14, c, 0.25 * a);
-      break;
-    }
     case 'cloud': {
       for (let k = 0; k < 6; k++) {
         const dx = (k - 2.5) * 5 + Math.sin(t * 2 + k) * 2;
@@ -1802,18 +1054,6 @@ DRAW.zone = (e, fx, g) => {
       g.glow(e.x, 4, 18, c, 0.35 * a);
       break;
     }
-    case 'blizzard': {
-      for (let k = 0; k < 7; k++) g.disc(e.x + (k - 3) * 5, 28 + Math.sin(t * 2 + k) * 1.5, 3.5 + (k % 2), '#6a7890', 0.75 * a);
-      for (let k = 0; k < 7; k++) g.disc(e.x + (k - 3) * 5 + 1, 29.5, 2.5, '#9aa8c0', 0.6 * a);
-      for (let k = 0; k < 10; k++) {
-        const sx = e.x - e.r + ((k * 11 + t * 30) % (e.r * 2));
-        const sy = 26 - ((t * 60 + k * 13) % 26);
-        g.line(sx, sy, sx - fx.dir, sy + 2, k % 2 ? '#ffffff' : c2, 0.9 * a);
-      }
-      g.px(e.x - e.r, 0, e.r * 2, 1, '#eaf6ff', 0.6 * a);
-      g.glow(e.x, 14, 20, c2, 0.3 * a);
-      break;
-    }
     case 'flare': {
       const fy = e.src ? e.src.y : 26;
       for (let yy = 0; yy < fy; yy += 2) {
@@ -1822,121 +1062,6 @@ DRAW.zone = (e, fx, g) => {
       }
       g.px(e.x - e.r, 0, e.r * 2, 1, c, 0.5 * a);
       g.glow(e.x, 2, e.r + 4, c, 0.4 * a);
-      break;
-    }
-    case 'geyser': {
-      g.ring(e.x, 0.5, e.r, 2, c, 0.9 * a);
-      g.px(e.x - e.r + 1, 0, e.r * 2 - 2, 1, c2, 0.85 * a);
-      for (let k = 0; k < 3; k++) g.disc(e.x - 8 + k * 8 + Math.sin(t * 5 + k) * 2, 1, 1 + ((t * 3 + k) % 1), c2, 0.8 * a);
-      if (e.erupt && fx.t - e.erupt < 0.5) {
-        const u = (fx.t - e.erupt) / 0.5;
-        const h = 22 * Math.sin(Math.min(1, u * 2) * (Math.PI / 2)) * fade(u - 0.5);
-        g.px(e.x - 3, 0, 7, h, c, 0.95);
-        g.px(e.x - 1, 0, 3, h + 2, c2, 1);
-        g.glow(e.x, h / 2, 14, c, 0.8 * fade(u));
-      }
-      g.glow(e.x, 2, e.r + 4, c, 0.45 * a);
-      break;
-    }
-    case 'storm': {
-      for (let k = 0; k < 5; k++) g.disc(e.x + (k - 2) * 5, 31 + Math.sin(t * 3 + k) * 1.2, 4 - Math.abs(k - 2) * 0.5, '#4a4f66', 0.85 * a);
-      for (let k = 0; k < 4; k++) g.disc(e.x + (k - 1.5) * 5, 29, 2.5, '#6a7090', 0.7 * a);
-      for (const b of e.bolts) {
-        const u = (fx.t - b.t) / 0.25;
-        if (u > 1) continue;
-        let px0 = e.x;
-        let py0 = 28;
-        for (let k = 1; k <= 4; k++) {
-          const nx = k === 4 ? b.x : lerp(e.x, b.x, k / 4) + b.jag[k - 1];
-          const ny = 28 - 7 * k;
-          g.line(px0, py0, nx, ny, '#ffffff', fade(u));
-          g.line(px0 + 1, py0, nx + 1, ny, c, fade(u) * 0.8);
-          px0 = nx;
-          py0 = ny;
-        }
-        g.glow(b.x, 2, 12, c, 0.8 * fade(u));
-      }
-      g.glow(e.x, 30, 14, c, 0.2 * a);
-      break;
-    }
-    case 'vortex': {
-      for (let arm = 0; arm < 3; arm++) {
-        for (let k = 0; k < 14; k++) {
-          const ang = t * 8 + arm * (TAU / 3) + k * 0.35;
-          const r = 3 + k * 1.8;
-          g.px(e.x + Math.cos(ang) * r, 8 + Math.sin(ang) * r * 0.35, k < 4 ? 2 : 1, 1, k % 3 ? c : c2, a * (1 - k / 16));
-        }
-      }
-      g.disc(e.x, 8, 2, '#1a1a2e', 0.8 * a);
-      g.glow(e.x, 8, 20, c, 0.5 * a);
-      break;
-    }
-    case 'ring': {
-      const rise = clamp((t - 0.05) / 0.3, 0, 1);
-      for (const side of [-1, 1]) {
-        const wx = e.x + side * e.r;
-        const h = Math.round(14 * rise * a + Math.sin(t * 20 + side) * 1.5);
-        g.px(wx - 1, 0, 3, h, c, 0.9);
-        g.px(wx, 0, 1, h + 2, c2, 1);
-        g.glow(wx, h / 2, 9, c, 0.6 * a);
-      }
-      g.ring(e.x, 0.5, e.r, 2.5, c, 0.8 * a, 0, Math.PI);
-      g.px(e.x - e.r, 0, e.r * 2, 1, c, 0.5 * a);
-      g.glow(e.x, 3, e.r, c, 0.3 * a);
-      break;
-    }
-    case 'tornado': {
-      for (let k = 0; k < 9; k++) {
-        const yy = k * 2.2;
-        const r = 2 + k * 0.9;
-        const ang = t * 14 + k * 0.7;
-        g.ring(e.x + Math.sin(t * 6 + k * 0.4) * 1.2, yy + 1, r, 1, k % 2 ? c : c2, 0.55 * a, ang, ang + 4);
-      }
-      g.glow(e.x, 9, 14, c, 0.45 * a);
-      break;
-    }
-    case 'stance': {
-      const x = e.x;
-      for (let k = 0; k < 12; k++) {
-        const ang = (k / 12) * TAU + t * 1.5;
-        g.px(x + Math.cos(ang) * e.r, 9 + Math.sin(ang) * 4, 1, 1, k % 3 ? c : c2, 0.6 * a);
-      }
-      for (const s of e.shots) {
-        const u = (fx.t - s.t) / 0.2;
-        if (u > 1) continue;
-        g.line(x + s.side * 6, fx.hand, s.x, s.y, c2, fade(u));
-        g.glow(s.x, s.y, 6, c, 0.8 * fade(u));
-        g.glow(x + s.side * 7, fx.hand, 4, '#fff3a8', 0.9 * fade(u));
-      }
-      g.glow(x, 9, 10, c, 0.25 * a);
-      break;
-    }
-    case 'netv': {
-      const u = clamp(t / 0.2, 0, 1);
-      const r = e.r * u;
-      for (let k = -3; k <= 3; k++) {
-        g.line(e.x + (k * r) / 3 - 3, 0, e.x + (k * r) / 3 + 3, 7, '#d8c48a', 0.7 * a);
-        g.line(e.x + (k * r) / 3 + 3, 0, e.x + (k * r) / 3 - 3, 7, '#d8c48a', 0.7 * a);
-      }
-      g.ring(e.x, 0, r, 8, '#b8a46a', 0.8 * a, 0, Math.PI);
-      g.glow(e.x, 3, 10, c, 0.25 * a);
-      break;
-    }
-    case 'heat': {
-      const x = fx.ox + fx.dir * 7;
-      g.glow(x, fx.hand, 6 + Math.sin(t * 12) * 1.5, c, 0.7 * a);
-      if (Math.floor(t * 12) % 3 === 0) g.px(x + R(-1, 1), fx.hand + R(1, 4), 1, 1, c2, 0.9 * a);
-      break;
-    }
-    case 'bones': {
-      for (let k = 0; k < 8; k++) {
-        const ang = e.ang + (k * TAU) / 8;
-        const bx = e.x + Math.cos(ang) * 10;
-        const by = e.y + 7 + Math.sin(ang) * 4 + Math.sin(t * 5 + k) * 2;
-        g.line(bx - 1, by, bx + 1, by + (k % 2 ? 1 : -1), '#e8e0d0', a);
-        g.px(bx, by, 1, 1, '#ffffff', a);
-      }
-      g.glow(e.x, e.y + 7, 14, c, 0.35 * a);
       break;
     }
     default:
@@ -2153,17 +1278,6 @@ STEP.pet = (e, fx, dt, w) => {
       }
       break;
     }
-    case 'clone': {
-      while (e.ki < e.shots.length && t >= e.shots[e.ki]) {
-        const l = w.foes(e.x, 90);
-        const f = l.length ? l[e.ki % l.length] : null;
-        const v = aimAt(e.x + e.face * 6, e.y + 11, f, 190, fx.tx, e.face);
-        shot(fx, 'line', 0, { x: e.x + e.face * 6, y: e.y + 11, vx: v.vx, vy: v.vy, life: v.t + 0.25, look: 'shadowarrow', hit: 'first', m: e.m });
-        e.ki += 1;
-        e.shotT = fx.t;
-      }
-      break;
-    }
     default:
       break;
   }
@@ -2269,17 +1383,6 @@ DRAW.pet = (e, fx, g) => {
       if (t < 0.25) spray(fx, e.x, 4, 2, '#ffffff', 20, 30, 0.4);
       break;
     }
-    case 'clone': {
-      const shooting = e.shotT && fx.t - e.shotT < 0.15;
-      const pose = shooting ? 'atk1' : 'idle0';
-      // 보랏빛 테두리 + 비치는 용사 모습 + 그림자 색 덧칠: 얼굴 · 무기가 보이는 분신
-      for (const [ox, oy] of [[-1, 0], [1, 0], [0, 1]]) g.hero(e.x + ox, e.y + oy, flip, c2, 0.3 * a, pose);
-      g.hero(e.x, e.y, flip, null, 0.75 * a, pose);
-      g.hero(e.x, e.y, flip, '#3a2470', 0.5 * a, pose);
-      g.glow(e.x, e.y + 10, 6, c, 0.2 * a);
-      if (t < 0.25) for (let k = 0; k < 3; k++) g.px(e.x + R(-6, 6), e.y + R(0, 20), 1, 1, c, 0.8);
-      break;
-    }
     default:
       break;
   }
@@ -2320,13 +1423,6 @@ STEP.beam = (e, fx, dt, w) => {
       }
       break;
     }
-    case 'vent':
-      if (!e.hit) {
-        e.hit = true;
-        w.hit(Math.min(fx.ox, fx.ox + d * e.len), Math.max(fx.ox, fx.ox + d * e.len), e.m, fx, [st('burn', 2, 0, 0.04), PUSH(40, fx.ox)]);
-        for (let k = 0; k < 14; k++) bit(fx, fx.ox + d * 7, fx.hand, d * R(60, 140), R(-30, 30), R(0.2, 0.35), Math.random() < 0.5 ? fx.c : fx.c2, 1, 0);
-      }
-      break;
     case 'rail':
       if (!e.fired && t >= 0.45) {
         e.fired = true;
@@ -2426,11 +1522,6 @@ DRAW.beam = (e, fx, g) => {
       for (let k = 0; k < 6; k++) g.glow(hx + d * (4 + k * 5), fx.hand + R(-1, 1), 5 + k, k % 2 ? c2 : c, 0.35 * a);
       break;
     }
-    case 'vent': {
-      const u = t / e.life;
-      for (let k = 0; k < 5; k++) g.glow(hx + d * (k * e.len) / 5, fx.hand, 5 + k * 1.5, k % 2 ? c2 : c, 0.6 * fade(u));
-      break;
-    }
     case 'rail': {
       if (!e.fired) {
         const u = t / 0.45;
@@ -2500,22 +1591,6 @@ DRAW.beam = (e, fx, g) => {
 STEP.wave = (e, fx, dt, w) => {
   const t = e.age;
   switch (e.mode) {
-    case 'gather':
-      if (t < 0.4) w.pull(e.x - e.r, e.x + e.r, e.x, 120, dt);
-      if (!e.hit && t >= 0.4) {
-        e.hit = true;
-        w.hit(e.x - 24, e.x + 24, fx.mult, fx, [st('stun', 1.0), UP(60)]);
-        w.shake(5);
-        spray(fx, e.x, 1, 14, '#b8a68a', 60, 70, 0.6);
-      }
-      break;
-    case 'roar':
-      if (!e.hit && t >= 0.12) {
-        e.hit = true;
-        w.hit(e.x - e.r, e.x + e.r, fx.mult, fx, [PUSH(90, e.x), st('fear', 2)]);
-        w.shake(3);
-      }
-      break;
     case 'nova':
       if (!e.hit && t >= 0.15) {
         e.hit = true;
@@ -2532,13 +1607,6 @@ STEP.wave = (e, fx, dt, w) => {
       }
       break;
     }
-    case 'zero':
-      if (!e.hit && t >= 0.25) {
-        e.hit = true;
-        for (const f of w.foes(e.x, e.r)) if (Math.abs(f.x - e.x) <= e.r) w.hitOne(f.id, e.m * 0.3, fx, [st('freeze', 2, 0, e.m * 0.7)]);
-        w.shake(2);
-      }
-      break;
     case 'lift':
       if (!e.hit && t >= 0.2) {
         e.hit = true;
@@ -2566,35 +1634,6 @@ DRAW.wave = (e, fx, g) => {
   const t = e.age;
   const { c, c2 } = fx;
   switch (e.mode) {
-    case 'gather': {
-      if (t < 0.4) {
-        for (let k = 0; k < 6; k++) {
-          const u = ((t * 3 + k / 6) % 1);
-          const r = e.r * (1 - u);
-          g.line(e.x - r, 2 + (k % 3) * 3, e.x - r + 4, 2 + (k % 3) * 3, c, 0.6 * u);
-          g.line(e.x + r, 2 + (k % 3) * 3, e.x + r - 4, 2 + (k % 3) * 3, c, 0.6 * u);
-        }
-        g.glow(e.x, 4, 10 + 10 * (t / 0.4), c, 0.5);
-      } else {
-        const u = clamp((t - 0.4) / 0.45, 0, 1);
-        g.ring(e.x, 0, 4 + 22 * u, 2 + 6 * u, c, fade(u), 0, Math.PI);
-        g.ring(e.x, 0, 3 + 16 * u, 1 + 4 * u, c2, fade(u) * 0.8, 0, Math.PI);
-        for (let k = -3; k <= 3; k++) g.line(e.x + k * 4 * u * 2, 0, e.x + k * 4 * u * 2 + k, 2, '#5a4a3a', fade(u));
-        g.glow(e.x, 2, 20, c, 0.7 * fade(u));
-      }
-      break;
-    }
-    case 'roar': {
-      for (let k = 0; k < 3; k++) {
-        const u = clamp((t - k * 0.1) / 0.5, 0, 1);
-        if (u <= 0 || u >= 1) continue;
-        const r = 4 + e.r * u;
-        g.ring(e.x, 14, r, r * 0.6, c, fade(u) * 0.9, -0.7, 0.7);
-        g.ring(e.x, 14, r, r * 0.6, c, fade(u) * 0.9, Math.PI - 0.7, Math.PI + 0.7);
-      }
-      g.glow(e.x + fx.dir * 3, 15, 12, c, 0.5 * fade(t / 0.7));
-      break;
-    }
     case 'nova': {
       const u = clamp(t / 0.45, 0, 1);
       const r = 4 + e.r * u;
@@ -2625,21 +1664,6 @@ DRAW.wave = (e, fx, g) => {
         g.ring(e.x, 8, 2 + 24 * u, 2 + 7 * u, c2, fade(u) * 0.6);
         g.glow(e.x, 26, 14, c2, 0.6 * fade(u));
       }
-      break;
-    }
-    case 'zero': {
-      const u = clamp(t / 0.3, 0, 1);
-      const r = e.r * u;
-      g.ring(e.x, 3, r, r * 0.25 + 1, '#ffffff', fade(t / 0.8));
-      g.ring(e.x, 3, r * 0.8, r * 0.2 + 1, c, fade(t / 0.8));
-      for (let k = 0; k < 10; k++) {
-        const xx = e.x + ((k - 4.5) / 4.5) * r;
-        const h = 2 + ((k * 7) % 4);
-        g.px(xx, 0, 1, h * u, c, 0.9 * fade(t / 0.8));
-        g.px(xx, h * u, 1, 1, '#ffffff', fade(t / 0.8));
-      }
-      g.px(e.x - r, 0, r * 2, 1, '#eaf6ff', 0.7 * fade(t / 0.8));
-      g.glow(e.x, 6, 10 + r, c, 0.6 * fade(t / 0.8));
       break;
     }
     case 'lift': {
@@ -2724,52 +1748,8 @@ STEP.strike = (e, fx, dt, w) => {
         spray(fx, e.x, 1, 2, '#b8a68a', 15, 20, 0.3);
       }
       break;
-    case 'reticle': {
-      const f = e.id !== null ? w.foe(e.id) : null;
-      if (f) { e.x = f.x; e.y = f.y; e.s = f.s; }
-      if (!e.hit && t >= 0.85) {
-        e.hit = true;
-        if (f) w.hitOne(e.id, e.m, fx, [st('crit'), st('stun', 1.0)]);
-        else w.hit(e.x - 5, e.x + 5, e.m, fx, [st('crit')]);
-        w.shake(3);
-        e.shotT = fx.t;
-      }
-      break;
-    }
-    case 'bounty': {
-      const f = w.foe(e.id);
-      if (f) { e.x = f.x; e.y = f.y; e.s = f.s; }
-      if (!e.hit && t >= 0.15) {
-        e.hit = true;
-        w.hitOne(e.id, e.m, fx, [st('mark', 6, 0, fx.mult * 0.8, '', NaN)]);
-      }
-      break;
-    }
     case 'plane':
       break;
-    case 'meteor':
-      if (!e.hit && t >= 1.0) {
-        e.hit = true;
-        w.hit(e.x - 18, e.x + 18, e.m, fx, [PUSH(100, e.x), UP(80)]);
-        w.shake(7);
-        boom(fx, 'fire', e.x, 3, 20, 0.7);
-        for (let k = 0; k < 8; k++) bit(fx, e.x, 4, R(-70, 70), R(60, 130), R(0.6, 0.9), k % 2 ? '#5a4a3a' : fx.c, 2, 260);
-      }
-      break;
-    case 'spikes': {
-      const d = fx.dir;
-      while (e.n < 10 && t >= e.n * 0.045) {
-        const sx = fx.x + d * (6 + e.n * 6);
-        e.list.push({ x: sx, t: fx.t });
-        for (const f of touching(w, sx, 3, 3, false)) {
-          if (e.hits.has(f.id)) continue;
-          e.hits.add(f.id);
-          w.hitOne(f.id, e.m, fx, [UP(90), st('slow', 2, 0.4)]);
-        }
-        e.n += 1;
-      }
-      break;
-    }
     case 'bloom': {
       const f = w.foe(e.id);
       if (f) { e.x = f.x; e.y = f.y; }
@@ -2786,16 +1766,6 @@ STEP.strike = (e, fx, dt, w) => {
         e.hit = true;
         const g = Math.floor(R(1, 1e6));
         for (const id of e.ids) w.hitOne(id, e.m, fx, [st('link', 3.5, 0.5, 0, '', g)]);
-      }
-      break;
-    }
-    case 'hex': {
-      const f = w.foe(e.id);
-      if (f) { e.x = f.x; e.y = f.y; e.s = f.s; }
-      if (!e.hit && t >= 0.3) {
-        e.hit = true;
-        w.hitOne(e.id, e.m, fx, [st('frog', 3)]);
-        spray(fx, e.x, 6, 10, '#d8c8ff', 30, 40, 0.5, 20);
       }
       break;
     }
@@ -2912,35 +1882,6 @@ DRAW.strike = (e, fx, g) => {
       }
       break;
     }
-    case 'reticle': {
-      const by = e.y + 5 * (e.s || 1);
-      if (t < 0.85) {
-        const u = t / 0.85;
-        const r = 12 - 7 * u;
-        g.ring(e.x, by, r, r, c, 0.9);
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.line(e.x + dx * (r - 2), by + dy * (r - 2), e.x + dx * (r + 3), by + dy * (r + 3), c, 0.9);
-        g.glow(e.x, by, 6, c, 0.3 + 0.5 * u);
-        g.line(fx.ox + fx.dir * 7, fx.hand, e.x, by, c, 0.15 + 0.2 * (Math.floor(t * 20) % 2));
-      } else {
-        const u = (fx.t - (e.shotT || fx.t)) / 0.2;
-        g.line(fx.ox + fx.dir * 7, fx.hand, e.x, by, '#ffffff', fade(u));
-        g.disc(e.x, by, 4 * fade(u), c2, fade(u));
-        g.glow(e.x, by, 14, c, 0.9 * fade(u));
-      }
-      break;
-    }
-    case 'bounty': {
-      const a = fade((t - 0.6) / 0.3);
-      const by = e.y + 10 * (e.s || 1) + 6;
-      if (t < 0.15) {
-        const u = t / 0.15;
-        g.line(fx.ox + fx.dir * 6, fx.hand, lerp(fx.ox + fx.dir * 6, e.x, u), lerp(fx.hand, by - 4, u), c2, 0.9);
-      }
-      g.disc(e.x, by, 2.5, c, a);
-      g.px(e.x, by - 2, 1, 5, '#8a5a00', a);
-      g.glow(e.x, by, 8, c, 0.7 * a);
-      break;
-    }
     case 'plane': {
       const u = t / e.life;
       const b0 = fx.x - fx.dir * 30;
@@ -2948,39 +1889,6 @@ DRAW.strike = (e, fx, g) => {
       g.sprite('plane', 'p', x, 36, fx.dir < 0, 1);
       g.px(x - 8, 0, 16, 1, '#000000', 0.25);
       g.glow(x - fx.dir * 7, 38, 5, '#ff9f43', 0.6);
-      break;
-    }
-    case 'meteor': {
-      const u = clamp(t / 1.0, 0, 1);
-      g.disc(e.x, 0.5, 3 + 9 * u, '#000000', 0.25 + 0.2 * u);
-      g.ring(e.x, 0.5, 4 + 12 * u, 1 + 2 * u, c, 0.5 * u);
-      if (t >= 0.4 && t < 1.0) {
-        const k = (t - 0.4) / 0.6;
-        const mx = lerp(e.x - fx.dir * 34, e.x, k);
-        const my = lerp(48, 2, k);
-        for (let j = 1; j <= 6; j++) g.disc(mx - fx.dir * j * 3, my + j * 4, 4 - j * 0.5, j < 3 ? c2 : c, 0.6 - j * 0.08);
-        g.disc(mx, my, 4.5, '#5a3a2a', 1);
-        g.disc(mx + fx.dir, my + 1, 2.5, c, 1);
-        g.glow(mx, my, 18, c, 0.9);
-      }
-      if (t >= 1.0) {
-        const k = (t - 1.0) / (e.life - 1.0);
-        g.px(e.x - 12, 0, 24, 1, '#3a2a2a', fade(k));
-        g.glow(e.x, 2, 14, c, 0.6 * fade(k));
-      }
-      break;
-    }
-    case 'spikes': {
-      for (const s of e.list) {
-        const u = (fx.t - s.t) / 0.9;
-        if (u > 1) continue;
-        const h = Math.round(Math.min(1, u * 6) * 9 * (u > 0.7 ? fade((u - 0.7) / 0.3) : 1));
-        for (let j = 0; j < h; j++) {
-          const wd = Math.max(1, Math.round(5 * (1 - j / (h + 1))));
-          g.px(s.x - Math.floor(wd / 2), j, wd, 1, j > h - 3 ? '#ffffff' : c, 0.95);
-        }
-        g.glow(s.x, h / 2, 6, c2, 0.4 * fade(u));
-      }
       break;
     }
     case 'bloom': {
@@ -3012,18 +1920,6 @@ DRAW.strike = (e, fx, g) => {
         g.glow(x0, y0, 7, c, 0.5 * a);
       }
       if (!pts.length) g.glow(fx.ox, fx.hand, 6, c, 0.5 * a);
-      break;
-    }
-    case 'hex': {
-      const a = fade((t - 0.4) / 0.4);
-      const u = clamp(t / 0.3, 0, 1);
-      g.ring(e.x, 0.5, 9 * u, 2.5 * u, c, a);
-      g.ring(e.x, 0.5, 6 * u, 1.5 * u, c2, a * 0.8);
-      for (let k = 0; k < 5; k++) {
-        const ang = (k / 5) * TAU + t * 3;
-        g.px(e.x + Math.cos(ang) * 8 * u, 0.5 + Math.sin(ang) * 2 * u, 1, 2, c2, a);
-      }
-      g.glow(e.x, 4, 10, c, 0.6 * a);
       break;
     }
     default:
@@ -3214,13 +2110,13 @@ export function drawStatus(m, g) {
   if (s.link > 0) g.ring(m.x, m.y + m.h / 2, m.w / 2 + 2, m.h / 2 + 1, '#7fe3ff', 0.45);
 }
 
-/* ───────────── 전설 무기 고유 스킬: 동작표 재생 (legend-skills.js, 안드로이드 LegendFx.java 와 같은 식) ───────────── */
+/* ───────────── 전설 무기 고유 스킬 · 3차 직업 스킬: 동작표 재생 (legend-skills.js · job-moves.js, 안드로이드 LegendFx.java 와 같은 식) ───────────── */
 
 CAST.legend = (fx, w) => {
   const a = fx.lg;
   const f = firstFoe(fx, w);
   const tx = aimX(fx, f);
-  const stub = a.legend ? legendWeaponStub(a.legend) : null;
+  const stub = skillWeaponStub(a);
   const x1 = fx.boss ? tx : inside(w, along(fx, tx, 16, fx.reach));
   ent(fx, 'lg', a.lg || '', 0, {
     x0: fx.x, x1, S: a.scale || 1, vol: a.vol || 1, T: a.seq.T, seq: a.seq, hi: 0, b: w.bounds(), pil: [],
@@ -3270,7 +2166,7 @@ STEP.lg = (e, fx, dt, w) => {
     if (e.vol >= 2) ent(fx, 'boom', 'wind', 0.1, { x, y: 3, r: r * 1.35, life: 0.5, c: fx.c, c2: fx.c2 });
     if (e.vol >= 3) {
       for (const k of [-1, 1]) ent(fx, 'boom', look, 0.16, { x: x + k * r * 0.85, y: 3, r: r * 0.6, life: 0.5, c: fx.c, c2: fx.c2 });
-      e.pil.push([t, x, r], [t + 0.1, x - r * 0.8, r * 0.5], [t + 0.1, x + r * 0.8, r * 0.5]);
+      if (fx.lg.pil !== false) e.pil.push([t, x, r], [t + 0.1, x - r * 0.8, r * 0.5], [t + 0.1, x + r * 0.8, r * 0.5]);
     } else if (e.vol === 2) e.pil.push([t, x, r * 0.7]);
   }
   return true;
@@ -3294,7 +2190,12 @@ DRAW.lg = (e, fx, g) => {
 
 /** 용사에게 붙은 것의 높이: 머리 위(o > 10, 헬기)는 작아져도 머리에 닿지 않고, 화면 위로 나가지 않게 */
 const lgRideY = (e, g, p, o) => Math.min(Math.max(p.y + o * e.S, o > 10 ? p.y + 22 : 0), g.H - 11 * e.S);
-const lgSprite = (e, fx, g, name, t, x, y, flip, a, sc) => g.spriteS(name, Math.floor(t * 12) % 2 ? 'b' : 'a', x, y, flip, a, sc);
+/** 그림 이름 뒤에 ':장면1,장면2'가 붙으면 그 장면을 번갈아 그린다 */
+function lgSprite(e, fx, g, art, t, x, y, flip, a, sc) {
+  const [name, fr] = art.split(':');
+  const f = fr ? fr.split(',') : ['a', 'b'];
+  g.spriteS(name, f[Math.floor(t * 12) % f.length], x, y, flip, a, sc);
+}
 /** 무기 그림의 한 변(도트): 1 = 아이콘 크기 */
 const lgSize = (e, s) => 16 * s * (0.35 + 0.5 * e.S);
 /** 날아가는 것 하나 (화살 · 탄 · 폭탄 · 구슬 · 포탄) */
@@ -3319,6 +2220,13 @@ function lgWeapon(e, fx, g, x, y, ang, size, a) {
   if (e.art) g.weapon(e.artKey, e.art, e.cat, x, y, px, ang, fx.dir < 0, a);
 }
 
+/** 덩어리 색 [몸, 밝은 곳, 꼬리, 테두리] */
+const LG_METEOR = {
+  fire: ['#c2401a', '#ffb347', '#ff7a2a', '#ffe08a'], ice: ['#7fc0f0', '#e8f8ff', '#a8dcff', '#ffffff'],
+  iron: ['#4a5160', '#8f9ab0', '#8a93a5', '#d5dcea'], rock: ['#6e5a48', '#a68c70', '#b09a80', '#d8c8a8'],
+  dark: ['#1a1030', '#3a2060', '#7a4ad0', '#c8a0ff'],
+};
+
 const LG_DRAW = {
   spr(e, fx, g, q, t, p, a) {
     const gr = easeOut(clamp((t - q[2]) / 0.18, 0, 1));
@@ -3331,6 +2239,63 @@ const LG_DRAW = {
     const y = lgRideY(e, g, p, q[5]);
     lgSprite(e, fx, g, q[1], t, x, y, p.face < 0, a, e.S);
     g.glow(x, y + 6 * e.S, 16 * e.S, fx.c, (t - q[2] < 0.25 ? 0.9 : 0.35) * a);
+  },
+  /* 날아가는 그림 (늑대 · 불사조 · 폭격기 · 거대한 망치 …) */
+  fly(e, fx, g, q, t, p, a) {
+    const v = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
+    const u = q[11] === 1 ? easeOut(v) : q[11] === 2 ? easeIn(v) : v;
+    const x = lerp(lgX(e, fx, q[4], q[5]), lgX(e, fx, q[7], q[8]), u);
+    const y = lerp(q[6], q[9], u) * e.S;
+    const k = q[10] * e.S;
+    lgSprite(e, fx, g, q[1], t, x, y, q[12] * fx.dir < 0, clamp((t - q[2]) / 0.05, 0, 1), k);
+    g.glow(x, y + 5 * k, 11 * k, fx.c, 0.5 * a);
+  },
+  /* 꼬리를 끄는 큰 덩어리: 운석 · 포탄 · 빙산 · 바위 · 마력 */
+  meteor(e, fx, g, q, t, p, a) {
+    const M = LG_METEOR[q[1]] || [fx.c, fx.c2, fx.c, fx.c];
+    // 떨어지는 것은 땅에 닿는 순간까지 또렷하고, 튀어 오르는 조각만 서서히 사라진다
+    if (q[9] <= q[6]) a = clamp((t - q[2]) / 0.08, 0, 1);
+    const v = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
+    const x0 = lgX(e, fx, q[4], q[5]);
+    const x1 = lgX(e, fx, q[7], q[8]);
+    const at = (u) => [lerp(x0, x1, u), lerp(q[6], q[9], u) * e.S];
+    const r = q[10] * e.S;
+    const far = Math.hypot(x1 - x0, (q[9] - q[6]) * e.S);
+    if (far > 1) for (let k = 7; k >= 1; k--) {
+      const u = v - (k * r * 0.45) / far;
+      if (u < 0) continue;
+      const [tx, ty] = at(u);
+      g.disc(tx, ty, r * (1 - k / 9), k % 2 ? M[2] : M[3], 0.45 * (1 - k / 9) * a);
+    }
+    const [x, y] = at(v);
+    g.glow(x, y, r * 2.2, M[2], 0.8 * a);
+    const lump = q[1] === 'rock' || q[1] === 'ice';
+    // 바위 · 얼음은 울퉁불퉁하게
+    if (lump) for (let k = 0; k < 6; k++) g.disc(x + Math.cos(k * 1.05 + 0.4) * r * 0.62, y + Math.sin(k * 1.05 + 0.4) * r * 0.62, r * (k % 2 ? 0.46 : 0.58), k % 3 ? M[0] : M[2], a);
+    g.disc(x, y, lump ? r * 0.8 : r, M[0], a);
+    g.disc(x - r * 0.18 * fx.dir, y + r * 0.2, r * 0.66, M[1], 0.9 * a);
+    for (let k = 0; k < 4; k++) g.px(x + Math.cos(k * 1.9 + 1) * r * 0.5, y + Math.sin(k * 2.7) * r * 0.5, Math.max(1, r * 0.22), Math.max(1, r * 0.16), k % 2 ? M[0] : M[3], 0.8 * a);
+    if (!lump) g.ring(x, y, r, r, M[3], 0.8 * a);
+  },
+  /* 타오르는 불바다 (스킬 색 불꽃 혀) */
+  flame(e, fx, g, q, t, p, a) {
+    const x = lgX(e, fx, q[4], q[5]);
+    const r = q[6] * e.S;
+    const gr = easeOut(clamp((t - q[2]) / 0.16, 0, 1));
+    const n = Math.max(3, Math.round(r / 2.5));
+    for (let k = -n; k <= n; k++) {
+      const c = 1 - Math.abs(k) / (n + 1);
+      const h = q[7] * e.S * gr * (0.25 + 0.75 * c) * (0.72 + 0.28 * Math.sin(t * 19 + k * 2.3));
+      const cx = x + (k * r) / n;
+      const wv = Math.sin(t * 11 + k) * 1.5;
+      const w = Math.max(1.5, (r / n) * 1.3);
+      g.px(cx - w / 2, 0, w, h * 0.5, fx.c, 0.75 * a);
+      g.px(cx - w / 3 + wv * 0.5, h * 0.5, w * 0.67, h * 0.3, fx.c, 0.65 * a);
+      g.px(cx - w / 6 + wv, h * 0.8, w / 3, h * 0.2, fx.c2, 0.7 * a);
+      g.px(cx - w / 4, 0, w / 2, h * 0.42 * c, fx.c2, 0.85 * a);
+    }
+    g.glow(x, q[7] * e.S * 0.3, r * 1.5, fx.c, 0.8 * a);
+    g.glow(x, q[7] * e.S * 0.7, r, fx.c, 0.45 * a);
   },
   rope(e, fx, g, q, t, p, a) {
     const x = lgX(e, fx, q[4], q[5]);

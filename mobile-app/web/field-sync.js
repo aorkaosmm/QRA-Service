@@ -8,7 +8,7 @@ import { activityNow, buildPlace, chatterText } from '../../desktop/src/renderer
 import { ATTACKS, autoSkillOf, elemGlow } from '../../desktop/src/core/skills.js';
 import { fieldProgress, MONSTER_PROJ } from '../../desktop/src/core/field-stages.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../desktop/src/shared/monsters.js';
-import { legendWeaponStub } from '../../desktop/src/core/legend-skills.js';
+import { skillWeaponStub } from '../../desktop/src/core/legend-skills.js';
 import { itemArt, itemArtKey, wornColors, wornKey } from '../../desktop/src/shared/item-art.js';
 import { setFxOf } from '../../desktop/src/shared/set-fx.js';
 import { composeHero, gearFrom, HERO_POSES } from '../../desktop/src/shared/sprites.js';
@@ -71,13 +71,13 @@ export const autoForField = (a) => ({
   ...(a.seq ? legendForField(a) : {}),
 });
 
-/** 전설 무기 고유 스킬: 동작표 · 크기 · 마지막 타격 효과 · 거대한 무기 그림 (LegendFx.java) */
+/** 전설 무기 고유 스킬 · 3차 직업 스킬: 동작표 · 크기 · 마지막 타격 효과 · 거대한 무기 그림 (LegendFx.java) */
 function legendForField(a) {
-  const stub = legendWeaponStub(a.legend);
+  const stub = skillWeaponStub(a);
   const art = stub && itemArt(stub);
   const used = art ? Object.entries(art.palette).filter(([k]) => art.rows.some((r) => r.includes(k))) : [];
   return {
-    scale: a.scale, vol: a.vol, seq: a.seq, look: a.look, fx: a.fx, heal: a.heal, cat: stub ? stub.weaponType : 'sword',
+    scale: a.scale, vol: a.vol, seq: a.seq, look: a.look, fx: a.fx, heal: a.heal, pil: a.pil !== false, cat: stub ? stub.weaponType : 'sword',
     artKey: stub ? itemArtKey(stub) : '', art: art ? { rows: art.rows, palette: Object.fromEntries(used.map(([k, v]) => [k, argb(v)])) } : null,
   };
 }

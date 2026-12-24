@@ -587,14 +587,8 @@ final class SkillFx {
     /* ───────────── 메커니즘 84종: 시전하면 조각을 만든다 ───────────── */
 
     static final String[] MECH_IDS = {
-        "dash", "rush", "wall", "guards", "dive", "hammer", "spin", "gather", "blinks", "roar", "execute", "wave", "swords", "orbit", "iai", "teleport",
-        "pillar", "dome", "chains", "vault", "bell",
-        "rain", "flip", "tornado", "wolves", "split", "vines", "pierce", "hawk", "clones", "headshot", "zigzag", "triple", "wildfire", "bloom", "prism",
-        "fox", "trap", "net", "cloud", "bounty", "mines",
-        "burst", "twirl", "buckshot", "ricochet", "counter", "flare", "bounce", "cluster", "roll", "missiles", "airraid", "turret", "tesla", "mech",
-        "drones", "sweep", "flamer", "overheat", "sticky", "rail", "frag",
-        "orb", "fireball", "firering", "phoenix", "meteor", "geyser", "nova", "blizzard", "zero", "snowman", "spikes", "chain", "storm", "vortex",
-        "sparks", "lift", "skeletons", "drain", "bones", "link", "hex",
+        "dash", "rush", "spin", "wave", "pillar", "rain", "flip", "pierce", "triple", "trap",
+        "burst", "twirl", "bounce", "turret", "flamer", "orb", "fireball", "nova", "chain", "skeletons",
     };
     private static final HashSet<String> MECH_SET = new HashSet<>(Arrays.asList(MECH_IDS));
 
@@ -602,7 +596,7 @@ final class SkillFx {
     static boolean hasMech(String mech) { return mech != null && MECH_SET.contains(mech); }
 
     /** 시전한 쪽이 직접 움직이는 메커니즘 (돌진 · 도약 · 순간이동 · 회전): 둘이 겹치면 뒤의 것을 잠깐 미룬다 */
-    private static final HashSet<String> MOVES = new HashSet<>(Arrays.asList("dash", "rush", "dive", "spin", "blinks", "iai", "teleport", "vault", "flip", "twirl", "gather"));
+    private static final HashSet<String> MOVES = new HashSet<>(Arrays.asList("dash", "rush", "spin", "flip", "twirl"));
 
     static boolean movesHero(String mech) { return "legend".equals(mech) || MOVES.contains(mech); }
 
@@ -621,67 +615,11 @@ final class SkillFx {
                 mv(fx, "rush", 0).x1 = fx.boss ? tx - d * 10 : inside(w, along(fx, tx + d * 6, 16, 46));
                 break;
             }
-            case "wall": {
-                float wx = along(fx, aimX(fx, firstFoe(fx, w)) - d * 8, 8, 22);
-                Ent e = ent(fx, "zone", "wall", 0);
-                e.x = wx; e.life = 4.3f; e.tick = 0.5f; e.acc = 0; e.m = fx.mult * 0.1f; e.rise = false;
-                hold(fx, "atk2", 0.3f);
-                break;
-            }
-            case "guards":
-                for (int i = 0; i < 2; i++) {
-                    Ent e = ent(fx, "pet", "guard", i * 0.12f);
-                    e.x = fx.x - d * (5 + i * 9); e.y = 0; e.face = d; e.life = 2.7f; e.cd = 0.25f; e.m = fx.mult / 8; e.act = 0;
-                }
-                break;
-            case "dive": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                mv(fx, "dive", 0).x1 = fx.boss ? tx - d * 6 : inside(w, tx);
-                break;
-            }
-            case "hammer": {
-                float L = clamp(Math.abs(aimX(fx, firstFoe(fx, w)) - fx.x) + 16, 30, fx.reach + 6);
-                Ent e = shot(fx, "boomer", 0.08f);
-                e.x0 = fx.x + d * 6; e.L = L; e.T = 0.45f; e.look = "hammer"; e.hm = "boomer"; e.m = fx.mult * 0.5f; e.backSet = new HashSet<>(); e.life = 1.2f; e.r = 5;
-                hold(fx, "atk1", 0.2f);
-                break;
-            }
             case "spin": {
                 float tx = aimX(fx, firstFoe(fx, w));
                 Ent e = mv(fx, "spin", 0);
                 e.x1 = fx.boss ? tx - d * 10 : inside(w, along(fx, tx + d * 10, 8, 40));
                 e.acc = 0;
-                break;
-            }
-            case "gather": {
-                Ent h = mv(fx, "hop", 0);
-                h.dur = 0.7f; h.h = 22;
-                Ent e = ent(fx, "wave", "gather", 0.3f);
-                e.x = fx.x; e.life = 1.0f; e.r = 46;
-                break;
-            }
-            case "blinks": {
-                List<Foe> list = first(targets(fx, w), 5);
-                int[] ids;
-                if (list.size() >= 2) { ids = new int[list.size()]; for (int i = 0; i < ids.length; i++) ids[i] = list.get(i).id; }
-                else if (list.size() == 1) ids = new int[] { list.get(0).id, list.get(0).id, list.get(0).id };
-                else ids = new int[0];
-                Ent e = mv(fx, "blink", 0);
-                e.ids = ids; e.single = list.size() < 2; e.lines = new ArrayList<>(); e.cur = fx.x; e.face = d;
-                break;
-            }
-            case "roar": {
-                hold(fx, "atk0", 0.55f);
-                Ent e = ent(fx, "wave", "roar", 0.05f);
-                e.x = fx.x; e.life = 0.7f; e.r = 34;
-                break;
-            }
-            case "execute": {
-                Foe best = null;
-                for (Foe f : targets(fx, w)) if (best == null || f.hp < best.hp) best = f;
-                Ent e = ent(fx, "strike", "scythe", 0);
-                e.id = best != null ? best.id : -99; e.x = best != null ? best.x : fx.tx; e.y = best != null ? best.y : 0; e.s = best != null ? best.s : 1;
-                e.life = 1.0f; e.m = fx.mult;
                 break;
             }
             case "wave": {
@@ -691,72 +629,12 @@ final class SkillFx {
                 e.E = E(PUSH(20, fx.x)); e.useY = false;
                 break;
             }
-            case "swords": {
-                List<Foe> list = new ArrayList<>(first(targets(fx, w), 6));
-                if (list.isEmpty()) list.add(new Foe(-99, fx.tx, 0, 1, 1, 1));
-                for (int i = 0; i < list.size(); i++) {
-                    Foe f = list.get(i);
-                    Ent e = ent(fx, "strike", "sword", i * 0.07f);
-                    e.id = f.id; e.x = f.x; e.drop = 0.95f - i * 0.07f; e.life = 1.5f - i * 0.07f; e.m = fx.mult * 0.6f;
-                }
-                break;
-            }
-            case "orbit":
-                for (int i = 0; i < 3; i++) {
-                    Ent e = shot(fx, "orbit", 0);
-                    e.ang = (i * TAU) / 3; e.rx = 15; e.ry = 6; e.cy = 9; e.spin = 7.5f * d; e.life = 4; e.look = "blade"; e.hm = "contact";
-                    e.cool = coolMap(); e.cd = 0.35f; e.m = fx.mult * 0.11f; e.r = 4;
-                }
-                break;
-            case "iai": {
-                float far = aimX(fx, farFoe(fx, w));
-                mv(fx, "iai", 0).x1 = fx.boss ? far - d * 4 : inside(w, along(fx, far + d * 10, 24, 56));
-                break;
-            }
-            case "teleport": {
-                Foe f = farFoe(fx, w);
-                float sx = fx.boss ? aimX(fx, f) - d * 8 : inside(w, aimX(fx, f));
-                float T = clamp(Math.abs(sx - fx.x) / 160, 0.15f, 0.4f);
-                Ent s = shot(fx, "arc", 0);
-                s.x0 = fx.x + d * 5; s.y0 = fx.hand; s.x1 = sx; s.y1 = 2; s.T = T; s.h = 6; s.look = "magicsword"; s.on = "stuck"; s.life = T + 0.75f;
-                Ent e = mv(fx, "tele", 0);
-                e.x1 = sx - d * 4; e.sx = sx; e.at = T + 0.12f;
-                break;
-            }
             case "pillar": {
                 Ent e = ent(fx, "strike", "pillar", 0);
                 e.x = aimX(fx, firstFoe(fx, w)); e.life = 0.8f; e.m = fx.mult;
                 ent(fx, "strike", "heal", 0.3f).life = 0.9f;
                 break;
             }
-            case "dome": {
-                Ent e = ent(fx, "zone", "dome", 0);
-                e.life = 3; e.r = 20; e.tick = 0.5f; e.acc = 0.25f; e.m = fx.mult / 6;
-                break;
-            }
-            case "chains": {
-                List<Foe> list = first(targets(fx, w), 6);
-                for (int i = 0; i < list.size(); i++) {
-                    Foe f = list.get(i);
-                    Ent e = ent(fx, "strike", "chain", i * 0.05f);
-                    e.id = f.id; e.x = f.x; e.y = f.y; e.s = f.s; e.life = 2.3f; e.m = fx.mult * 0.4f;
-                }
-                hold(fx, "atk0", 0.4f);
-                break;
-            }
-            case "vault": {
-                float far = aimX(fx, farFoe(fx, w));
-                Ent e = mv(fx, "vault", 0);
-                e.x1 = fx.boss ? far - d * 8 : inside(w, along(fx, far + d * 12, 24, 58));
-                e.drops = 0;
-                break;
-            }
-            case "bell": {
-                Ent e = ent(fx, "wave", "bell", 0);
-                e.life = 1.7f; e.n = 0; e.m = fx.mult / 3;
-                break;
-            }
-
             // ── 궁수 ──
             case "rain": {
                 float tx = aimX(fx, firstFoe(fx, w));
@@ -776,70 +654,11 @@ final class SkillFx {
                 e.x1 = inside(w, fx.x - d * 18); e.fired = false;
                 break;
             }
-            case "tornado": {
-                hold(fx, "atk1", 0.2f);
-                Ent s = shot(fx, "line", 0);
-                s.vx = d * 160; s.vy = -50; s.life = 0.1f; s.look = "windarrow";
-                Ent e = ent(fx, "zone", "tornado", 0.1f);
-                e.x = fx.x + d * 14; e.life = 2.3f; e.tick = 0.3f; e.acc = 0.15f; e.m = fx.mult / 7.5f; e.sp = 26;
-                break;
-            }
-            case "wolves": {
-                for (int i = 0; i < 2; i++) {
-                    Ent e = ent(fx, "pet", "wolf", i * 0.15f);
-                    e.x = fx.x - d * (4 + i * 7); e.y = 0; e.vy = 0; e.face = d; e.life = 4; e.cd = 0.1f + i * 0.25f; e.m = fx.mult * 0.12f; e.jump = 0; e.id = NO;
-                }
-                Ent b = ent(fx, "boom", "howl", 0);
-                b.x = fx.x - d * 6; b.y = 10; b.r = 10; b.life = 0.5f;
-                break;
-            }
-            case "split": {
-                Foe f = firstFoe(fx, w);
-                float[] v = aimAt(fx.x + d * 6, fx.hand, f, 200, fx.tx, d);
-                hold(fx, "atk1", 0.2f);
-                Ent s = shot(fx, "line", 0);
-                s.vx = v[0]; s.vy = v[1]; s.life = 1; s.look = "goldarrow"; s.hm = "first"; s.m = fx.mult * 0.4f; s.on = "split";
-                break;
-            }
-            case "vines": {
-                Ent e = ent(fx, "zone", "vines", 0);
-                e.x0 = fx.x + d * 4; e.len = 50; e.grow = 0.6f; e.life = 3.0f; e.tick = 0.6f; e.acc = 0; e.m = fx.mult * 0.5f; e.mt = fx.mult * 0.08f; e.hits = new HashSet<>();
-                hold(fx, "atk0", 0.35f);
-                break;
-            }
             case "pierce": {
                 ent(fx, "beam", "sight", 0).life = 0.45f;
                 hold(fx, "atk0", 0.45f);
                 Ent s = shot(fx, "line", 0.45f);
                 s.vx = d * 420; s.life = (fx.reach + 14) / 420; s.look = "snipe"; s.hm = "pierce"; s.ramp = 0.25f; s.m = fx.mult * 0.6f; s.r = 4;
-                break;
-            }
-            case "hawk": {
-                Ent e = ent(fx, "pet", "hawk", 0);
-                e.x = fx.x - d * 24; e.y = 34; e.face = d; e.life = 2.7f; e.dives = new float[] { 0.45f, 1.15f, 1.85f }; e.ki = 0; e.m = fx.mult / 3;
-                e.cx = aimX(fx, firstFoe(fx, w));
-                break;
-            }
-            case "clones":
-                for (int i = 0; i < 2; i++) {
-                    Ent e = ent(fx, "pet", "clone", 0);
-                    e.x = fx.x - d * (12 + 12 * i); e.y = i * 2; e.face = d; e.life = 1.9f;
-                    e.times = new float[] { 0.4f + i * 0.12f, 0.8f + i * 0.12f, 1.2f + i * 0.12f }; e.ki = 0; e.m = fx.mult / 6;
-                }
-                break;
-            case "headshot": {
-                Foe best = null;
-                for (Foe f : targets(fx, w)) if (best == null || f.maxHp > best.maxHp) best = f;
-                Ent e = ent(fx, "strike", "reticle", 0);
-                e.id = best != null ? best.id : -99; e.x = best != null ? best.x : fx.tx; e.y = best != null ? best.y : 0; e.s = best != null ? best.s : 1;
-                e.life = 1.05f; e.m = fx.mult;
-                hold(fx, "atk0", 0.85f);
-                break;
-            }
-            case "zigzag": {
-                hold(fx, "atk1", 0.2f);
-                Ent s = shot(fx, "zig", 0);
-                s.vx = d * 140; s.life = (fx.reach + 12) / 140; s.look = "boltarrow"; s.hm = "pierce"; s.r = 4; s.m = fx.mult; s.E = E(st("stun", 0.4f));
                 break;
             }
             case "triple": {
@@ -855,33 +674,6 @@ final class SkillFx {
                 hold(fx, "atk1", 0.45f);
                 break;
             }
-            case "wildfire": {
-                Foe f = firstFoe(fx, w);
-                float[] v = aimAt(fx.x + d * 6, fx.hand, f, 190, fx.tx, d);
-                hold(fx, "atk1", 0.2f);
-                Ent s = shot(fx, "line", 0);
-                s.vx = v[0]; s.vy = v[1]; s.life = 1; s.look = "firearrow"; s.hm = "first"; s.m = fx.mult * 0.5f; s.E = E(st("burn", 4, 3, 0.08f)); s.on = "firearrow";
-                break;
-            }
-            case "bloom": {
-                hold(fx, "atk1", 0.2f);
-                Ent s = shot(fx, "line", 0);
-                s.vx = d * 190; s.life = (fx.reach + 12) / 190; s.look = "icearrow"; s.hm = "pierce"; s.r = 4; s.m = fx.mult * 0.3f; s.E = E(st("slow", 2, 0.4f)); s.on = "bloom"; s.useY = false;
-                break;
-            }
-            case "prism": {
-                Foe f = firstFoe(fx, w);
-                float[] v = aimAt(fx.x + d * 6, fx.hand, f, 320, fx.tx, d);
-                hold(fx, "atk1", 0.2f);
-                Ent s = shot(fx, "line", 0);
-                s.vx = v[0]; s.vy = v[1]; s.life = 1; s.look = "lightarrow"; s.hm = "first"; s.m = fx.mult * 0.5f; s.E = E(st("stun", 0.3f)); s.on = "prism";
-                break;
-            }
-            case "fox": {
-                Ent e = ent(fx, "pet", "fox", 0);
-                e.x = fx.x; e.y = 12; e.face = d; e.life = 4.5f; e.cd = 0.4f; e.ang = 0; e.m = fx.mult * 0.12f;
-                break;
-            }
             case "trap": {
                 List<Foe> list = targets(fx, w);
                 hold(fx, "atk2", 0.25f);
@@ -892,40 +684,6 @@ final class SkillFx {
                 }
                 break;
             }
-            case "net": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                hold(fx, "atk1", 0.25f);
-                Ent s = shot(fx, "arc", 0);
-                s.x0 = fx.x + d * 5; s.y0 = fx.hand; s.x1 = tx; s.y1 = 3; s.T = 0.35f; s.h = 14; s.look = "netball"; s.on = "net"; s.life = 1; s.m = fx.mult;
-                break;
-            }
-            case "cloud": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                hold(fx, "atk2", 0.25f);
-                Ent s = shot(fx, "arc", 0);
-                s.x0 = fx.x + d * 5; s.y0 = fx.hand; s.x1 = tx; s.y1 = 1; s.T = 0.35f; s.h = 14; s.look = "vial"; s.on = "cloud"; s.life = 1; s.m = fx.mult;
-                break;
-            }
-            case "bounty": {
-                List<Foe> list = first(targets(fx, w), 3);
-                for (int i = 0; i < list.size(); i++) {
-                    Foe f = list.get(i);
-                    Ent e = ent(fx, "strike", "bounty", i * 0.1f);
-                    e.id = f.id; e.x = f.x; e.y = f.y; e.s = f.s; e.life = 0.9f; e.m = fx.mult * 0.4f;
-                }
-                hold(fx, "atk1", 0.35f);
-                break;
-            }
-            case "mines": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                hold(fx, "atk2", 0.3f);
-                for (int i = 0; i < 5; i++) {
-                    Ent s = shot(fx, "arc", i * 0.06f);
-                    s.x0 = fx.x + d * 4; s.y0 = fx.hand; s.x1 = tx + (i - 2) * 9; s.y1 = 0; s.T = 0.3f; s.h = 10; s.look = "mine"; s.on = "mine"; s.life = 6; s.m = fx.mult * 0.35f; s.trig = -1;
-                }
-                break;
-            }
-
             // ── 거너 ──
             case "burst": {
                 Foe f = firstFoe(fx, w);
@@ -940,45 +698,6 @@ final class SkillFx {
             case "twirl":
                 mv(fx, "twirl", 0);
                 break;
-            case "buckshot": {
-                Foe f = firstFoe(fx, w);
-                float dxb = aimX(fx, f) - fx.x;
-                if (dxb == 0) dxb = d;
-                float base = (float) Math.atan2((f != null ? bodyY(f) : fx.hand) - fx.hand, dxb);
-                for (int i = 0; i < 7; i++) {
-                    float ang = base + (i - 3) * 0.1f;
-                    Ent s = shot(fx, "line", 0);
-                    s.vx = cos(ang) * 260; s.vy = sin(ang) * 260; s.life = 34f / 260; s.look = "pellet"; s.hm = "first"; s.m = fx.mult * 0.2f; s.E = E(PUSH(80, fx.x));
-                }
-                boom(fx, "muzzle", fx.x + d * 9, fx.hand, 8, 0.3f);
-                Ent e = mv(fx, "recoil", 0);
-                e.x1 = fx.x - d * 5; e.dur = 0.18f;
-                break;
-            }
-            case "ricochet": {
-                Foe f = firstFoe(fx, w);
-                hold(fx, "atk1", 0.2f);
-                Ent s = shot(fx, "hop", 0);
-                s.id = f != null ? f.id : NO; s.tx = aimX(fx, f); s.ty = f != null ? bodyY(f) : 6; s.sp = 300; s.life = 3; s.look = "bullet"; s.m = fx.mult * 0.3f;
-                s.n = 0; s.lines = new ArrayList<>(); s.px = fx.x + d * 6; s.py = fx.hand;
-                break;
-            }
-            case "counter": {
-                Foe f = firstFoe(fx, w);
-                float[] v = aimAt(fx.x + d * 7, fx.hand, f, 320, fx.tx, d);
-                Ent s = shot(fx, "line", 0);
-                s.vx = v[0]; s.vy = v[1]; s.life = 0.6f; s.look = "bullet"; s.hm = "first"; s.m = fx.mult * 0.3f; s.on = "muzzle";
-                Ent e = ent(fx, "zone", "stance", 0);
-                e.life = 3; e.r = 18; e.cool = coolMap(); e.list = new ArrayList<>(); e.m = fx.mult * 0.25f;
-                break;
-            }
-            case "flare": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                hold(fx, "atk1", 0.25f);
-                Ent s = shot(fx, "arc", 0);
-                s.x0 = fx.x + d * 6; s.y0 = fx.hand; s.x1 = tx; s.y1 = 30; s.T = 0.45f; s.h = 8; s.look = "flare"; s.on = "flare"; s.life = 1;
-                break;
-            }
             case "bounce": {
                 float tx = aimX(fx, firstFoe(fx, w));
                 float T = 0.45f;
@@ -988,69 +707,9 @@ final class SkillFx {
                 boom(fx, "muzzle", fx.x + d * 9, fx.hand, 7, 0.25f);
                 break;
             }
-            case "cluster": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                hold(fx, "atk1", 0.3f);
-                Ent s = shot(fx, "arc", 0);
-                s.x0 = fx.x + d * 6; s.y0 = fx.hand; s.x1 = tx; s.y1 = 0; s.T = 0.75f; s.h = 34; s.look = "shell"; s.on = "cluster"; s.life = 1; s.m = fx.mult * 0.22f; s.split = 0.55f;
-                break;
-            }
-            case "roll": {
-                hold(fx, "atk1", 0.3f);
-                Ent s = shot(fx, "roll", 0.05f);
-                s.x = fx.x + d * 8; s.y = 0; s.sp = 55; s.dist = 60; s.life = 1.4f; s.look = "ironball"; s.hm = "roll"; s.m = fx.mult * 0.3f; s.r = 5; s.rot = 0;
-                boom(fx, "muzzle", fx.x + d * 9, 5, 9, 0.3f);
-                break;
-            }
-            case "missiles": {
-                List<Foe> list = targets(fx, w);
-                hold(fx, "atk0", 0.35f);
-                for (int i = 0; i < 4; i++) {
-                    Foe f = list.isEmpty() ? null : list.get(i % list.size());
-                    float ang = PI / 2 + (i - 1.5f) * 0.28f * -d;
-                    Ent s = shot(fx, "home", i * 0.08f);
-                    s.x = fx.x - d * 2; s.y = 16; s.vx = cos(ang) * 95; s.vy = sin(ang) * 95; s.sp = 95; s.turn = 6.5f; s.delay = 0.2f; s.id = f != null ? f.id : NO;
-                    s.fbx = fx.tx; s.life = 2.2f; s.look = "missile"; s.hm = "first"; s.m = fx.mult * 0.3f; s.on = "missileboom"; s.r = 4;
-                }
-                break;
-            }
-            case "airraid": {
-                ent(fx, "strike", "plane", 0).life = 1.5f;
-                for (int i = 0; i < 6; i++) {
-                    Ent s = shot(fx, "fall", 0.3f + i * 0.12f);
-                    s.x = fx.x + d * (8 + i * 12); s.y = 40; s.vx = d * 12; s.sp = 95; s.look = "bomb"; s.on = "bombboom"; s.life = 2; s.m = fx.mult * 0.25f;
-                }
-                break;
-            }
             case "turret": {
                 Ent e = ent(fx, "pet", "turret", 0);
                 e.x = fx.x + d * 8; e.y = 14; e.vy = 0; e.face = d; e.life = 5; e.cd = 0.5f; e.m = fx.mult * 0.08f; e.fire = -1;
-                break;
-            }
-            case "tesla": {
-                Ent e = ent(fx, "pet", "coil", 0);
-                e.x = fx.x + d * 10; e.y = 0; e.face = d; e.life = 4.2f; e.cd = 0.4f; e.m = fx.mult * 0.07f; e.arcs = new ArrayList<>(); e.zapT = -1;
-                break;
-            }
-            case "mech": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                Ent e = ent(fx, "pet", "mech", 0);
-                e.x = fx.boss ? tx - d * 8 : tx - d * 4; e.y = 60; e.face = d; e.life = 4.2f; e.landed = false; e.cd = 0.4f; e.punch = -1; e.m = fx.mult * 0.15f; e.mi = fx.mult * 0.4f;
-                break;
-            }
-            case "drones": {
-                List<Foe> list = targets(fx, w);
-                for (int i = 0; i < 3; i++) {
-                    Foe f = list.isEmpty() ? null : list.get(i % list.size());
-                    Ent e = ent(fx, "pet", "drone", i * 0.1f);
-                    e.x = fx.x; e.y = 14; e.face = d; e.life = 3.6f; e.cd = 0.5f + i * 0.15f; e.id = f != null ? f.id : NO; e.off = (i - 1) * 5; e.m = fx.mult * 0.07f; e.laser = -1; e.lx = 0;
-                }
-                break;
-            }
-            case "sweep": {
-                hold(fx, "atk1", 0.9f);
-                Ent e = ent(fx, "beam", "sweep", 0);
-                e.life = 0.95f; e.hits = new HashSet<>(); e.m = fx.mult * 0.6f; e.ex = fx.x + d * 8;
                 break;
             }
             case "flamer": {
@@ -1059,40 +718,6 @@ final class SkillFx {
                 e.life = 1.5f; e.acc = 0.25f; e.m = fx.mult / 7;
                 break;
             }
-            case "overheat": {
-                float len = clamp(Math.abs(aimX(fx, firstFoe(fx, w)) - fx.x) + 8, 16, 40);
-                hold(fx, "atk1", 0.3f);
-                Ent e = ent(fx, "beam", "vent", 0);
-                e.life = 0.4f; e.len = len; e.m = fx.mult * 0.4f;
-                ent(fx, "zone", "heat", 0).life = 4;
-                w.buff("fire", 4);
-                break;
-            }
-            case "sticky": {
-                Foe f = firstFoe(fx, w);
-                hold(fx, "atk2", 0.25f);
-                Ent s = shot(fx, "arc", 0);
-                s.x0 = fx.x + d * 5; s.y0 = fx.hand; s.x1 = aimX(fx, f); s.y1 = f != null ? bodyY(f) : 3; s.T = 0.3f; s.h = 10; s.look = "bomb"; s.on = "stick";
-                s.id = f != null ? f.id : NO; s.life = 3; s.fuse = 2.0f; s.m = fx.mult;
-                break;
-            }
-            case "rail": {
-                hold(fx, "atk0", 0.45f);
-                Ent r = mv(fx, "recoil", 0.45f);
-                r.x1 = fx.x - d * 6; r.dur = 0.2f;
-                Ent e = ent(fx, "beam", "rail", 0);
-                e.life = 1.35f; e.m = fx.mult; e.fired = false; e.blown = false;
-                break;
-            }
-            case "frag": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                float T = 0.42f;
-                hold(fx, "atk2", 0.25f);
-                Ent s = shot(fx, "ball", 0);
-                s.vx = (tx - d * 6 - fx.x) / T; s.vy = (0 - fx.hand) / T + 0.5f * 300 * T; s.g = 300; s.n = 1; s.rest = 0.4f; s.fuse = 0.75f; s.life = 3; s.look = "grenade"; s.on = "frag"; s.m = fx.mult;
-                break;
-            }
-
             // ── 마법사 ──
             case "orb": {
                 hold(fx, "atk1", 0.25f);
@@ -1108,96 +733,16 @@ final class SkillFx {
                 s.vx = v[0]; s.vy = v[1]; s.life = 1.2f; s.look = "fireball"; s.hm = "first"; s.on = "fireboom"; s.m = fx.mult; s.r = 4;
                 break;
             }
-            case "firering": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                hold(fx, "atk0", 0.35f);
-                Ent e = ent(fx, "zone", "ring", 0);
-                e.x = tx + d * 4; e.r = 16; e.life = 3.2f; e.tick = 0.5f; e.acc = 0.2f; e.m = fx.mult * 0.16f;
-                break;
-            }
-            case "phoenix": {
-                Ent e = ent(fx, "pet", "phoenix", 0);
-                e.x = fx.x - d * 22; e.y = 18; e.face = d; e.life = 1.9f; e.hits = new HashSet<>(); e.m = fx.mult * 0.8f;
-                break;
-            }
-            case "meteor": {
-                Ent e = ent(fx, "strike", "meteor", 0);
-                e.x = aimX(fx, firstFoe(fx, w)); e.life = 1.5f; e.m = fx.mult;
-                hold(fx, "atk0", 0.6f);
-                break;
-            }
-            case "geyser": {
-                hold(fx, "atk0", 0.3f);
-                Ent e = ent(fx, "zone", "geyser", 0);
-                e.x = aimX(fx, firstFoe(fx, w)); e.r = 12; e.life = 2.7f; e.times = new float[] { 0.5f, 1.3f, 2.1f }; e.ki = 0; e.m = fx.mult / 3;
-                break;
-            }
             case "nova": {
                 hold(fx, "atk2", 0.3f);
                 Ent e = ent(fx, "wave", "nova", 0);
                 e.x = fx.x; e.life = 0.6f; e.r = 32; e.m = fx.mult;
                 break;
             }
-            case "blizzard": {
-                hold(fx, "atk0", 0.35f);
-                Ent e = ent(fx, "zone", "blizzard", 0);
-                e.x = aimX(fx, firstFoe(fx, w)); e.r = 18; e.life = 3.2f; e.tick = 0.3f; e.acc = 0.1f; e.m = fx.mult / 10;
-                break;
-            }
-            case "zero": {
-                hold(fx, "atk0", 0.5f);
-                Ent e = ent(fx, "wave", "zero", 0);
-                e.x = fx.x; e.life = 0.8f; e.r = 44; e.m = fx.mult; e.done2 = false;
-                break;
-            }
-            case "snowman": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                hold(fx, "atk0", 0.3f);
-                Ent e = ent(fx, "pet", "snowman", 0);
-                e.x = fx.boss ? tx - d * 12 : tx - d * 10; e.y = 0; e.face = -d; e.life = 3.1f; e.m = fx.mult; e.wob = 0;
-                break;
-            }
-            case "spikes": {
-                hold(fx, "atk2", 0.4f);
-                Ent e = ent(fx, "strike", "spikes", 0);
-                e.life = 1.3f; e.n = 0; e.hits = new HashSet<>(); e.m = fx.mult * 0.9f; e.list = new ArrayList<>();
-                break;
-            }
             case "chain": {
                 hold(fx, "atk1", 0.3f);
                 Ent e = ent(fx, "beam", "zap", 0);
                 e.life = 0.75f; e.list = new ArrayList<>(); e.n = 0; e.hits = new HashSet<>(); e.m = fx.mult * 0.45f; e.px = fx.x + d * 6; e.py = fx.hand;
-                break;
-            }
-            case "storm": {
-                hold(fx, "atk0", 0.3f);
-                Ent e = ent(fx, "zone", "storm", 0);
-                e.x = along(fx, aimX(fx, firstFoe(fx, w)), 0, fx.reach); e.life = 3.2f; e.tick = 0.45f; e.acc = 0.1f; e.m = fx.mult * 0.16f; e.list = new ArrayList<>();
-                break;
-            }
-            case "vortex": {
-                hold(fx, "atk0", 0.35f);
-                Ent e = ent(fx, "zone", "vortex", 0);
-                e.x = aimX(fx, firstFoe(fx, w)); e.life = 2.6f; e.tick = 0.4f; e.acc = 0; e.m = fx.mult * 0.06f; e.mb = fx.mult * 0.5f; e.burst = false;
-                break;
-            }
-            case "sparks": {
-                float tx = aimX(fx, firstFoe(fx, w));
-                hold(fx, "atk1", 0.25f);
-                for (int i = 0; i < 6; i++) {
-                    // 둘은 목표로, 나머지는 제멋대로
-                    float T = 0.45f;
-                    float vx = i < 2 ? (tx - fx.x) / T + R(-10, 10) : d * R(25, 95);
-                    Ent s = shot(fx, "spark", i * 0.04f);
-                    s.vx = vx; s.vy = i < 2 ? 70 : R(40, 110); s.g = 260; s.life = 2; s.look = "spark"; s.hm = "contact"; s.cool = coolMap(); s.cd = 0.4f; s.m = fx.mult * 0.08f;
-                    s.E = E(st("stun", 0.15f)); s.r = 3;
-                }
-                break;
-            }
-            case "lift": {
-                hold(fx, "atk0", 0.5f);
-                Ent e = ent(fx, "wave", "lift", 0);
-                e.x = fx.x; e.life = 1.9f; e.r = 46; e.m = fx.mult; e.ids = new int[0]; e.hit = 0;
                 break;
             }
             case "skeletons": {
@@ -1209,42 +754,6 @@ final class SkillFx {
                     e.x = fx.boss ? aimX(fx, f) - d * (8 + i * 6) : x; e.y = 0; e.face = d; e.life = 3.9f; e.cd = 0.6f; e.m = fx.mult * 0.08f; e.slash = -1;
                 }
                 hold(fx, "atk0", 0.4f);
-                break;
-            }
-            case "drain": {
-                hold(fx, "atk1", 2.2f);
-                List<Foe> list = first(targets(fx, w), 2);
-                Ent e = ent(fx, "beam", "drain", 0);
-                e.life = 2.2f; e.ids = new int[list.size()];
-                for (int i = 0; i < list.size(); i++) e.ids[i] = list.get(i).id;
-                e.acc = 0; e.m = fx.mult / 18;
-                break;
-            }
-            case "bones": {
-                Foe f = firstFoe(fx, w);
-                hold(fx, "atk0", 0.3f);
-                Ent e = ent(fx, "zone", "bones", 0);
-                e.id = f != null ? f.id : NO; e.x = aimX(fx, f); e.y = f != null ? f.y : 0; e.life = 2.2f; e.tick = 0.25f; e.acc = 0; e.m = fx.mult / 9; e.ang = 0;
-                break;
-            }
-            case "link": {
-                hold(fx, "atk1", 0.35f);
-                List<Foe> list = first(targets(fx, w), 4);
-                Ent e = ent(fx, "strike", "link", 0);
-                e.ids = new int[list.size()];
-                e.pts = new ArrayList<>();
-                for (int i = 0; i < list.size(); i++) { e.ids[i] = list.get(i).id; e.pts.add(new float[] { list.get(i).x, bodyY(list.get(i)) }); }
-                e.life = 3.6f; e.m = fx.mult * 0.3f; e.hit = 0;
-                break;
-            }
-            case "hex": {
-                hold(fx, "atk0", 0.4f);
-                List<Foe> list = first(targets(fx, w), 3);
-                for (int i = 0; i < list.size(); i++) {
-                    Foe f = list.get(i);
-                    Ent e = ent(fx, "strike", "hex", i * 0.08f);
-                    e.id = f.id; e.x = f.x; e.y = f.y; e.s = f.s; e.life = 0.8f; e.m = fx.mult * 0.4f;
-                }
                 break;
             }
             default:
@@ -1266,12 +775,6 @@ final class SkillFx {
                 setMv(fx, fx.ox, 0, e.pose);
                 fx.mv.hold = true;
                 return true;
-            case "recoil": {
-                float D = e.dur > 0 ? e.dur : 0.15f;
-                if (t >= D) return false;
-                setMv(fx, lerp(e.x0, e.x1, easeOut(t / D)), 0, "atk2");
-                return true;
-            }
             case "dash": {
                 if (t < 0.08f) { setMv(fx, e.x0 - d, 0, "atk0"); return true; }
                 if (t < 0.22f) {
@@ -1418,24 +921,6 @@ final class SkillFx {
                 setMv(fx, e.cur, 0, t - k * gap < 0.05f ? "atk0" : "atk1", 1, e.face);
                 return true;
             }
-            case "iai": {
-                if (t < 0.35f) {
-                    setMv(fx, e.x0, 0, "atk0");
-                    if (rnd() < 0.6f) bit(fx, e.x0 + R(-6, 6), 1, 0, R(10, 25), 0.4f, fx.c2);
-                    return true;
-                }
-                if (e.flash == 0) { e.flash = fx.t; w.shake(1); }
-                if (t < 0.8f) { setMv(fx, e.x1, 0, "atk2", 1, d); return true; }
-                if (e.hit == 0) {
-                    e.hit = fx.t;
-                    w.hit(Math.min(e.x0, e.x1) - 2, Math.max(e.x0, e.x1) + 2, e.m, fx, NONE);
-                    w.shake(4);
-                    e.cuts = new float[7];
-                    for (int k = 0; k < 7; k++) e.cuts[k] = lerp(e.x0, e.x1, (k + 0.5f) / 7) + R(-2, 2);
-                }
-                if (fx.boss && t < 1.05f) { setMv(fx, t < 0.95f ? e.x1 : e.x0, 0, "idle0", 1, d); return true; }
-                return t < 1.15f;
-            }
             case "tele": {
                 if (t < e.at) { setMv(fx, e.x0, 0, "atk2"); return true; }
                 if (t < e.at + 0.08f) {
@@ -1450,35 +935,6 @@ final class SkillFx {
                 if (t < e.at + 0.45f) { setMv(fx, e.x1, 0, "atk1"); return true; }
                 if (fx.boss && t < e.at + 0.6f) { setMv(fx, e.x0, 0, "idle0", t < e.at + 0.5f ? 0 : 1); return true; }
                 return t < e.at + 0.55f;
-            }
-            case "vault": {
-                float D = 0.62f;
-                if (t < D) {
-                    float u = t / D;
-                    float x = lerp(e.x0, e.x1, u);
-                    float y = 24 * hump(u);
-                    trailAdd(e, fx, x, y);
-                    setMv(fx, x, y, "walk1");
-                    float[] marks = { 0.3f, 0.5f, 0.7f };
-                    while (e.drops < 3 && u >= marks[e.drops]) {
-                        Ent s = shot(fx, "fall", 0);
-                        s.x = x; s.y = y + 8; s.vx = d * 8; s.sp = 70; s.look = "feather"; s.on = "featherboom"; s.life = 2; s.m = e.m * 0.3f;
-                        e.drops += 1;
-                    }
-                    return true;
-                }
-                if (e.hit == 0) {
-                    e.hit = fx.t;
-                    w.hit(e.x1 - 8, e.x1 + 8, e.m * 0.1f, fx, NONE);
-                    boom(fx, "holy", e.x1, 2, 9, 0.35f);
-                }
-                if (t < D + 0.2f) { setMv(fx, e.x1, 0, "atk2"); return true; }
-                if (fx.boss && t < D + 0.75f) {
-                    float u = (t - D - 0.2f) / 0.55f;
-                    setMv(fx, lerp(e.x1, e.x0, u), 18 * hump(u), "walk1", 1, -d);
-                    return true;
-                }
-                return t < D + 0.5f;
             }
             case "flip": {
                 float D = 0.5f;
@@ -1595,27 +1051,6 @@ final class SkillFx {
                 }
                 break;
             }
-            case "iai": {
-                float t = e.age;
-                if (t < 0.35f) {
-                    g.glow(e.x0 + d * 4, 10, 6 + 14 * (t / 0.35f), fx.c2, 0.5f * (t / 0.35f));
-                    g.line(e.x0 - d * 3, 9, e.x0 + d * 6, 11, fx.c2, 0.6f);
-                } else if (e.flash != 0 && fx.t - e.flash < 0.2f) {
-                    float a = fade((fx.t - e.flash) / 0.2f);
-                    g.line(e.x0, 10, e.x1, 10, WHITE, a);
-                    g.line(e.x0, 9, e.x1, 9, fx.c2, a * 0.7f);
-                    g.glow((e.x0 + e.x1) / 2, 10, 24, fx.c2, 0.6f * a);
-                }
-                if (e.cuts != null) {
-                    float a = fade((fx.t - e.hit) / 0.35f);
-                    for (float cx : e.cuts) {
-                        g.line(cx - 4, 3, cx + 4, 15, WHITE, a);
-                        g.line(cx - 3, 3, cx + 5, 15, fx.c, a * 0.6f);
-                        g.glow(cx, 9, 7, fx.c2, 0.5f * a);
-                    }
-                }
-                break;
-            }
             case "tele": {
                 float t = e.age;
                 if (t >= e.at - 0.05f && t < e.at + 0.35f) {
@@ -1623,17 +1058,6 @@ final class SkillFx {
                     g.ring(e.x1, 1, 4 + 10 * u, 1 + 3 * u, fx.c, fade(u));
                     g.ring(e.x0, 1, 10 * (1 - u) + 2, 3 * (1 - u) + 1, fx.c2, fade(u) * 0.7f);
                     g.glow(e.x1, 8, 12, fx.c, 0.7f * fade(u));
-                }
-                break;
-            }
-            case "vault": {
-                if (m != null && e.age < 0.62f) {
-                    int flap = floor(e.age * 16) % 2;
-                    for (int s = -1; s <= 1; s += 2) {
-                        float bx = m.x - d * 3;
-                        for (int k = 0; k < 4; k++) g.px(bx - d * (2 + k * 2), m.y + 12 + (flap != 0 ? k : -k * 0.5f), 2, 1, k % 2 != 0 ? fx.c2 : fx.c, 0.9f);
-                    }
-                    g.glow(m.x - d * 4, m.y + 12, 8, fx.c, 0.35f);
                 }
                 break;
             }
@@ -1661,13 +1085,6 @@ final class SkillFx {
                 if ("orb".equals(e.look)) orbZap(e, fx, dt, w);
                 if (e.y <= 0) { e.y = 0; return land(e, fx, w); }
                 break;
-            case "zig": {
-                e.x += e.vx * dt;
-                float ph = (e.age / 0.12f) % 2;
-                e.y = 3 + 13 * (ph < 1 ? ph : 2 - ph);
-                if (rnd() < 0.5f) bit(fx, e.x, e.y, 0, 0, 0.2f, fx.c);
-                break;
-            }
             case "arc": {
                 float u = Math.min(1, e.age / e.T);
                 e.x = lerp(e.x0, e.x1, u);
@@ -1704,23 +1121,6 @@ final class SkillFx {
                 if (e.y <= 0) { e.y = 0; return land(e, fx, w); }
                 break;
             }
-            case "boomer": {
-                float T = e.T;
-                boolean out = e.age < T;
-                float u = out ? e.age / T : (e.age - T) / T;
-                if (out) e.x = e.x0 + fx.dir * e.L * sin((u * PI) / 2);
-                else e.x = lerp(e.x0 + fx.dir * e.L, fx.ox + fx.dir * 4, easeIn(Math.min(1, u)));
-                e.y = fx.hand + sin(u * PI) * 2;
-                HashSet<Integer> set = out ? e.hits : e.backSet;
-                for (Foe f : touching(w, e.x, e.y, e.r, false)) {
-                    if (set.contains(f.id)) continue;
-                    set.add(f.id);
-                    w.hitOne(f.id, e.m, fx, E(PUSH(30, out ? e.x - fx.dir * 10 : e.x + fx.dir * 10)));
-                    spray(fx, f.x, bodyY(f), 4, fx.c2, 30, 40, 0.3f);
-                }
-                if (rnd() < 0.5f) bit(fx, e.x + R(-2, 2), e.y + R(-2, 2), 0, 0, 0.3f, fx.c2);
-                return e.age < T * 2;
-            }
             case "ball": {
                 e.vy -= e.g * dt;
                 e.x += e.vx * dt;
@@ -1741,24 +1141,6 @@ final class SkillFx {
                     e.vx *= 0.8f;
                 }
                 break;
-            }
-            case "roll": {
-                float dx = fx.dir * e.sp * dt;
-                e.x += dx;
-                e.rot += dt * 12;
-                e.dist -= Math.abs(dx);
-                w.move(Math.min(e.x + fx.dir * 3, e.x + fx.dir * 10), Math.max(e.x + fx.dir * 3, e.x + fx.dir * 10), dx);
-                for (Foe f : touching(w, e.x + fx.dir * 4, 4, e.r, false)) {
-                    if (e.hits.contains(f.id)) continue;
-                    e.hits.add(f.id);
-                    w.hitOne(f.id, e.m, fx, NONE);
-                }
-                if (rnd() < 0.6f) bit(fx, e.x - fx.dir * 5, 1, -fx.dir * R(5, 20), R(5, 15), 0.4f, 0xffb8a68a);
-                if (e.dist <= 0 || e.life <= 0) {
-                    blast(fx, w, e.x, 14, fx.mult * 0.7f, E(UP(90)), "fire", 4);
-                    return false;
-                }
-                return true;
             }
             case "orbit": {
                 e.ang += e.spin * dt;
@@ -1844,20 +1226,6 @@ final class SkillFx {
                 blast(fx, w, e.x, 12, 0, NONE, "fire", 2);
                 w.hit(e.x - 12, e.x + 12, e.m, fx, E(st("burn", 3, 0, 0.05f)));
                 return false;
-            case "missileboom":
-                blast(fx, w, e.x, 8, e.m, NONE, "fire", 1);
-                return false;
-            case "split": {
-                int d = fx.dir;
-                for (int i = 0; i < 4; i++) {
-                    float ang = (i - 1.5f) * 0.2f;
-                    Ent s = shot(fx, "line", 0);
-                    s.x = e.x + d * 2; s.y = e.y; s.vx = d * cos(ang) * 190; s.vy = sin(ang) * 190; s.life = 0.25f; s.look = "goldarrow"; s.hm = "first"; s.m = fx.mult * 0.25f;
-                    s.hits.add(f.id);
-                }
-                boom(fx, "spark", e.x, e.y, 6, 0.25f);
-                return false;
-            }
             case "prism": {
                 ArrayList<Foe> others = new ArrayList<>();
                 List<Foe> l = w.foes(f.x, 44);
@@ -1923,13 +1291,6 @@ final class SkillFx {
                 e.armT = 0.35f;
                 e.life = 5;
                 return true;
-            case "net": {
-                w.hit(e.x - 14, e.x + 14, e.m, fx, E(st("slow", 3, 0.7f), st("vuln", 3, 0.25f)));
-                Ent z = ent(fx, "zone", "netv", 0);
-                z.x = e.x; z.r = 14; z.life = 3;
-                w.shake(1);
-                return false;
-            }
             case "cloud": {
                 Ent z = ent(fx, "zone", "cloud", 0);
                 z.x = e.x; z.r = 14; z.life = 3.6f; z.tick = 0.5f; z.acc = 0.3f; z.m = e.m * 0.05f;
@@ -1945,27 +1306,9 @@ final class SkillFx {
             }
             case "shellboom":
                 return false;
-            case "featherboom":
-                blast(fx, w, e.x, 7, e.m, NONE, "holy", 1);
-                return false;
-            case "bombboom":
-                blast(fx, w, e.x, 9, e.m, E(UP(60)), "fire", 2);
-                return false;
             case "bombletboom":
                 blast(fx, w, e.x, 6, e.m, NONE, "fire", 1);
                 return false;
-            case "missileboom":
-                blast(fx, w, e.x, 8, e.m, NONE, "fire", 1);
-                return false;
-            case "frag": {
-                blast(fx, w, e.x, 10, e.m * 0.5f, NONE, "smoke", 3);
-                for (int i = 0; i < 8; i++) {
-                    float ang = 0.25f + (i / 7f) * (PI - 0.5f);
-                    Ent s = shot(fx, "line", 0);
-                    s.x = e.x; s.y = 3; s.vx = cos(ang) * R(80, 120); s.vy = sin(ang) * R(60, 110); s.life = 0.5f; s.look = "shrapnel"; s.hm = "first"; s.m = e.m * 0.08f;
-                }
-                return false;
-            }
             case "orbpop":
                 blast(fx, w, e.x, 12, e.m * 0.4f, NONE, "arcane", 1);
                 return false;
@@ -2110,24 +1453,11 @@ final class SkillFx {
                 g.glow(x, y, 6, c, 0.7f);
                 break;
             }
-            case "magicsword":
-                if ("stuck".equals(e.mode)) {
-                    g.line(x - fx.dir * 4, 7, x, 0, 0xffd8c8ff, 1);
-                    g.px(x - fx.dir * 4 - 1, 7, 3, 1, c, 1);
-                    g.glow(x, 3, 9, c, 0.7f * fade(1 - e.life / 0.6f));
-                } else {
-                    g.line(x - fx.dir * 6, y + 1, x + fx.dir * 2, y - 1, 0xffe8e0ff, 1);
-                    g.px(x - fx.dir * 6, y, 1, 3, c, 1);
-                    g.glow(x, y, 9, c, 0.75f);
-                }
-                break;
             case "arrow":
             case "goldarrow":
-            case "windarrow":
             case "snipe":
             case "firearrow":
             case "icearrow":
-            case "lightarrow":
             case "shadowarrow":
             case "boltarrow": {
                 float len = "snipe".equals(e.look) ? 8 : 5;
@@ -2141,7 +1471,6 @@ final class SkillFx {
                     case "boltarrow": col = 0xffffe066; break;
                     case "shadowarrow": col = 0xff7a5ae0; break;
                     case "goldarrow": col = 0xffffd447; break;
-                    case "windarrow": col = 0xff9ff5c8; break;
                     default: col = c; break;
                 }
                 g.px(x - ux * len, y - uy * len + 1, 1, 1, col, 1);
@@ -2160,10 +1489,6 @@ final class SkillFx {
                 g.px(x, y, 1, 1, 0xfffff3c4, 1);
                 g.line(x - ux * 3, y - uy * 3, x, y, c, 0.5f);
                 g.glow(x, y, 3, c, 0.5f);
-                break;
-            case "shrapnel":
-                g.px(x, y, 1, 1, 0xffd8d0c0, 1);
-                g.glow(x, y, 3, 0xffff9f43, 0.5f);
                 break;
             case "cannonball":
             case "ironball": {
@@ -2219,11 +1544,6 @@ final class SkillFx {
             case "mine":
                 g.sprite("mine", floor(e.age * (e.trig >= 0 ? 16 : 3)) % 2 != 0 ? "m1" : "m0", x, y, false, 1);
                 g.glow(x, y + 2, 4, 0xffff4d6d, floor(e.age * 3) % 2 != 0 ? 0.6f : 0.15f);
-                break;
-            case "netball":
-                g.disc(x, y, 2, 0xffd8c48a, 1);
-                g.line(x - 2, y - 2, x + 2, y + 2, 0xff8a7a5a, 1);
-                g.glow(x, y, 4, c, 0.4f);
                 break;
             case "vial":
                 g.sprite("vial", "v", x, y - 2, false, 1);
@@ -2304,46 +1624,12 @@ final class SkillFx {
                 if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, E(st("burn", 1.5f, 0, 0.03f)));
                 if (rnd() < 0.5f) bit(fx, e.x + R(-e.r, e.r), 1, R(-3, 3), R(10, 25), 0.5f, rnd() < 0.5f ? fx.c : fx.c2);
                 break;
-            case "wall": {
-                if (!e.rise) {
-                    e.rise = true;
-                    w.hit(e.x - 5, e.x + 5, fx.mult * 0.25f, fx, E(UP(90)));
-                    spray(fx, e.x, 2, 10, 0xffb8a68a, 30, 60, 0.5f);
-                    w.shake(2);
-                }
-                if (t < e.life - 0.3f) {
-                    w.wall(e.x - 3, e.x + 3);
-                    if (tick(e, dt)) w.hit(e.x - 7, e.x + 7, e.m, fx, E(PUSH(55, e.x)));
-                }
-                break;
-            }
-            case "dome":
-                e.x = fx.ox;
-                w.pull(e.x - e.r, e.x + e.r, e.x, -110, dt);
-                if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, NONE);
-                break;
-            case "vines": {
-                float f = Math.min(1, t / e.grow);
-                float front = e.x0 + fx.dir * e.len * f;
-                for (Foe foe : touching(w, front, 3, 3, false)) {
-                    if (e.hits.contains(foe.id)) continue;
-                    e.hits.add(foe.id);
-                    w.hitOne(foe.id, e.m, fx, E(st("root", 2.2f, 0, 0, "vine")));
-                }
-                e.front = front;
-                if (f >= 1 && tick(e, dt)) w.hit(Math.min(e.x0, front), Math.max(e.x0, front), e.mt, fx, NONE);
-                break;
-            }
             case "cloud": {
                 List<Foe> l = w.foes(e.x, 60);
                 if (l != null && !l.isEmpty()) e.x += sign(l.get(0).x - e.x) * Math.min(8 * dt, Math.abs(l.get(0).x - e.x));
                 if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, E(st("poison", 2, 5, 0.04f)));
                 break;
             }
-            case "blizzard":
-                if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, E(st("slow", 1, 0.5f)));
-                if (rnd() < 0.7f) bit(fx, e.x + R(-e.r, e.r), 28, fx.dir * R(4, 10), -R(40, 60), 0.6f, rnd() < 0.5f ? WHITE : fx.c2);
-                break;
             case "flare": {
                 if (e.src != null && !e.src.done) e.x = e.src.x;
                 if (e.first) {
@@ -2351,28 +1637,6 @@ final class SkillFx {
                     w.hit(e.x - e.r, e.x + e.r, fx.mult * 0.3f, fx, NONE);
                 }
                 if (tick(e, dt)) w.hit(e.x - e.r, e.x + e.r, e.m, fx, E(st("vuln", 1.1f, 0.3f), st("slow", 1.1f, 0.3f)));
-                break;
-            }
-            case "geyser":
-                if (e.ki < e.times.length && t >= e.times[e.ki]) {
-                    e.ki += 1;
-                    e.erupt = fx.t;
-                    w.hit(e.x - 10, e.x + 10, e.m, fx, E(UP(120), st("burn", 2, 0, 0.04f)));
-                    spray(fx, e.x, 4, 14, fx.c2, 25, 140, 0.8f);
-                    w.shake(2);
-                }
-                if (rnd() < 0.25f) bit(fx, e.x + R(-e.r, e.r), 1, 0, R(8, 16), 0.4f, fx.c2);
-                break;
-            case "storm": {
-                List<Foe> l = w.foes(e.x, 120);
-                if (l != null && !l.isEmpty()) e.x += sign(l.get(0).x - e.x) * Math.min(30 * dt, Math.abs(l.get(0).x - e.x));
-                if (t > 0.35f && tick(e, dt)) {
-                    float bx = e.x + R(-6, 6);
-                    w.hit(bx - 6, bx + 6, e.m, fx, E(st("stun", 0.25f)));
-                    // [x, t, 굴곡 4개]
-                    e.list.add(new float[] { bx, fx.t, R(-2, 2), R(-2, 2), R(-2, 2), R(-2, 2) });
-                    if (e.list.size() > 4) e.list.remove(0);
-                }
                 break;
             }
             case "vortex":
@@ -2410,30 +1674,6 @@ final class SkillFx {
                 if (rnd() < 0.5f) bit(fx, e.x + R(-6, 6), R(2, 18), R(-30, 30), R(10, 30), 0.4f, 0xff9be15d, 1, 0);
                 break;
             }
-            case "stance": {
-                e.x = fx.ox;
-                List<Foe> l = w.foes(e.x, e.r);
-                if (l != null) {
-                    for (Foe f : l) {
-                        if (Math.abs(f.x - e.x) > e.r) continue;
-                        Float last = e.cool.get(f.id);
-                        if (last != null && fx.t - last < 0.6f) continue;
-                        e.cool.put(f.id, fx.t);
-                        w.hitOne(f.id, e.m, fx, E(PUSH(110, e.x), st("stun", 0.3f)));
-                        // [x, y, t, 쏜 쪽]
-                        e.list.add(new float[] { f.x, bodyY(f), fx.t, sgnOr(f.x - e.x, fx.dir) });
-                        if (e.list.size() > 6) e.list.remove(0);
-                    }
-                }
-                break;
-            }
-            case "bones": {
-                Foe f = e.id != NO ? w.foe(e.id) : null;
-                if (f != null) { e.x = f.x; e.y = f.y; }
-                e.ang += dt * 9;
-                if (tick(e, dt)) w.hit(e.x - 12, e.x + 12, e.m, fx, NONE);
-                break;
-            }
             default:
                 break;
         }
@@ -2453,54 +1693,6 @@ final class SkillFx {
                 }
                 g.glow(e.x, 2, e.r + 4, c, 0.45f * a);
                 break;
-            case "wall": {
-                float rise = clamp(t / 0.25f, 0, 1);
-                float crumble = t > e.life - 0.3f ? fade((t - (e.life - 0.3f)) / 0.3f) : 1;
-                int h = Math.round(16 * rise * crumble);
-                for (int j = 0; j < h; j++) {
-                    int off = (j >> 1) % 2;
-                    g.px(e.x - 3, j, 7, 1, j % 2 != 0 ? 0xff8a7a64 : 0xffa8967a, 1);
-                    g.px(e.x - 3 + off * 3, j, 1, 1, 0xff5a4e40, 1);
-                }
-                if (h > 2) {
-                    g.px(e.x - 3, h, 7, 1, 0xffc8b89a, 1);
-                    for (int sx : new int[] { -4, 4 }) for (int j = 2; j < h; j += 4) g.px(e.x + sx, j, 1, 1, 0xffe8f6ff, 0.9f);
-                }
-                g.glow(e.x, h / 2f, 10, c2, 0.3f * a);
-                break;
-            }
-            case "dome": {
-                float x = e.x;
-                g.ring(x, 0, e.r, 15, c, 0.75f * a, 0, PI);
-                g.ring(x, 0, e.r - 1, 14, c2, 0.35f * a, 0, PI);
-                for (int yy = 0; yy < 14; yy += 2) {
-                    float q = yy / 15f;
-                    float hw = e.r * (float) Math.sqrt(1 - q * q);
-                    g.px(x - hw, yy, hw * 2, 1, c, 0.08f * a);
-                }
-                for (int k = 0; k < 5; k++) {
-                    float ang = 0.35f + k * 0.6f + t;
-                    g.px(x + cos(ang) * (e.r - 4), Math.abs(sin(ang)) * 11, 1, 3, c2, 0.5f * a);
-                    g.px(x + cos(ang) * (e.r - 4) - 1, Math.abs(sin(ang)) * 11 + 1, 3, 1, c2, 0.5f * a);
-                }
-                g.glow(x, 8, 24, c, 0.4f * a);
-                break;
-            }
-            case "vines": {
-                float front = Float.isNaN(e.front) ? e.x0 : e.front;
-                float lo = Math.min(e.x0, front);
-                float hi = Math.max(e.x0, front);
-                for (float xx = lo; xx <= hi; xx += 1) {
-                    float vy = 1 + sin(xx * 0.7f + t * 4) * 1.2f;
-                    g.px(xx, vy, 1, 1, c, a);
-                    int rx = Math.round(xx);
-                    if (rx % 5 == 0) { g.px(xx, vy + 1, 1, 2, c2, a); g.px(xx + 1, vy + 2, 1, 1, 0xff7ad65d, a); }
-                    if (rx % 7 == 3) g.px(xx, 0, 1, 4 + Math.round(sin(t * 6 + xx) * 1.5f), 0xff2e8b57, a);
-                }
-                g.glow(front, 3, 8, c, 0.6f * a);
-                g.glow((lo + hi) / 2, 2, 14, c, 0.25f * a);
-                break;
-            }
             case "cloud": {
                 for (int k = 0; k < 6; k++) {
                     float dx = (k - 2.5f) * 5 + sin(t * 2 + k) * 2;
@@ -2512,18 +1704,6 @@ final class SkillFx {
                 g.glow(e.x, 4, 18, c, 0.35f * a);
                 break;
             }
-            case "blizzard": {
-                for (int k = 0; k < 7; k++) g.disc(e.x + (k - 3) * 5, 28 + sin(t * 2 + k) * 1.5f, 3.5f + (k % 2), 0xff6a7890, 0.75f * a);
-                for (int k = 0; k < 7; k++) g.disc(e.x + (k - 3) * 5 + 1, 29.5f, 2.5f, 0xff9aa8c0, 0.6f * a);
-                for (int k = 0; k < 10; k++) {
-                    float sx = e.x - e.r + ((k * 11 + t * 30) % (e.r * 2));
-                    float sy = 26 - ((t * 60 + k * 13) % 26);
-                    g.line(sx, sy, sx - fx.dir, sy + 2, k % 2 != 0 ? WHITE : c2, 0.9f * a);
-                }
-                g.px(e.x - e.r, 0, e.r * 2, 1, 0xffeaf6ff, 0.6f * a);
-                g.glow(e.x, 14, 20, c2, 0.3f * a);
-                break;
-            }
             case "flare": {
                 float fy = e.src != null ? e.src.y : 26;
                 for (int yy = 0; yy < fy; yy += 2) {
@@ -2532,41 +1712,6 @@ final class SkillFx {
                 }
                 g.px(e.x - e.r, 0, e.r * 2, 1, c, 0.5f * a);
                 g.glow(e.x, 2, e.r + 4, c, 0.4f * a);
-                break;
-            }
-            case "geyser": {
-                g.ring(e.x, 0.5f, e.r, 2, c, 0.9f * a);
-                g.px(e.x - e.r + 1, 0, e.r * 2 - 2, 1, c2, 0.85f * a);
-                for (int k = 0; k < 3; k++) g.disc(e.x - 8 + k * 8 + sin(t * 5 + k) * 2, 1, 1 + ((t * 3 + k) % 1), c2, 0.8f * a);
-                if (e.erupt != 0 && fx.t - e.erupt < 0.5f) {
-                    float u = (fx.t - e.erupt) / 0.5f;
-                    float h = 22 * sin(Math.min(1, u * 2) * (PI / 2)) * fade(u - 0.5f);
-                    g.px(e.x - 3, 0, 7, h, c, 0.95f);
-                    g.px(e.x - 1, 0, 3, h + 2, c2, 1);
-                    g.glow(e.x, h / 2, 14, c, 0.8f * fade(u));
-                }
-                g.glow(e.x, 2, e.r + 4, c, 0.45f * a);
-                break;
-            }
-            case "storm": {
-                for (int k = 0; k < 5; k++) g.disc(e.x + (k - 2) * 5, 31 + sin(t * 3 + k) * 1.2f, 4 - Math.abs(k - 2) * 0.5f, 0xff4a4f66, 0.85f * a);
-                for (int k = 0; k < 4; k++) g.disc(e.x + (k - 1.5f) * 5, 29, 2.5f, 0xff6a7090, 0.7f * a);
-                for (float[] b : e.list) {
-                    float u = (fx.t - b[1]) / 0.25f;
-                    if (u > 1) continue;
-                    float px0 = e.x;
-                    float py0 = 28;
-                    for (int k = 1; k <= 4; k++) {
-                        float nx = k == 4 ? b[0] : lerp(e.x, b[0], k / 4f) + b[1 + k];
-                        float ny = 28 - 7 * k;
-                        g.line(px0, py0, nx, ny, WHITE, fade(u));
-                        g.line(px0 + 1, py0, nx + 1, ny, c, fade(u) * 0.8f);
-                        px0 = nx;
-                        py0 = ny;
-                    }
-                    g.glow(b[0], 2, 12, c, 0.8f * fade(u));
-                }
-                g.glow(e.x, 30, 14, c, 0.2f * a);
                 break;
             }
             case "vortex": {
@@ -2603,50 +1748,6 @@ final class SkillFx {
                     g.ring(e.x + sin(t * 6 + k * 0.4f) * 1.2f, yy + 1, r, 1, k % 2 != 0 ? c : c2, 0.55f * a, ang, ang + 4);
                 }
                 g.glow(e.x, 9, 14, c, 0.45f * a);
-                break;
-            }
-            case "stance": {
-                float x = e.x;
-                for (int k = 0; k < 12; k++) {
-                    float ang = (k / 12f) * TAU + t * 1.5f;
-                    g.px(x + cos(ang) * e.r, 9 + sin(ang) * 4, 1, 1, k % 3 != 0 ? c : c2, 0.6f * a);
-                }
-                for (float[] s : e.list) {
-                    float u = (fx.t - s[2]) / 0.2f;
-                    if (u > 1) continue;
-                    g.line(x + s[3] * 6, fx.hand, s[0], s[1], c2, fade(u));
-                    g.glow(s[0], s[1], 6, c, 0.8f * fade(u));
-                    g.glow(x + s[3] * 7, fx.hand, 4, 0xfffff3a8, 0.9f * fade(u));
-                }
-                g.glow(x, 9, 10, c, 0.25f * a);
-                break;
-            }
-            case "netv": {
-                float u = clamp(t / 0.2f, 0, 1);
-                float r = e.r * u;
-                for (int k = -3; k <= 3; k++) {
-                    g.line(e.x + (k * r) / 3 - 3, 0, e.x + (k * r) / 3 + 3, 7, 0xffd8c48a, 0.7f * a);
-                    g.line(e.x + (k * r) / 3 + 3, 0, e.x + (k * r) / 3 - 3, 7, 0xffd8c48a, 0.7f * a);
-                }
-                g.ring(e.x, 0, r, 8, 0xffb8a46a, 0.8f * a, 0, PI);
-                g.glow(e.x, 3, 10, c, 0.25f * a);
-                break;
-            }
-            case "heat": {
-                float x = fx.ox + fx.dir * 7;
-                g.glow(x, fx.hand, 6 + sin(t * 12) * 1.5f, c, 0.7f * a);
-                if (floor(t * 12) % 3 == 0) g.px(x + R(-1, 1), fx.hand + R(1, 4), 1, 1, c2, 0.9f * a);
-                break;
-            }
-            case "bones": {
-                for (int k = 0; k < 8; k++) {
-                    float ang = e.ang + (k * TAU) / 8;
-                    float bx = e.x + cos(ang) * 10;
-                    float by = e.y + 7 + sin(ang) * 4 + sin(t * 5 + k) * 2;
-                    g.line(bx - 1, by, bx + 1, by + (k % 2 != 0 ? 1 : -1), 0xffe8e0d0, a);
-                    g.px(bx, by, 1, 1, WHITE, a);
-                }
-                g.glow(e.x, e.y + 7, 14, c, 0.35f * a);
                 break;
             }
             default:
@@ -3055,13 +2156,6 @@ final class SkillFx {
                 }
                 break;
             }
-            case "vent":
-                if (e.hit == 0) {
-                    e.hit = 1;
-                    w.hit(Math.min(fx.ox, fx.ox + d * e.len), Math.max(fx.ox, fx.ox + d * e.len), e.m, fx, E(st("burn", 2, 0, 0.04f), PUSH(40, fx.ox)));
-                    for (int k = 0; k < 14; k++) bit(fx, fx.ox + d * 7, fx.hand, d * R(60, 140), R(-30, 30), R(0.2f, 0.35f), rnd() < 0.5f ? fx.c : fx.c2, 1, 0);
-                }
-                break;
             case "rail":
                 if (!e.fired && t >= 0.45f) {
                     e.fired = true;
@@ -3165,11 +2259,6 @@ final class SkillFx {
                 for (int k = 0; k < 6; k++) g.glow(hx + d * (4 + k * 5), fx.hand + R(-1, 1), 5 + k, k % 2 != 0 ? c2 : c, 0.35f * a);
                 break;
             }
-            case "vent": {
-                float u = t / e.life;
-                for (int k = 0; k < 5; k++) g.glow(hx + d * (k * e.len) / 5, fx.hand, 5 + k * 1.5f, k % 2 != 0 ? c2 : c, 0.6f * fade(u));
-                break;
-            }
             case "rail": {
                 if (!e.fired) {
                     float u = t / 0.45f;
@@ -3249,22 +2338,6 @@ final class SkillFx {
     private static boolean stepWave(Ent e, Fx fx, float dt, World w) {
         final float t = e.age;
         switch (e.mode) {
-            case "gather":
-                if (t < 0.4f) w.pull(e.x - e.r, e.x + e.r, e.x, 120, dt);
-                if (e.hit == 0 && t >= 0.4f) {
-                    e.hit = 1;
-                    w.hit(e.x - 24, e.x + 24, fx.mult, fx, E(st("stun", 1.0f), UP(60)));
-                    w.shake(5);
-                    spray(fx, e.x, 1, 14, 0xffb8a68a, 60, 70, 0.6f);
-                }
-                break;
-            case "roar":
-                if (e.hit == 0 && t >= 0.12f) {
-                    e.hit = 1;
-                    w.hit(e.x - e.r, e.x + e.r, fx.mult, fx, E(PUSH(90, e.x), st("fear", 2)));
-                    w.shake(3);
-                }
-                break;
             case "nova":
                 if (e.hit == 0 && t >= 0.15f) {
                     e.hit = 1;
@@ -3280,14 +2353,6 @@ final class SkillFx {
                 }
                 break;
             }
-            case "zero":
-                if (e.hit == 0 && t >= 0.25f) {
-                    e.hit = 1;
-                    List<Foe> l = w.foes(e.x, e.r);
-                    if (l != null) for (Foe f : l) if (Math.abs(f.x - e.x) <= e.r) w.hitOne(f.id, e.m * 0.3f, fx, E(st("freeze", 2, 0, e.m * 0.7f)));
-                    w.shake(2);
-                }
-                break;
             case "lift":
                 if (e.hit == 0 && t >= 0.2f) {
                     e.hit = 1;
@@ -3319,35 +2384,6 @@ final class SkillFx {
         final float t = e.age;
         final int c = fx.c, c2 = fx.c2;
         switch (e.mode) {
-            case "gather": {
-                if (t < 0.4f) {
-                    for (int k = 0; k < 6; k++) {
-                        float u = (t * 3 + k / 6f) % 1;
-                        float r = e.r * (1 - u);
-                        g.line(e.x - r, 2 + (k % 3) * 3, e.x - r + 4, 2 + (k % 3) * 3, c, 0.6f * u);
-                        g.line(e.x + r, 2 + (k % 3) * 3, e.x + r - 4, 2 + (k % 3) * 3, c, 0.6f * u);
-                    }
-                    g.glow(e.x, 4, 10 + 10 * (t / 0.4f), c, 0.5f);
-                } else {
-                    float u = clamp((t - 0.4f) / 0.45f, 0, 1);
-                    g.ring(e.x, 0, 4 + 22 * u, 2 + 6 * u, c, fade(u), 0, PI);
-                    g.ring(e.x, 0, 3 + 16 * u, 1 + 4 * u, c2, fade(u) * 0.8f, 0, PI);
-                    for (int k = -3; k <= 3; k++) g.line(e.x + k * 4 * u * 2, 0, e.x + k * 4 * u * 2 + k, 2, 0xff5a4a3a, fade(u));
-                    g.glow(e.x, 2, 20, c, 0.7f * fade(u));
-                }
-                break;
-            }
-            case "roar": {
-                for (int k = 0; k < 3; k++) {
-                    float u = clamp((t - k * 0.1f) / 0.5f, 0, 1);
-                    if (u <= 0 || u >= 1) continue;
-                    float r = 4 + e.r * u;
-                    g.ring(e.x, 14, r, r * 0.6f, c, fade(u) * 0.9f, -0.7f, 0.7f);
-                    g.ring(e.x, 14, r, r * 0.6f, c, fade(u) * 0.9f, PI - 0.7f, PI + 0.7f);
-                }
-                g.glow(e.x + fx.dir * 3, 15, 12, c, 0.5f * fade(t / 0.7f));
-                break;
-            }
             case "nova": {
                 float u = clamp(t / 0.45f, 0, 1);
                 float r = 4 + e.r * u;
@@ -3377,22 +2413,6 @@ final class SkillFx {
                     g.ring(e.x, 8, 2 + 24 * u, 2 + 7 * u, c2, fade(u) * 0.6f);
                     g.glow(e.x, 26, 14, c2, 0.6f * fade(u));
                 }
-                break;
-            }
-            case "zero": {
-                float u = clamp(t / 0.3f, 0, 1);
-                float r = e.r * u;
-                float f8 = fade(t / 0.8f);
-                g.ring(e.x, 3, r, r * 0.25f + 1, WHITE, f8);
-                g.ring(e.x, 3, r * 0.8f, r * 0.2f + 1, c, f8);
-                for (int k = 0; k < 10; k++) {
-                    float xx = e.x + ((k - 4.5f) / 4.5f) * r;
-                    float h = 2 + ((k * 7) % 4);
-                    g.px(xx, 0, 1, h * u, c, 0.9f * f8);
-                    g.px(xx, h * u, 1, 1, WHITE, f8);
-                }
-                g.px(e.x - r, 0, r * 2, 1, 0xffeaf6ff, 0.7f * f8);
-                g.glow(e.x, 6, 10 + r, c, 0.6f * f8);
                 break;
             }
             case "lift": {
@@ -3480,27 +2500,6 @@ final class SkillFx {
                     spray(fx, e.x, 1, 2, 0xffb8a68a, 15, 20, 0.3f);
                 }
                 break;
-            case "reticle": {
-                Foe f = e.id != NO ? w.foe(e.id) : null;
-                if (f != null) { e.x = f.x; e.y = f.y; e.s = f.s; }
-                if (e.hit == 0 && t >= 0.85f) {
-                    e.hit = 1;
-                    if (f != null) w.hitOne(e.id, e.m, fx, E(st("crit", 0), st("stun", 1.0f)));
-                    else w.hit(e.x - 5, e.x + 5, e.m, fx, E(st("crit", 0)));
-                    w.shake(3);
-                    e.shotT = fx.t;
-                }
-                break;
-            }
-            case "bounty": {
-                Foe f = w.foe(e.id);
-                if (f != null) { e.x = f.x; e.y = f.y; e.s = f.s; }
-                if (e.hit == 0 && t >= 0.15f) {
-                    e.hit = 1;
-                    w.hitOne(e.id, e.m, fx, E(st("mark", 6, 0, fx.mult * 0.8f, "")));
-                }
-                break;
-            }
             case "plane":
                 break;
             case "meteor":
@@ -3543,16 +2542,6 @@ final class SkillFx {
                     e.hit = 1;
                     float g = (float) Math.floor(R(1, 1e6f));
                     for (int id : e.ids) w.hitOne(id, e.m, fx, E(new St("link", 3.5f, 0.5f, 0, "", g)));
-                }
-                break;
-            }
-            case "hex": {
-                Foe f = w.foe(e.id);
-                if (f != null) { e.x = f.x; e.y = f.y; e.s = f.s; }
-                if (e.hit == 0 && t >= 0.3f) {
-                    e.hit = 1;
-                    w.hitOne(e.id, e.m, fx, E(st("frog", 3)));
-                    spray(fx, e.x, 6, 10, 0xffd8c8ff, 30, 40, 0.5f, 20);
                 }
                 break;
             }
@@ -3669,38 +2658,6 @@ final class SkillFx {
                 }
                 break;
             }
-            case "reticle": {
-                float by = e.y + 5 * sOr1(e);
-                if (t < 0.85f) {
-                    float u = t / 0.85f;
-                    float r = 12 - 7 * u;
-                    g.ring(e.x, by, r, r, c, 0.9f);
-                    g.line(e.x + (r - 2), by, e.x + (r + 3), by, c, 0.9f);
-                    g.line(e.x - (r - 2), by, e.x - (r + 3), by, c, 0.9f);
-                    g.line(e.x, by + (r - 2), e.x, by + (r + 3), c, 0.9f);
-                    g.line(e.x, by - (r - 2), e.x, by - (r + 3), c, 0.9f);
-                    g.glow(e.x, by, 6, c, 0.3f + 0.5f * u);
-                    g.line(fx.ox + fx.dir * 7, fx.hand, e.x, by, c, 0.15f + 0.2f * (floor(t * 20) % 2));
-                } else {
-                    float u = (fx.t - (e.shotT != 0 ? e.shotT : fx.t)) / 0.2f;
-                    g.line(fx.ox + fx.dir * 7, fx.hand, e.x, by, WHITE, fade(u));
-                    g.disc(e.x, by, 4 * fade(u), c2, fade(u));
-                    g.glow(e.x, by, 14, c, 0.9f * fade(u));
-                }
-                break;
-            }
-            case "bounty": {
-                float a = fade((t - 0.6f) / 0.3f);
-                float by = e.y + 10 * sOr1(e) + 6;
-                if (t < 0.15f) {
-                    float u = t / 0.15f;
-                    g.line(fx.ox + fx.dir * 6, fx.hand, lerp(fx.ox + fx.dir * 6, e.x, u), lerp(fx.hand, by - 4, u), c2, 0.9f);
-                }
-                g.disc(e.x, by, 2.5f, c, a);
-                g.px(e.x, by - 2, 1, 5, 0xff8a5a00, a);
-                g.glow(e.x, by, 8, c, 0.7f * a);
-                break;
-            }
             case "plane": {
                 float u = t / e.life;
                 float b0 = fx.x - fx.dir * 30;
@@ -3774,18 +2731,6 @@ final class SkillFx {
                     g.glow(p[0], p[1], 7, c, 0.5f * a);
                 }
                 if (pts.isEmpty()) g.glow(fx.ox, fx.hand, 6, c, 0.5f * a);
-                break;
-            }
-            case "hex": {
-                float a = fade((t - 0.4f) / 0.4f);
-                float u = clamp(t / 0.3f, 0, 1);
-                g.ring(e.x, 0.5f, 9 * u, 2.5f * u, c, a);
-                g.ring(e.x, 0.5f, 6 * u, 1.5f * u, c2, a * 0.8f);
-                for (int k = 0; k < 5; k++) {
-                    float ang = (k / 5f) * TAU + t * 3;
-                    g.px(e.x + cos(ang) * 8 * u, 0.5f + sin(ang) * 2 * u, 1, 2, c2, a);
-                }
-                g.glow(e.x, 4, 10, c, 0.6f * a);
                 break;
             }
             default:

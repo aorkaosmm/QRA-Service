@@ -10,6 +10,7 @@
 
 import { APPROACH, ATTACK, FINISH, buildSeq } from './legend-moves.js';
 import { UNIQUES, SETS, RAID_SETS, BASES, uniqueById, setById, WEAPON_CATS } from './item-db.js';
+import { JOBS } from './jobs.js';
 import { hashString } from './rng.js';
 
 /** 테마 → 색 3벌 · 터지는 모양 · 마지막 타격 효과 [효과, 초, 값, 피해 몫] */
@@ -130,6 +131,15 @@ export function legendWeaponStub(id) {
   const s = setById(id);
   const p = s && s.pieces.find((x) => x.slot === 'weapon');
   return p ? { slot: 'weapon', weaponType: p.cat, rarity: 'legendary', base: p.base, set: s.id, level: p.lv, name: p.name } : null;
+}
+
+/** 자동 시전 스킬이 휘두르는 거대한 무기: 전설 무기 고유 스킬은 그 무기, 3차 직업 스킬은 그 직업의 전용 무기 */
+export function skillWeaponStub(a) {
+  if (a.legend) return legendWeaponStub(a.legend);
+  const j = JOBS[a.job];
+  if (!j || !a.seq) return null;
+  const arch = hashString(j.id) % 10;
+  return { slot: 'weapon', weaponType: j.weapon, rarity: 'legendary', base: `${j.weapon}-${arch}-2`, jw: `J-${j.id}` };
 }
 
 /** 전설 무기 전부 (목록 · 엑셀) */

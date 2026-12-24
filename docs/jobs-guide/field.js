@@ -4,6 +4,7 @@
 import * as FX from '../../desktop/src/renderer/battle/skillfx.js';
 import { SKILL_ART } from '../../desktop/src/shared/skill-art.js';
 import { autoSkillOf, attackOf, PROJ_COLORS } from '../../desktop/src/core/skills.js';
+import { WEAPON_ART_ANGLE } from '../../desktop/src/shared/item-art.js';
 import { JOBS } from '../../desktop/src/core/jobs.js';
 import { spriteCanvas, silhouette, heroSprite, gearFrom, monsterSprite } from '../../desktop/src/renderer/shared/sprite-canvas.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../desktop/src/shared/monsters.js';
@@ -102,6 +103,31 @@ export function createField(canvas, { onCast } = {}) {
       ctx.globalAlpha = Math.min(1, a);
       ctx.drawImage(spr, Math.round(x - ax), GY - Math.round(y) - art.h);
       ctx.globalAlpha = 1;
+    },
+    /** 크기를 바꿔 그리는 스킬 그림 (전설 무기 고유 스킬의 나무 · 탈것) */
+    spriteS(name, frame, x, y, flip = false, a = 1, sc = 1) {
+      const art = SKILL_ART[name];
+      if (!art || a <= 0.01 || sc <= 0) return;
+      const f = art.frames[frame] ? frame : Object.keys(art.frames)[0];
+      const spr = spriteCanvas(art.frames[f], art.pal, { flip, key: `sk:${name}:${f}` });
+      const ax = flip ? art.w - art.ax : art.ax;
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, Math.round(x - ax * sc), GY - Math.round(y) - Math.round(art.h * sc), Math.round(art.w * sc), Math.round(art.h * sc));
+      ctx.globalAlpha = 1;
+    },
+    /** 거대한 무기: 장비 그림을 px 크기로, 가리키는 각도 ang(도, 앞 = 0 · 위 = 90)로 */
+    weapon(key, art, cat, x, y, px, ang, flip = false, a = 1) {
+      if (a <= 0.01 || px <= 0) return;
+      const spr = spriteCanvas(art.rows, art.palette, { key: `ia:${key}` });
+      ctx.save();
+      ctx.translate(Math.round(x), GY - Math.round(y));
+      if (flip) ctx.scale(-1, 1);
+      ctx.rotate((-(ang - (WEAPON_ART_ANGLE[cat] || 0)) * Math.PI) / 180);
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spr, -px / 2, -px / 2, px, px);
+      ctx.restore();
     },
     hero(x, y, flip, color, a = 1, pose = 'idle0') {
       if (a <= 0.01) return;
