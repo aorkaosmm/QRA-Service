@@ -69,8 +69,7 @@ jobs:
           # 카카오 네이티브 앱 키 (공개 키, 저장소 Settings → Variables). 없으면 카카오 로그인은 브라우저로
           KAKAO_NATIVE_APP_KEY: ${{ vars.KAKAO_NATIVE_APP_KEY }}
           PLAY_APP_CERT_SHA256: ${{ vars.PLAY_APP_CERT_SHA256 }}
-          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
-          ADMOB_REWARDED_ID: ${{ vars.ADMOB_REWARDED_ID }}
+          # 애드몹 ID 는 넣지 않는다: 누구나 받는 APK 는 늘 구글 테스트 광고 (무효 트래픽 방지)
         run: |
           set -o pipefail
           # APK(직접 설치용)는 늘 공개 테스트 키로
@@ -83,8 +82,9 @@ jobs:
           VERSION_CODE: ${{ inputs.version_code || github.run_number }}
           KAKAO_NATIVE_APP_KEY: ${{ vars.KAKAO_NATIVE_APP_KEY }}
           PLAY_APP_CERT_SHA256: ${{ vars.PLAY_APP_CERT_SHA256 }}
-          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
-          ADMOB_REWARDED_ID: ${{ vars.ADMOB_REWARDED_ID }}
+          # 애드몹 ID (앱에 그대로 들어가는 공개 값). Play 에 올리는 AAB 만 실제 광고. 저장소 변수가 있으면 그 값이 먼저
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID || 'ca-app-pub-2149357251326080~7558955927' }}
+          ADMOB_REWARDED_ID: ${{ vars.ADMOB_REWARDED_ID || 'ca-app-pub-2149357251326080/4998215077' }}
           KEY_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
           UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
