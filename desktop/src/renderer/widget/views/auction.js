@@ -1,7 +1,7 @@
 // 경매장 (용사 › 경매장): 구매 · 판매 · 내 등록 · 정산함. 실서버 거래소 — 다른 용사가 올린 매물을 사고, 내 매물은 다른 용사가 산다.
 import { GEMS, GEM_ORDER, RARITIES, SLOTS, SLOT_ORDER } from '../../../core/constants.js';
 import { AUCTION, marketSlot, marketValue, gemPrice } from '../../../core/market.js';
-import { WEAPON_LABELS } from '../../../core/jobs.js';
+import { WEAPON_LABELS, WEAPON_TYPES, JOBS, classWeapon } from '../../../core/jobs.js';
 import { weaponTypeOf } from '../../../core/items.js';
 import { uiIcon, gemIcon, itemIcon } from '../../shared/sprite-canvas.js';
 import { esc, openModal, toast } from '../ui.js';
@@ -9,11 +9,14 @@ import { openItemDetail } from '../forms.js';
 import { sfx } from '../../shared/sfx.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
-const CATS = [['all', '전체'], ...SLOT_ORDER.map((s) => [s, SLOTS[s].label]), ['gem', '보석 조각']];
+const CATS = [['all', '전체'], ...WEAPON_TYPES.map((w) => [w, WEAPON_LABELS[w]]), ...SLOT_ORDER.filter((s) => s !== 'weapon').map((s) => [s, SLOTS[s].label]), ['gem', '보석 조각']];
+/** 직업 계열 = 쓰는 무기 (투구 · 갑옷 · 망토는 모든 직업이 쓴다) */
+const JOB_FILTERS = WEAPON_TYPES.map((w) => [w, `${(Object.values(JOBS).find((j) => j.tier === 1 && j.weapon === w) || {}).name} 계열`]);
+const FILTER0 = { cat: 'all', rarity: 'all', job: 'all', min: 0, max: 0, q: '' };
 const SORTS = { price: '낮은 가격', '-price': '높은 가격', level: '높은 레벨' };
 
 function au(ctx) {
-  if (!ctx.ui.au) ctx.ui.au = { tab: 'buy', cat: 'all', rarity: 'all', sort: 'price', q: '' };
+  if (!ctx.ui.au) ctx.ui.au = { tab: 'buy', sort: 'price', ...FILTER0 };
   return ctx.ui.au;
 }
 
@@ -53,12 +56,34 @@ function mk(ctx) {
 }
 export function loadMarket(ctx, force = false) {
   const m = mk(ctx);
-  if (!ctx.market || m.loading || (!force && Date.now() - m.at < 15000)) return;
+  const { cat, rarity, job, min, max, q, sort } = au(ctx);
+  const f = { cat, rarity, job, min, max, q: q.trim(), sort };
+  const key = JSON.stringify(f);
+  // 조건이 바뀌면 기다리지 않고 새로 받는다. 늦게 온 예전 조건의 답은 버린다
+  if (!ctx.market || (m.key === key && (m.loading || (!force && Date.now() - m.at < 15000)))) return;
+  if (m.key !== key) m.at = 0;
+  m.key = key;
   m.loading = true;
-  ctx.market.listOpen().then((list) => { m.list = list; m.error = ''; })
-    .catch(() => { m.error = '서버에 연결하지 못했어요. 잠시 뒤 다시 볼게요.'; })
-    .finally(() => { m.at = Date.now(); m.loading = false; m.rev = (m.rev || 0) + 1; if (ctx.ui.tab === 'auction') ctx.rerender(true); });
+  ctx.market.listOpen(f).then((list) => { if (m.key === key) { m.list = list; m.error = ''; } })
+    .catch(() => { if (m.key === key) m.error = '서버에 연결하지 못했어요. 잠시 뒤 다시 볼게요.'; })
+    .finally(() => { if (m.key !== key) return; m.at = Date.now(); m.loading = false; m.rev = (m.rev || 0) + 1; if (ctx.ui.tab === 'auction') ctx.rerender(true); });
   ctx.market.reconcile().catch(() => {});
+}
+
+/** 매물이 화면의 조건에 맞나 (서버에서 이미 거르지만, 새 목록이 오기 전에도 바로 맞게 보이도록) */
+export function marketMatch(l, a) {
+  const q = a.q.trim();
+  if (l.kind === 'gem') {
+    if (a.cat === 'gem') return !q || ((GEMS[l.gem] || {}).label || '').includes(q);
+    return a.cat === 'all' && a.rarity === 'all' && !a.min && !a.max && (!q || ((GEMS[l.gem] || {}).label || '').includes(q));
+  }
+  const it = l.item;
+  if (!it) return false;
+  const kind = it.slot === 'weapon' ? weaponTypeOf(it) : it.slot;
+  return (a.cat === 'all' || a.cat === kind) && (a.rarity === 'all' || it.rarity === a.rarity)
+    && (!a.min || it.level >= a.min) && (!a.max || it.level <= a.max)
+    && (a.job === 'all' || it.slot !== 'weapon' || kind === a.job)
+    && (!q || (l.name || '').toLowerCase().includes(q.toLowerCase()));
 }
 
 function buyTab(ctx) {
@@ -68,12 +93,7 @@ function buyTab(ctx) {
   if (!ctx.market) return '<div class="soc-card soon"><b>경매장은 서버 계정에서 열려요</b><p class="muted small">로그인하면 다른 용사들과 사고팔 수 있어요.</p></div>';
   loadMarket(ctx);
   const day = marketSlot(Date.now()).day;
-  let list = [...m.list];
-  if (a.cat === 'gem') list = list.filter((l) => l.kind === 'gem');
-  else if (a.cat !== 'all') list = list.filter((l) => l.kind === 'item' && l.item && l.item.slot === a.cat);
-  if (a.rarity !== 'all') list = list.filter((l) => l.kind === 'item' && l.item && l.item.rarity === a.rarity);
-  const q = a.q.trim();
-  if (q) list = list.filter((l) => (l.kind === 'gem' ? (GEMS[l.gem] || {}).label || '' : l.name || '').includes(q));
+  const list = m.list.filter((l) => marketMatch(l, a));
   const lv = (l) => (l.kind === 'item' && l.item ? l.item.level : 0);
   list.sort(a.sort === '-price' ? (x, y) => y.price - x.price : a.sort === 'level' ? (x, y) => lv(y) - lv(x) : (x, y) => x.price - y.price);
   const now = Date.now();
@@ -94,18 +114,29 @@ function buyTab(ctx) {
       <div class="au-price">${deal(l.price, marketValue(it))}<b>${fmt(l.price)}G</b></div>
       <button class="btn small gold" data-act="au-buy" data-id="${esc(l.id)}" ${s.hero.gold < l.price ? 'disabled' : ''}>구매</button></li>`;
   }).join('');
-  const status = m.error ? m.error : !m.at ? '매물을 불러오는 중…' : `다른 용사들이 올린 매물 ${fmt(m.list.length)}개 · 보유 ${fmt(s.hero.gold)}G`;
+  const filtered = Object.keys(FILTER0).some((k) => a[k] !== FILTER0[k]);
+  const gemOnly = a.cat === 'gem' ? 'disabled' : '';
+  const mine = classWeapon(s.job.path);
+  const status = m.error ? m.error : !m.at ? '매물을 불러오는 중…' : `${filtered ? '조건에 맞는 매물' : '다른 용사들이 올린 매물'} ${fmt(list.length)}개${m.list.length >= 200 ? ' 이상' : ''} · 보유 ${fmt(s.hero.gold)}G`;
   return `
     <div class="au-filters">
       <div class="seg wrap">${CATS.map(([k, label]) => `<button data-act="au-cat" data-v="${k}" class="${a.cat === k ? 'on' : ''}">${label}</button>`).join('')}</div>
       <div class="au-row2">
-        <select id="au-rarity" data-change="au-rarity">${[['all', '모든 등급'], ...Object.values(RARITIES).map((r) => [r.key, r.label])].map(([k, label]) => `<option value="${k}" ${a.rarity === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
-        <input id="au-q" type="text" placeholder="이름 검색" value="${esc(a.q)}" autocomplete="off">
+        <select id="au-rarity" data-change="au-rarity" ${gemOnly}>${[['all', '모든 등급'], ...Object.values(RARITIES).map((r) => [r.key, r.label])].map(([k, label]) => `<option value="${k}" ${a.rarity === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
+        <select id="au-job" ${gemOnly}>${[['all', '모든 직업'], ...JOB_FILTERS].map(([k, label]) => `<option value="${k}" ${a.job === k ? 'selected' : ''}>${label}${k === mine ? ' (나)' : ''}</option>`).join('')}</select>
         <button class="btn small ghost" data-act="au-sort">${SORTS[a.sort]} ▾</button>
+      </div>
+      <div class="au-row2 au-lv">
+        <span>레벨</span><input id="au-min" type="number" inputmode="numeric" min="1" max="999" placeholder="최소" value="${a.min || ''}" ${gemOnly}><span>~</span><input id="au-max" type="number" inputmode="numeric" min="1" max="999" placeholder="최대" value="${a.max || ''}" ${gemOnly}>
+        <button class="btn small ghost" data-act="au-mylv" ${gemOnly}>내 레벨 이하</button>
+      </div>
+      <div class="au-row2">
+        <input id="au-q" type="text" placeholder="이름 검색" value="${esc(a.q)}" autocomplete="off">
+        <button class="btn small ghost" data-act="au-reset" ${filtered ? '' : 'disabled'}>초기화</button>
       </div>
     </div>
     <div class="muted small au-note">${esc(status)} <button class="btn small ghost" data-act="au-refresh">새로고침</button></div>
-    ${rows ? `<ul class="au-list">${rows}</ul>` : `<div class="empty">${m.at ? '아직 올라온 매물이 없어요. 내 물건을 먼저 올려 보세요!' : '불러오는 중…'}</div>`}`;
+    ${rows ? `<ul class="au-list">${rows}</ul>` : `<div class="empty">${m.at && filtered ? '조건에 맞는 매물이 없어요. 조건을 넓혀 보세요.' : m.at ? '아직 올라온 매물이 없어요. 내 물건을 먼저 올려 보세요!' : '불러오는 중…'}</div>`}`;
 }
 
 /* ── 판매 ─────────────────────────────── */
@@ -246,13 +277,32 @@ export function auctionBind(root, ctx) {
       t = setTimeout(() => { au(ctx).q = q.value; ctx.rerender(true); }, 350);
     });
   }
-  const r = root.querySelector('#au-rarity');
-  if (r) r.addEventListener('change', () => { au(ctx).rarity = r.value; ctx.rerender(true); });
+  const on = (id, key, val = (v) => v) => {
+    const el = root.querySelector(id);
+    if (el) el.addEventListener('change', () => { au(ctx)[key] = val(el.value); ctx.rerender(true); });
+  };
+  const level = (v) => Math.max(0, Math.min(999, Math.floor(Number(v) || 0)));
+  on('#au-rarity', 'rarity');
+  on('#au-job', 'job');
+  on('#au-min', 'min', level);
+  on('#au-max', 'max', level);
+}
+
+/** 버튼으로 조건을 바꾼다: 다시 그릴 때 입력 중이던 글자가 되살아나므로 입력칸 값도 먼저 맞춘다 */
+function setFilter(ctx, patch) {
+  const a = Object.assign(au(ctx), patch);
+  for (const [id, v] of [['au-min', a.min || ''], ['au-max', a.max || ''], ['au-q', a.q]]) {
+    const el = document.getElementById(id);
+    if (el) el.value = v;
+  }
+  ctx.rerender(true);
 }
 
 export const auctionActions = {
   'au-tab': (el, ctx) => { au(ctx).tab = el.dataset.v; ctx.rerender(true); },
   'au-cat': (el, ctx) => { au(ctx).cat = el.dataset.v; ctx.rerender(true); },
+  'au-mylv': (_el, ctx) => setFilter(ctx, { min: 0, max: ctx.state.hero.level }),
+  'au-reset': (_el, ctx) => setFilter(ctx, FILTER0),
   'au-sort': (el, ctx) => {
     const keys = Object.keys(SORTS);
     const a = au(ctx);

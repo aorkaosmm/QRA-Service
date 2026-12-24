@@ -1,6 +1,7 @@
 // 게임 상태와 동작(액션) 처리. 메인 프로세스가 단일 진실 원천으로 이 엔진을 돌리고,
 // 렌더러는 액션만 보낸다. 같은 엔진을 향후 모바일 앱·동기화 서버에서도 그대로 쓸 수 있게 순수 JS로 유지.
 
+import { dismantleTotal } from './dismantle.js';
 import {
   SAVE_VERSION, CATEGORIES, DIFFICULTIES, RARITIES, SLOTS, SHOP, BATTLE,
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
@@ -499,6 +500,22 @@ const HANDLERS = {
     s.hero.gold += gold;
     pushLog(s, c.now, { kind: 'sell', text: `${RARITIES[p.rarity].label} 장비 ${targets.length}개 일괄 판매 (+${gold}G)` });
     c.events.push({ type: 'sold', count: targets.length, gold });
+  },
+
+  /** 분해: 고른 장비(ids)를 보석 조각으로. 하나라도 장착 중이거나 잠겨 있으면 아무것도 하지 않는다 */
+  'item/dismantle'(s, p, c) {
+    const ids = new Set(Array.isArray(p.ids) ? p.ids : []);
+    const targets = s.inventory.filter((it) => ids.has(it.id));
+    if (!targets.length || targets.length !== ids.size) throw new ActionError('분해할 장비를 찾을 수 없어요.');
+    const equipped = new Set(Object.values(s.hero.equipment).filter(Boolean));
+    if (targets.some((it) => it.locked)) throw new ActionError('잠긴 장비는 분해할 수 없어요.');
+    if (targets.some((it) => equipped.has(it.id))) throw new ActionError('장착 중인 장비는 분해할 수 없어요.');
+    const gems = dismantleTotal(targets);
+    s.inventory = s.inventory.filter((it) => !ids.has(it.id));
+    addGems(s, gems);
+    const total = Object.values(gems).reduce((a, n) => a + n, 0);
+    pushLog(s, c.now, { kind: 'sell', text: `${targets.length === 1 ? targets[0].name : `장비 ${targets.length}개`} 분해 (보석 조각 +${total})` });
+    c.events.push({ type: 'dismantled', count: targets.length, gems });
   },
 
   /* 상점 */

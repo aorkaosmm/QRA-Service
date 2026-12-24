@@ -1,6 +1,7 @@
 // 입력 폼·상세 모달: 일정/할 일, 일일임무, 장비 상세, 전리품
+import { dismantleYield, isInvested } from '../../core/dismantle.js';
 import {
-  CATEGORIES, CATEGORY_ORDER, DIFFICULTIES, RARITIES, SLOTS, WEEKDAYS_KO, GROUP_COLORS, DEFAULT_GROUP_ID, questDropChance,
+  CATEGORIES, CATEGORY_ORDER, DIFFICULTIES, RARITIES, SLOTS, WEEKDAYS_KO, GROUP_COLORS, DEFAULT_GROUP_ID, questDropChance, GEMS,
 } from '../../core/constants.js';
 import { heroStats } from '../../core/progression.js';
 import {
@@ -465,6 +466,7 @@ export function openItemDetail(ctx, item, { preview = false, buy = null } = {}) 
     <div class="modal-actions">
       <button class="btn small ghost" data-a="lock">${uiIcon('lock', 1)} ${item.locked ? '잠금 해제' : '잠금'}</button>
       <button class="btn small" data-a="sell" ${item.locked || equipped ? 'disabled' : ''}>판매 <span class="price">${sellPrice(item)}G</span></button>
+      <button class="btn small" data-a="dismantle" ${item.locked || equipped ? 'disabled' : ''}>분해</button>
       <button class="btn small" data-a="forge">${uiIcon('star', 1)} 강화</button>
       <span class="spacer"></span>
       ${equipped ? '<button class="btn" data-a="unequip">해제</button>' : `<button class="btn primary" data-a="equip" ${wrongWeapon ? 'disabled' : ''}>장착</button>`}
@@ -478,6 +480,11 @@ export function openItemDetail(ctx, item, { preview = false, buy = null } = {}) 
     on('equip', async () => { if ((await ctx.act('item/equip', { id: item.id })).ok) close(); });
     on('unequip', async () => { if ((await ctx.act('item/unequip', { slot: item.slot })).ok) close(); });
     on('lock', async () => { if ((await ctx.act('item/lock', { id: item.id })).ok) close(); });
+    on('dismantle', async () => {
+      const n = Object.entries(dismantleYield(item)).map(([g, v]) => `${GEMS[g].label} ${v}개`).join(', ');
+      if (!(await confirmDialog(`「${esc(item.name)}」을(를) 분해해서 ${n}를 받을까요?${isInvested(item) ? '<br><b>강화 · 잠재능력 · 박힌 룬과 보석은 돌려받지 못해요.</b>' : ''}`, { ok: '분해', danger: true }))) return;
+      if ((await ctx.act('item/dismantle', { ids: [item.id] })).ok) close();
+    });
     on('sell', async () => {
       const big = item.rarity === 'epic' || item.rarity === 'legendary';
       if (big && !(await confirmDialog(`${RARITIES[item.rarity].label} 장비 「${esc(item.name)}」을(를) ${sellPrice(item)}G에 판매할까요?`, { ok: '판매', danger: true }))) return;

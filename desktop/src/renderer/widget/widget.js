@@ -1,4 +1,5 @@
 // 위젯 진입점: 상태 구독, 머리말(용사 정보), 탭 전환(아래 탭 4묶음 + 작은 탭), 보상 연출
+import { gemsHtml } from './dismantle-ui.js';
 import { restorePass } from './billing.js';
 import { RARITIES, AD_EXTRA } from '../../core/constants.js';
 import { dayKey, parseKey } from '../../core/dates.js';
@@ -571,6 +572,10 @@ async function main() {
         case 'sold':
           sfx('coin');
           toast(`${uiIcon('coin', 1)} ${ev.count}개 판매 · +${ev.gold}G`);
+          break;
+        case 'dismantled':
+          sfx('coin');
+          toast(`장비 ${ev.count}개 분해 · 보석 조각 ${gemsHtml(ev.gems)}`, { life: 3200 });
           break;
         case 'equip':
           if (ev.item) toast(`<span class="t-${ev.item.rarity}">${esc(ev.item.name)}</span> 장착!`, { life: 1600 });

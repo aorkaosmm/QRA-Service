@@ -8,6 +8,7 @@ import { itemScore, sellPrice } from '../../../core/items.js';
 import { itemIcon, slotIcon, uiIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog } from '../ui.js';
 import { openItemDetail } from '../forms.js';
+import { openDismantle } from '../dismantle-ui.js';
 import { modText } from '../../../core/mods.js';
 
 const r1 = (v) => Math.round(v * 1000) / 10;
@@ -94,7 +95,7 @@ export const bagView = {
       <div class="pity">
         <span>영웅 보장까지 <b>${PITY.epic - state.pity.sinceEpic}</b>회</span>
         <span>전설 보장까지 <b>${PITY.legendary - state.pity.sinceLegendary}</b>회</span>
-        <span>보유 <b>${state.inventory.length}</b>/300</span>
+        <span class="pity-own"><button class="btn small" data-act="dismantle">${uiIcon('sword', 1)} 분해</button> <span>보유 <b>${state.inventory.length}</b>/300</span></span>
       </div>
       <div class="inv-tools">
         <div class="seg" data-act-seg="inv-filter">
@@ -135,6 +136,7 @@ export const bagView = {
       ctx.saveUi();
       ctx.rerender(true);
     },
+    dismantle: (_el, ctx) => openDismantle(ctx),
     'sell-commons': async (_el, ctx) => {
       if (await confirmDialog('잠그지 않은 <b>일반</b> 등급 장비를 모두 판매할까요?', { ok: '일괄 판매' })) {
         await ctx.act('item/sellBulk', { rarity: 'common' });

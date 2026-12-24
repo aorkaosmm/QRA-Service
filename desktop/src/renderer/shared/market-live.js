@@ -3,6 +3,30 @@
 
 const COLS = 'id,seller,seller_name,kind,item,gem,qty,name,level,rarity,slot,price,value,created_at,expires_at';
 
+/** 필터 → 서버 조회 조건 (kind · 부위 · 무기 종류 · 등급 · 레벨 · 직업이 쓰는 무기 · 이름 · 정렬) */
+export function marketQuery(f = {}) {
+  const q = [];
+  const and = [];
+  // 무기 종류가 안 적힌 옛 장비는 검
+  const weapon = (w) => (w === 'sword' ? 'or(item->>weaponType.eq.sword,item->>weaponType.is.null)' : `item->>weaponType.eq.${w}`);
+  const W = ['sword', 'bow', 'gun', 'staff'];
+  if (f.cat === 'gem') q.push('kind=eq.gem');
+  else if (W.includes(f.cat)) { q.push('slot=eq.weapon'); and.push(weapon(f.cat)); }
+  else if (['helmet', 'armor', 'cape'].includes(f.cat)) q.push(`slot=eq.${f.cat}`);
+  if (f.cat !== 'gem') {
+    if (/^[a-z]+$/.test(f.rarity || '') && f.rarity !== 'all') q.push(`rarity=eq.${f.rarity}`);
+    if (f.min || f.max) q.push('kind=eq.item');
+    if (f.min) q.push(`level=gte.${Math.floor(f.min)}`);
+    if (f.max) q.push(`level=lte.${Math.floor(f.max)}`);
+    if (W.includes(f.job)) and.push(`or(slot.is.null,slot.neq.weapon,${weapon(f.job)})`);
+    const name = String(f.q || '').replace(/["\\()*%,_]/g, '').trim();
+    if (name) and.push(`or(kind.eq.gem,name.ilike."*${name}*")`);
+  }
+  if (and.length) q.push(`and=${encodeURIComponent(`(${and.join(',')})`)}`);
+  q.push(`order=${f.sort === '-price' ? 'price.desc' : f.sort === 'level' ? 'level.desc,price.asc' : 'price.asc'}`);
+  return `&${q.join('&')}`;
+}
+
 export class MarketError extends Error {
   constructor(code, message) {
     super(message || code);
@@ -19,10 +43,10 @@ export function createMarket({ cloud, ctx }) {
   let reconciling = null;
 
   return {
-    /** 지금 팔고 있는 매물 (내 것 제외) */
-    async listOpen() {
+    /** 지금 팔고 있는 매물 (내 것 제외). 조건(f)은 서버에서 거른다: 한 번에 200개까지만 오기 때문 */
+    async listOpen(f = {}) {
       const now = new Date().toISOString();
-      const rows = await cloud.rest(`/rest/v1/market_listings?select=${COLS}&status=eq.open&expires_at=gt.${encodeURIComponent(now)}&order=created_at.desc&limit=200`);
+      const rows = await cloud.rest(`/rest/v1/market_listings?select=${COLS}&status=eq.open&expires_at=gt.${encodeURIComponent(now)}${marketQuery(f)}&limit=200`);
       const uid = me();
       return (Array.isArray(rows) ? rows : []).filter((r) => r.seller !== uid);
     },
