@@ -206,14 +206,14 @@ test('보스 동작 시간표: 3초부터 4초마다 공격, 7초부터 12초마
   assert.deepEqual(seq, ['3a', '7s0', '11a', '15a', '19s1', '23a', '27a', '31s0', '35a', '39a', '43s1', '47a', '51a', '55s0', '59a']);
   assert.equal(bossMoveAt(2.5), null);
   assert.equal(bossMoveAt(-1), null);
-  assert.ok(BOSS_MOVE.skill.hit < BOSS_MOVE.skill.dur && BOSS_MOVE.attack.hit < BOSS_MOVE.attack.dur);
+  assert.deepEqual([BOSS_MOVE.attackPct, BOSS_MOVE.skillPct, BOSS_MOVE.floor], [0.04, 0.09, 0.3]);
   // 레이드 10단계 · 필드 보스 모두 서로 다른 고유 스킬 2개
   const names = new Set();
   for (const id of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 'slime-king']) {
     const sk = bossSkills(id);
     assert.equal(sk.length, 2, `${id}`);
     for (const k of sk) {
-      assert.ok(k.name && k.fx && k.color, `${id} ${k.name}`);
+      assert.ok(k.name && k.desc && k.hits.length && k.color, `${id} ${k.name}`);
       names.add(k.name);
     }
   }

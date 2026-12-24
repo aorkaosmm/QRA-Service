@@ -449,16 +449,13 @@ public class NativeTest {
             if (moves.isNull(i)) continue;
             JSONObject m = moves.getJSONObject(i);
             Field.Move x = new Field.Move();
-            x.skill = "skill".equals(m.getString("kind"));
+            x.skill = m.getBoolean("skill");
             x.sec = m.getInt("sec");
-            x.reach = (float) m.optDouble("reach", 0);
-            if (x.skill) {
-                x.def = new Field.Skill();
-                x.def.fx = m.getString("fx");
-            }
+            x.reach = (float) m.getDouble("reach");
+            x.def = Field.parseSkill(m.getJSONObject("def"));
             mv[i] = x;
         }
-        // 쉬는 동안 · 공격 · 스킬 11가지의 몸 위치 · 모양이 앱(작업표시줄 필드)과 한 칸도 안 틀린다
+        // 쉬는 동안 · 보스 17종의 공격 51가지의 몸 위치 · 모양이 앱(작업표시줄 필드)과 한 칸도 안 틀린다
         JSONArray samples = bp.getJSONArray("samples");
         assertTrue(samples.length() > 700);
         Field.Pose pose = new Field.Pose();
@@ -468,19 +465,41 @@ public class NativeTest {
             Field.Move m = mv[s.getInt(0)];
             double t = s.getDouble(1);
             Field.bossMotion(t, m, s.getInt(2) == 1, new String[]{"", "walk", "glide", "fly"}[s.getInt(6)], pose);
-            String at = (m == null ? "쉼" : m.skill ? m.def.fx : "공격") + " t=" + t;
+            String at = (m == null ? "쉼" : "동작 " + s.getInt(0) + " " + m.def.name) + " t=" + t;
             assertEquals(at + " dx", s.getInt(3), pose.dx);
             assertEquals(at + " dy", s.getInt(4), pose.dy);
             assertEquals(at + " 모양", s.getString(5), pose.frame);
             if (pose.dx != 0 || pose.dy != 0) moved++;
         }
         assertTrue("보스가 움직인다 " + moved, moved > samples.length() / 3);
-        // 몸이 땅에 쿵 닿는 순간 (먼지 · 화면 흔들림)
-        JSONObject land = bp.getJSONObject("land");
-        for (String fx : new String[]{"orb", "pool", "cloud", "pillar", "rain", "bolt", "beam", "wave", "shock", "slam", "dash"}) {
-            JSONObject l = land.optJSONObject(fx);
-            assertEquals(fx, l == null ? -1 : l.getDouble("at"), Field.landAt(fx), 1e-6);
-            assertEquals(fx, l == null ? 0 : l.getInt("shake"), Field.landShake(fx));
+        // 공격 하나하나의 예고 · 폭발 그림도 앱과 같다 (그린 개수 · 자리 · 크기 · 진하기의 합)
+        JSONArray draws = bp.getJSONArray("draws");
+        assertTrue(draws.length() > 1000);
+        for (int i = 0; i < draws.length(); i++) {
+            JSONArray d = draws.getJSONArray(i);
+            Field.Hit h = mv[d.getInt(0)].def.hits[d.getInt(1)];
+            double[] sum = new double[6];
+            BossFx.hit(new BossFx.Pen() {
+                private void add(double... v) {
+                    for (int q = 0; q < 6; q++) sum[q] += v[q];
+                }
+
+                @Override
+                public void px(double x, double y, double w, double hh, int color, double al) {
+                    add(1, x, y, w, hh, al);
+                }
+
+                @Override
+                public void glow(double x, double y, double r, int color, double al) {
+                    add(1, x, y, r, 0, al);
+                }
+
+                @Override
+                public int tint(int n) {
+                    return Color.WHITE;
+                }
+            }, h.kind, h.shape, 60, 130, 52, 2, 150, 30, d.getDouble(2), h.at, h.tele, d.getInt(1));
+            for (int q = 0; q < 6; q++) assertEquals(h.kind + " " + h.shape + " mt=" + d.getDouble(2) + " #" + q, d.getDouble(3 + q), sum[q], 0.05 + Math.abs(sum[q]) * 1e-4);
         }
 
         // 레이드 무대: 그림은 오른쪽을 보지만 용사 쪽(왼쪽)을 보게 뒤집어 그린다 — 눈이 왼쪽에
@@ -710,12 +729,13 @@ public class NativeTest {
         assertEquals("거너 자리", f.place.bossX - 30 - 19, f.place.spot, 0.5);
         assertTrue("전사 파티원이 가장 앞", f.allies.get(2).tx > f.allies.get(0).tx && f.allies.get(2).tx > f.allies.get(1).tx);
         assertTrue("궁수 파티원이 가장 뒤", f.allies.get(1).tx < f.allies.get(0).tx);
-        assertEquals("보스 고유 스킬 둘", 2, f.place.skills.length);
+        assertEquals("보스 공격 셋 (스킬 둘 + 기본 공격)", 3, f.place.skills.length);
         assertEquals("점액 폭탄", f.place.skills[0].name);
-        assertEquals("orb", f.place.skills[0].fx);
-        assertEquals(3, f.place.skills[0].n);
+        assertEquals("orb", f.place.skills[0].hits[0].kind);
+        assertEquals(3, f.place.skills[0].hits.length);
         assertEquals(0xff6fdc8c, f.place.skills[0].color);
-        assertEquals("pool", f.place.skills[1].fx);
+        assertEquals("pool", f.place.skills[1].hits[0].kind);
+        assertEquals("기본 공격은 이름표 없이", "", f.place.skills[2].name);
         JSONArray moves = fx.getJSONArray("moves");
         for (int sec = 0; sec < moves.length(); sec++) assertEquals("보스 동작 시간표 " + sec + "초 (boss-moves.js 와 같음)", moves.getInt(sec), Field.moveAt(sec));
         run(f, 2_500);

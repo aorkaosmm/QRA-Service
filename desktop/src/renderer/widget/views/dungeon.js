@@ -9,7 +9,7 @@ import {
   simulateFieldBoss, dayDungeonFor, gemRate, dungeonDrops,
 } from '../../../core/adventure.js';
 import { autoSkillOf, autoDesc, botKit, AUTO_FIRST } from '../../../core/skills.js';
-import { bossSkills, bossSkillTimes } from '../../../core/boss-moves.js';
+import { bossSkills, bossPatterns, bossSkillTimes } from '../../../core/boss-moves.js';
 import { fieldBossRoomFor, partyMembers } from '../../../core/engine.js';
 import { uiIcon, gemIcon, heroImg, chestIcon, bossImg, slimeImg } from '../../shared/sprite-canvas.js';
 import { openChest } from '../chest-open.js';
@@ -277,15 +277,9 @@ const pageBar = (key, badge) => `
   </div>`;
 const infoList = (rows) => `<dl class="dg-info">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 
-/** 보스 스킬 모양 → 한 줄 설명 */
-const FX_DESC = {
-  orb: '구체를 던져요', rain: '하늘에서 쏟아져요', pillar: '땅에서 솟아올라요', bolt: '번개를 내리꽂아요', beam: '광선을 쏴요',
-  wave: '파도로 덮쳐요', cloud: '독구름을 퍼뜨려요', shock: '뛰어올라 충격파를 일으켜요', pool: '바닥에 늪을 깔아요',
-  slam: '뛰어올라 내려찍어요', dash: '용사에게 돌진해요',
-};
 const skillRows = (skills) => `<div class="dg-skills">${skills.map((k) => {
   const col = k.color === 'rainbow' ? 'linear-gradient(90deg,#ff4d6d,#ffd447,#4aa8ff)' : k.color;
-  return `<div class="row"><i class="dot" style="background:${col}"></i><b>${esc(k.name)}</b><span class="muted">${FX_DESC[k.fx] || ''}</span></div>`;
+  return `<div class="row"><i class="dot" style="background:${col}"></i><b>${esc(k.name)}</b><span class="muted">${esc(k.desc)}</span></div>`;
 }).join('')}</div>`;
 
 /** 파티 한 줄: 초상 · 인원 · 합계 전투력 · 파티 관리(소셜 › 파티) */
@@ -450,12 +444,13 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
   // 내 첫 공격 시각: 이때까지 '이동 n초' (필드의 용사도 이때 보스 앞에 도착해 첫 공격)
   const arriveAt = travel ? startAt + fromSec * 1000 : 0;
   const skills = bossSkills(bossId);
+  const patterns = bossPatterns(bossId);
   // 필드도 이 터치 · 필살기 피해를 같이 본다. 연습은 상태에 없는 전투라 장소 정보도 넘긴다
   const fight = { key, inp, tapDmg, skillDmg, tap: null, ended: false, practice: null };
   if (practice) {
     fight.practice = {
       kind: 'fieldBoss', key, name: '필드 보스 연습', gate: 'arena', theme: { ...theme, accent: '#ffd447' },
-      boss: { name: boss.name, ...bossLook(boss), skills }, hp, T, startAt, fromSec, arriveAt: startAt + fromSec * 1000,
+      boss: { name: boss.name, ...bossLook(boss), skills: patterns }, hp, T, startAt, fromSec, arriveAt: startAt + fromSec * 1000,
       series, casts, allies: members.filter((m) => m.party && !m.isMe).slice(0, 3),
     };
   }

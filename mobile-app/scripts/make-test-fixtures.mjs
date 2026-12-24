@@ -8,7 +8,9 @@ import { nextJobs } from '../../desktop/src/core/jobs.js';
 import { onlinePlayers } from '../../desktop/src/core/world.js';
 import { dayKey } from '../../desktop/src/core/dates.js';
 import { combatPower } from '../../desktop/src/core/progression.js';
-import { bossMoveAt, bossMotion, BOSS_LAND } from '../../desktop/src/core/boss-moves.js';
+import { bossMoveAt, bossMotion, bossPatterns } from '../../desktop/src/core/boss-moves.js';
+import { bossHit } from '../../desktop/src/renderer/battle/bossfx.js';
+import { RAID_BOSSES, FIELD_BOSSES } from '../../desktop/src/core/constants.js';
 import { ATTACKS, allJobSkills } from '../../desktop/src/core/skills.js';
 import { buildPlace } from '../../desktop/src/renderer/battle/activity.js';
 import { fieldSetup, placeForField, autoForField } from '../web/field-sync.js';
@@ -43,26 +45,45 @@ const activity = placeForField(buildPlace(s, { kind: 'raid', key: `raid:${s.raid
 // 보스 동작 시간표: -1 = 쉼, 0 = 공격, 1 · 2 = 첫째 · 둘째 스킬 (Field.moveAt 과 같은 모양)
 const moveCode = (m) => (!m ? -1 : m.kind === 'attack' ? 0 : m.idx + 1);
 const moves = Array.from({ length: 120 }, (_, sec) => moveCode(bossMoveAt(sec)));
-// 보스 몸의 움직임 (bossMotion): 쉬는 동안 · 공격 · 스킬 11가지를 몇 초씩 뽑아 Field.bossMotion 과 맞춰 본다
+// 보스 몸의 움직임 (bossMotion): 쉬는 동안 + 보스 17종 × 공격 3가지를 Field.bossMotion 과 맞춰 본다
 // samples: [동작 번호, t, 맞는 중(1/0), dx, dy, frame, 움직임(통통 · 걷기 · 미끄러지기 · 날기)]
-const poseMoves = [null, { kind: 'attack', sec: 3 },
-  ...['orb', 'pool', 'cloud', 'pillar', 'rain', 'bolt', 'beam', 'wave', 'shock', 'slam'].map((fx) => ({ kind: 'skill', sec: 7, fx })),
-  { kind: 'skill', sec: 19, fx: 'dash', reach: 37.5 }];
+const MOTIONS = ['', 'walk', 'glide', 'fly'];
+const poseMoves = [null];
+const poseMotion = [0];
+for (const b of [...RAID_BOSSES, ...FIELD_BOSSES]) {
+  bossPatterns(b.id || b.tier).forEach((def, i) => {
+    poseMoves.push({ skill: i < 2, sec: i < 2 ? 7 : 3, reach: 37.5, def });
+    poseMotion.push(MOTIONS.indexOf(b.motion || ''));
+  });
+}
 const samples = [];
+const round3 = (v) => Math.round(v * 1000) / 1000;
 poseMoves.forEach((m, i) => {
   const from = m ? m.sec : -2.5;
-  const n = m ? 36 : 170;
+  const n = m ? Math.ceil(m.def.dur / 0.11) : 230;
   for (let k = 0; k < n; k++) {
-    const t = Math.round((from + 0.013 + k * 0.05) * 1000) / 1000;
+    const t = round3(from + 0.013 + k * (m ? 0.11 : 0.05));
     for (const hurt of m ? [false] : [false, true]) {
-      for (const [q, motion] of ['', 'walk', 'glide', 'fly'].entries()) {
-        const p = bossMotion(t, m, hurt, motion);
+      for (const q of m ? [poseMotion[i]] : [0, 1, 2, 3]) {
+        const p = bossMotion(t, m, hurt, MOTIONS[q]);
         samples.push([i, t, hurt ? 1 : 0, p.dx, p.dy, p.frame, q]);
       }
     }
   }
 });
-const bossPoses = { moves: poseMoves, samples, land: BOSS_LAND };
+// 공격 그림 (bossHit): 순간마다 그린 것의 개수와 합 [동작 번호, 공격 번호, mt, 개수, x합, y합, 너비합, 높이합, 진하기합]
+const draws = [];
+poseMoves.forEach((m, i) => m && m.def.hits.forEach((h, j) => {
+  for (let k = 0; k < 9; k++) {
+    const mt = round3(h[1] - h[4] + 0.017 + k * 0.137);
+    const sum = [0, 0, 0, 0, 0, 0];
+    const add = (x, y, w, hh, a) => [1, x, y, w, hh, a].forEach((v, q) => { sum[q] += v; });
+    const g = { px: (x, y, w, hh, c, a) => add(x, y, w, hh, a), glow: (x, y, r, c, a) => add(x, y, r, 0, a), tint: () => '#ffffff' };
+    bossHit(g, h[0], h[5], 60, 130, 52, 2, 150, 30, mt, h[1], h[4], j);
+    draws.push([i, j, mt, ...sum.map(round3)]);
+  }
+}));
+const bossPoses = { moves: poseMoves, samples, draws };
 writeFileSync(`${OUT}raid-from-app.json`, `${JSON.stringify({ activity, setup, moves, bossPoses })}\n`);
 
 // 84개 직업의 자동 시전 스킬 전부 (필드가 받는 모양) + 무기 계열별 기본 공격

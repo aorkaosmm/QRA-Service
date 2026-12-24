@@ -1312,8 +1312,10 @@ final class FieldRenderer {
                     // 공격 · 스킬마다 몸이 움직인다 (boss-moves.js bossMotion 과 같은 식), 쉬는 동안엔 앞뒤로 깡충
                     Field.Pose pose = f.bossPose(pl, (Field.wall() - pl.startAt) / 1000f, bossPose);
                     boolean art = !pl.bossArt.isEmpty();
-                    Bitmap spr = art ? bossArt(pl.bossArt, pose.frame, pl.hurt > 0.06f)
-                            : boss(pl.bossColor, pl.crown, pl.horns, pose.frame, (int) Math.floor(t * 10), pl.hurt > 0.06f);
+                    boolean ghost = "hide".equals(pose.frame); // 그림자로 숨은 동안
+                    String frame = ghost ? "idle" : pose.frame;
+                    Bitmap spr = art ? bossArt(pl.bossArt, frame, pl.hurt > 0.06f)
+                            : boss(pl.bossColor, pl.crown, pl.horns, frame, (int) Math.floor(t * 10), pl.hurt > 0.06f);
                     float bh = Math.min(36, r.h - 10);
                     float k = bh / 18f;
                     int wide = Math.round(spr.getWidth() * k);
@@ -1327,7 +1329,7 @@ final class FieldRenderer {
                     int aw = art ? 46 : 30;
                     light.cv = c;
                     if (lit) BossFx.aura(light, ax, ay, H - 4, aw, t, pl.auraKind, pl.auraA, pl.auraB, false);
-                    bp.setAlpha(pl.dead ? Math.round(255 * Math.max(0, 1 - pl.deadT / 0.8f)) : 255);
+                    bp.setAlpha(pl.dead ? Math.round(255 * Math.max(0, 1 - pl.deadT / 0.8f)) : ghost ? 38 : 255);
                     dst.set(bx, by, bx + wide, by + size);
                     // 그림은 오른쪽을 본다: 용사 쪽(왼쪽)을 보게 좌우를 뒤집는다
                     boolean flip = Field.bossFace(f.hero.x, pl.bossX + pose.dx) < 0;
@@ -1360,12 +1362,6 @@ final class FieldRenderer {
         int ry = Math.round(y);
         c.drawRect(rx, ry, rx + Math.max(1, Math.round(w)), ry + Math.max(1, Math.round(h)), p);
         p.setAlpha(255);
-    }
-
-    private void softGlow(Canvas c, float x, float y, float r, int color, float a) {
-        if (a <= 0 || r <= 0) return;
-        p.setColor(Color.WHITE);
-        glow(c, x, y, r, (color & 0x00ffffff) | (Math.round(255 * Math.min(1, a)) << 24));
     }
 
     /** 보스 빛 (BossFx): 겹칠수록 밝아지는 빛 */
@@ -1401,234 +1397,19 @@ final class FieldRenderer {
 
     private final Light light = new Light();
 
-    /** 땅을 타고 왼쪽으로 밀려가는 충격파 (u = 0~1) */
-    private void shockFront(Canvas c, float bx, float gy, float lo, float u, int col) {
-        if (u <= 0 || u >= 1) return;
-        float front = bx - 8 - (bx - 8 - (lo - 10)) * u;
-        float a = 1 - u * 0.7f;
-        light.glow(front, gy - 6, 14, col, a * 0.8f);
-        for (int j = 0; j < 18; j++) px(c, front + Math.round(j * j * 0.05f), gy - 1 - j, 3, 1, j % 5 != 0 ? col : Color.WHITE, a * (1 - j / 20f));
-        px(c, front, gy - 1, bx - 8 - front, 1, col, a * 0.5f);
-    }
-
-    private void rainDrop(Canvas c, String shape, float x, float y, int col) {
-        switch (shape) {
-            case "snow": px(c, x, y, 1, 1, Color.WHITE, 1); px(c, x - 1, y + 1, 3, 1, col, 0.7f); px(c, x, y + 2, 1, 1, Color.WHITE, 0.8f); break;
-            case "blade": px(c, x, y - 5, 1, 5, 0xffeef3fa, 1); px(c, x - 1, y - 6, 3, 1, 0xff8a5a33, 1); px(c, x, y - 7, 1, 1, 0xffffd447, 1); break;
-            case "coin": px(c, x - 1, y - 1, 3, 3, 0xffffd447, 1); px(c, x, y, 1, 1, 0xfffff3a8, 1); px(c, x - 1, y + 1, 3, 1, 0xffc28a14, 1); break;
-            case "star": px(c, x - 1, y, 3, 1, col, 1); px(c, x, y - 1, 1, 3, col, 1); px(c, x, y - 5, 1, 3, col, 0.35f); break;
-            default: px(c, x, y - 2, 1, 3, col, 1); px(c, x, y - 3, 1, 1, col, 0.5f);
-        }
-    }
-
-    private void pillarShape(Canvas c, String shape, float x, float gy, int hgt, int col, float mt) {
-        switch (shape) {
-            case "spike": {
-                for (int j = 0; j < hgt; j++) {
-                    int w = Math.max(1, Math.round(5 * (1 - j / (float) (hgt + 1))));
-                    px(c, x - w / 2, gy - 1 - j, w, 1, col, 1);
-                }
-                px(c, x, gy - hgt + 2, 1, Math.max(1, hgt - 4), Color.WHITE, 0.45f);
-                break;
-            }
-            case "flame": {
-                px(c, x - 2, gy - hgt, 5, hgt, col, 1);
-                px(c, x - 1, gy - hgt + 2, 3, Math.max(1, hgt - 2), 0xffffd447, 1);
-                px(c, x - 1 + (((int) Math.floor(mt * 20)) % 2), gy - hgt - 2, 2, 2, 0xffffd447, 1);
-                softGlow(c, x, gy - hgt / 2f, 8, col, 0.4f);
-                break;
-            }
-            case "tentacle": {
-                for (int j = 0; j < hgt; j++) {
-                    int xo = Math.round((float) Math.sin(j * 0.45f + mt * 14) * 1.5f);
-                    int w = j > hgt - 3 ? 1 : 3;
-                    px(c, x - w / 2 + xo, gy - 1 - j, w, 1, col, 1);
-                }
-                break;
-            }
-            case "hand": {
-                px(c, x - 1, gy - hgt, 3, hgt, col, 1);
-                px(c, x - 3, gy - hgt, 7, 2, col, 1);
-                int[][] fingers = {{-3, 3}, {-1, 4}, {1, 4}, {3, 3}};
-                for (int[] fg : fingers) px(c, x + fg[0], gy - hgt - fg[1], 1, fg[1], col, 1);
-                px(c, x, gy - hgt + 3, 1, 1, 0xffff4d6d, 1);
-                break;
-            }
-            default:
-                px(c, x - 2, gy - hgt, 5, hgt, col, 1);
-        }
-    }
-
-    /** 보스 스킬 효과: 용사 · 파티원 쪽으로 날아가거나 쏟아지거나 솟는다 */
+    /** 보스 공격의 예고 · 폭발 (용사 · 파티원 앞에). 자리와 순서는 보스마다 다르다 */
     private void drawBossFx(Canvas c, Field f) {
         Field.Place pl = f.place;
-        if (!"dungeon".equals(f.scene) || pl == null || !pl.boss || pl.move == null || !pl.move.skill || pl.move.def == null || f.panel == null) return;
+        if (!"dungeon".equals(f.scene) || pl == null || !pl.boss || pl.move == null || f.panel == null) return;
         float t = (Field.wall() - pl.startAt) / 1000f;
         Field.Move m = pl.move;
-        Field.Skill def = m.def;
-        float mt = t - m.sec;
-        int col = f.fxColor(def, 0);
-        float gy = H - 4;
-        int top = Math.round(H - f.panel.h + 2);
         Field.Pose pose = f.bossPose(pl, t, bossPose);
-        float bx = pl.bossX + pose.dx;
-        float[] xs = new float[f.allies.size() + 1];
-        xs[0] = f.hero.x;
-        for (int i = 0; i < f.allies.size(); i++) xs[i + 1] = f.allies.get(i).x;
-        float lo = Float.MAX_VALUE;
-        float hi = -Float.MAX_VALUE;
-        for (float x : xs) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
-        // 범위: 파티가 선 자리를 넉넉히 덮는다 (보스 몸 앞까지)
-        lo -= 20;
-        hi = Math.max(lo + 44, Math.min(bx - 20, hi + 14));
-        float[] spots = new float[6];
-        for (int i = 0; i < 6; i++) spots[i] = lo + 4 + ((hi - lo - 8) * i) / 5f;
         light.cv = c;
         light.f = f;
-        light.def = def;
-        BossFx.area(light, lo, hi, bx, gy - 18 - pose.dy, gy, top, mt, BossFx.burstAt(def.fx));
-        switch (def.fx) {
-            case "orb": {
-                for (int i = 0; i < (def.big ? 1 : 6); i++) {
-                    float u = (mt - 0.7f - i * 0.04f) / 0.4f;
-                    if (u < 0 || u >= 1) continue;
-                    float tx = def.big ? (lo + hi) / 2 : spots[(i * 5) % 6];
-                    float x = bx - 9 + (tx - (bx - 9)) * u;
-                    float y = gy - 10 + 2 * u - (float) Math.sin(u * Math.PI) * 16;
-                    if ("spear".equals(def.shape)) {
-                        light.glow(x, y, 8, col, 0.7f);
-                        px(c, x - 4, y - 1, 9, 2, col, 1);
-                        px(c, x - 6, y, 3, 1, Color.WHITE, 1);
-                        px(c, x + 3, y - 1, 2, 3, col, 0.6f);
-                    } else {
-                        int r = def.big ? 6 : 3;
-                        light.glow(x, y, r * 3.5f, col, 0.9f);
-                        light.glow(x + r * 2, y - 1, r * 2, col, 0.5f);
-                        px(c, x - r, y - r, r * 2, r * 2, col, 1);
-                        px(c, x - r / 2f, y - r / 2f, r, r, Color.WHITE, 0.8f);
-                    }
-                }
-                break;
-            }
-            case "rain": {
-                if (mt > 0.3f && mt < 1.3f) px(c, lo - 6, top, hi - lo + 12, 2, col, 0.3f);
-                for (int i = 0; i < 30; i++) {
-                    float u = (mt - 0.7f - ((i * 7) % 10) * 0.035f) / 0.38f;
-                    if (u < 0 || u > 1) continue;
-                    if (i % 3 == 0) light.glow(lo + (((i * 53) % 97) / 97f) * (hi - lo), top + (gy - top) * u, 7, col, 0.6f);
-                    rainDrop(c, def.shape, Math.round(lo + (((i * 53) % 97) / 97f) * (hi - lo)), top + (gy - top) * u, col);
-                }
-                break;
-            }
-            case "pillar": {
-                float rise = mt < 0.85f ? 0 : mt < 1.0f ? (mt - 0.85f) / 0.15f : mt < 1.35f ? 1 : mt < 1.5f ? 1 - (mt - 1.35f) / 0.15f : 0;
-                for (float x0 : spots) {
-                    int x = Math.round(x0);
-                    if (mt > 0.35f && mt < 0.9f && ((int) Math.floor(mt * 12)) % 2 == 1) px(c, x - 4, gy - 1, 9, 1, col, 1);
-                    int hgt = Math.round(30 * rise);
-                    if (hgt > 0) light.glow(x, gy - hgt / 2f, 13, col, 0.55f * rise);
-                    if (hgt > 0) pillarShape(c, def.shape, x, gy, hgt, col, mt);
-                }
-                break;
-            }
-            case "bolt": {
-                if (mt > 0.2f && mt < 1.4f) px(c, lo - 4, top, hi - lo + 8, 3, 0xff2a2a40, 0.75f);
-                if (mt >= 0.95f && mt < 1.3f && ((int) Math.floor(mt * 30)) % 3 != 2) {
-                    for (int i = 0; i < spots.length; i++) {
-                        int x0 = Math.round(spots[i]);
-                        light.glow(x0, (top + gy) / 2, 12, col, 0.35f);
-                        int cx = x0;
-                        for (int y = top + 3; y < gy; y += 3) {
-                            int nx = x0 + (((y * 7 + i * 3 + (int) Math.floor(mt * 20)) % 5) - 2);
-                            px(c, Math.min(cx, nx), y, Math.abs(nx - cx) + 1, 1, col, 1);
-                            px(c, nx - 1, y, 3, 3, col, 0.5f);
-                            px(c, nx, y, 1, 3, Color.WHITE, 1);
-                            cx = nx;
-                        }
-                        light.glow(x0, gy - 2, 12, col, 0.9f);
-                    }
-                }
-                break;
-            }
-            case "beam": {
-                if (mt < 0.8f || mt >= 1.4f) break;
-                float u = Field.clamp((mt - 0.8f) / 0.12f, 0, 1);
-                float x1 = bx - 10;
-                float end = x1 - (x1 - (lo - 4)) * u;
-                float y = gy - 11 - pose.dy;
-                for (float x = end; x < x1; x += 14) light.glow(x, y, 15, col, 0.55f);
-                if ("zigzag".equals(def.shape)) {
-                    float yy = y;
-                    for (int x = Math.round(end); x < x1; x += 2) {
-                        float ny = y + (((x * 5 + (int) Math.floor(mt * 25)) % 5) - 2);
-                        px(c, x, Math.min(yy, ny), 2, Math.abs(ny - yy) + 1, col, 1);
-                        yy = ny;
-                    }
-                    softGlow(c, end, y, 6, col, 0.6f);
-                } else {
-                    int k = 0;
-                    for (int x = Math.round(end); x < x1; x += 4, k++) px(c, x, y - 1, Math.min(4, x1 - x), 3, f.fxColor(def, k), 1);
-                    px(c, end, y - 4, x1 - end, 9, col, 0.35f);
-                    px(c, end, y - 1, x1 - end, 3, Color.WHITE, 0.85f);
-                }
-                break;
-            }
-            case "wave": {
-                if (mt < 0.7f || mt >= 1.55f) break;
-                float u = Field.clamp((mt - 0.7f) / 0.7f, 0, 1);
-                float x1 = bx - 10;
-                float front = x1 - (x1 - (lo - 14)) * u;
-                float a = mt > 1.4f ? 1 - (mt - 1.4f) / 0.15f : 1;
-                for (int x = Math.round(front); x < x1; x++) {
-                    float d = x - front;
-                    int hgt = Math.max(2, Math.round((d < 14 ? 18 - d * 0.85f : 6) + (float) Math.sin((x + mt * 40) * 0.35f) * 1.5f));
-                    px(c, x, gy - hgt, 1, hgt, col, a * 0.85f);
-                    px(c, x, gy - hgt, 1, 2, Color.WHITE, a * 0.7f);
-                }
-                light.glow(front + 5, gy - 10, 20, col, 0.7f * a);
-                break;
-            }
-            case "cloud": {
-                if (mt < 0.6f || mt >= 1.8f) break;
-                float a = (mt < 0.85f ? (mt - 0.6f) / 0.25f : mt > 1.55f ? (1.8f - mt) / 0.25f : 1) * 0.6f;
-                for (int i = 0; i < 5; i++) {
-                    float x = lo + (hi - lo) * (i / 4f) + (float) Math.sin(mt * 3 + i) * 3;
-                    float y = gy - 20 + (i % 2) * 3;
-                    light.glow(x, y + 6, 16, col, a * 0.7f);
-                    px(c, x - 4, y - 1, 9, 3, col, a);
-                    px(c, x - 2, y - 3, 5, 7, col, a);
-                }
-                int span = Math.max(1, Math.round(hi - lo));
-                for (int j = 0; j < 10; j++) px(c, lo + ((j * 29) % span), gy - 16 + ((mt * 22 + j * 5) % 14), 1, 1, col, a + 0.3f);
-                break;
-            }
-            case "shock": {
-                if (mt > 0.5f && mt < 1.3f) {
-                    for (int k = 0; k < 7; k++) px(c, bx - 12 + k * 4, top, 1, gy - top - 6, col, 0.2f + 0.15f * (float) Math.sin(mt * 20 + k));
-                }
-                shockFront(c, bx, gy, lo, (mt - 0.9f) / 0.45f, col);
-                break;
-            }
-            case "pool": {
-                if (mt < 0.8f || mt >= 1.8f) break;
-                float u = Field.clamp((mt - 0.8f) / 0.25f, 0, 1);
-                float a = mt > 1.6f ? (1.8f - mt) / 0.2f : 1;
-                float w = (hi - lo + 8) * u;
-                float cx = (lo + hi) / 2;
-                for (int j = 0; j < 4; j++) light.glow(cx + ((j - 1.5f) * w) / 4, gy - 2, 14, col, 0.5f * a);
-                px(c, cx - w / 2, gy - 1, w, 2, col, a);
-                px(c, cx - w / 2 + 2, gy - 2, w - 4, 1, col, a * 0.7f);
-                int span = Math.max(1, Math.round(w));
-                for (int j = 0; j < 6; j++) {
-                    if ((((int) Math.floor(mt * 6)) + j) % 3 == 0) {
-                        px(c, cx - w / 2 + ((j * 31) % span), gy - 3 - ((((int) Math.floor(mt * 8)) + j) % 3), 1, 1, Color.WHITE, a);
-                    }
-                }
-                break;
-            }
-            case "slam": shockFront(c, bx, gy, lo, (mt - 1.0f) / 0.45f, col); break;
-            case "dash": shockFront(c, bx, gy, lo, (mt - 0.95f) / 0.4f, col); break;
-            default: break;
+        light.def = m.def;
+        for (int i = 0; i < m.def.hits.length; i++) {
+            Field.Hit h = m.def.hits[i];
+            BossFx.hit(light, h.kind, h.shape, h.x0(m), h.x1(m), H - 4, H - f.panel.h + 2, pl.bossX + pose.dx - 12, H - 26 - Math.min(20, pose.dy), t - m.sec, h.at, h.tele, i);
         }
         p.setAlpha(255);
     }

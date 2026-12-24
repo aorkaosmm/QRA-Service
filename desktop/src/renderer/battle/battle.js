@@ -15,8 +15,8 @@ import {
 import * as P from './places.js';
 import * as A from './activity.js';
 import { setSoundEnabled, sfx } from '../shared/sfx.js';
-import { bossAura, bossArea, BURST_AT } from './bossfx.js';
-import { BOSS_MOVE, BOSS_LAND, bossMoveAt, bossMotion, bossFace } from '../../core/boss-moves.js';
+import { bossAura, bossHit } from './bossfx.js';
+import { BOSS_MOVE, bossMoveAt, bossMotion, bossFace, hitSpan, hitsOnHero } from '../../core/boss-moves.js';
 import { AUTO_FIRST, PROJ_COLORS, ATTACKS, autoSkillOf, attackOf, elemGlow } from '../../core/skills.js';
 import * as FX from './skillfx.js';
 import * as SF from './stagefx.js';
@@ -3174,32 +3174,37 @@ function bossMoves(p, t) {
   const m = p.move;
   if (!m) return;
   const mt = t - m.sec;
-  const spec = m.kind === 'skill' ? BOSS_MOVE.skill : BOSS_MOVE.attack;
-  // 몸이 땅에 쿵 닿는 순간 (내려찍기 · 돌진 · 충격파 · 기둥 · 비 · 번개): 화면이 흔들리고 먼지가 인다
-  const land = m.fx ? BOSS_LAND[m.fx] : null;
-  if (land && !m.landed && mt >= land.at) {
-    m.landed = true;
+  // 발이 땅에 쿵 닿는 순간: 화면이 흔들리고 먼지가 인다
+  const land = m.def.land || [];
+  while (m.landN < land.length && mt >= land[m.landN]) {
+    m.landN += 1;
     const x = p.bossX + bossPose(p, t).dx;
-    game.shake = Math.max(game.shake, land.shake);
-    for (const dir of [-1, 1]) dustCloud(x + dir * 6, -dir, land.shake >= 5 ? 3 : 2);
+    game.shake = Math.max(game.shake, 4);
+    for (const dir of [-1, 1]) dustCloud(x + dir * 6, -dir, 3);
   }
-  if (!m.hitDone && mt >= spec.hit) {
-    m.hitDone = true;
-    partyHit(m, spec.pct);
-  }
-  if (mt >= spec.dur) p.move = null;
+  // 공격이 하나씩 터진다. 용사에게 닿는 것끼리 피해를 나눠 가진다
+  m.def.hits.forEach((hit, i) => {
+    if (m.done[i] || mt < hit[1]) return;
+    m.done[i] = true;
+    game.shake = Math.max(game.shake, m.kind === 'skill' ? 3 : 2);
+    if (m.onHero.includes(i)) partyHit(m, (m.kind === 'skill' ? BOSS_MOVE.skillPct : BOSS_MOVE.attackPct) / m.onHero.length, hitSpan(hit, m.lo, m.hi, m.heroX));
+  });
+  if (mt >= m.def.dur) p.move = null;
 }
 
 function startMove(p, m, sec) {
-  const def = m.kind === 'skill' && p.boss.skills ? p.boss.skills[m.idx] : null;
-  if (m.kind === 'skill' && !def) return;
-  // 돌진 거리는 시작할 때 정한다 (용사 바로 앞까지)
-  p.move = { kind: m.kind, idx: m.idx, sec, def, fx: def ? def.fx : null, reach: Math.max(0, p.bossX - (game.hero.x + 18)), hitDone: false, landed: false };
-  if (def) addLabel(`「${def.name}」`, p.bossX - 6, 46, def.color === 'rainbow' ? '#ffffff' : def.color, { life: 1.8 });
+  const def = p.boss.skills && p.boss.skills[m.kind === 'skill' ? m.idx : 2];
+  if (!def || !def.path) return;
+  // 자리는 시작할 때 정한다: 무대 왼쪽 끝(lo) ~ 보스 앞(hi), 용사가 선 곳, 용사까지 다가갈 거리
+  const heroX = game.hero.x;
+  const hi = p.bossX - 16;
+  const lo = Math.min(hi - 60, Math.max(game.panel ? game.panel.x0 + 4 : 4, Math.min(heroX, ...game.allies.map((a) => a.x)) - 60));
+  p.move = { kind: m.kind, idx: m.idx, sec, def, reach: Math.max(0, p.bossX - (heroX + 18)), heroX, lo, hi, onHero: hitsOnHero(def.hits, lo, hi, heroX), done: [], landN: 0 };
+  if (def.name) addLabel(`「${def.name}」`, p.bossX - 6, 46, def.color === 'rainbow' ? '#ffffff' : def.color, { life: 1.8 });
 }
 
 /** 보스 공격이 닿는다: 용사 체력이 조금 깎이고(최대의 30% 아래로는 막아 냄) 파티원도 번쩍 */
-function partyHit(m, pct) {
+function partyHit(m, pct, [x0, x1]) {
   const h = game.hero;
   const color = m.def ? fxColor(m.def) : '#ffffff';
   const skill = m.kind === 'skill';
@@ -3216,6 +3221,7 @@ function partyHit(m, pct) {
   h.hitFlash = 0.12;
   if (h.state !== 'attack') h.x -= 2;
   for (const a of game.allies) {
+    if (a.x < x0 - 4 || a.x > x1 + 4) continue;
     a.hit = 0.15;
     if (skill) burst(a.x, 10, color, 4, { speed: 40, up: 50, life: 0.35 });
   }
@@ -3408,7 +3414,8 @@ function drawPlaceActors() {
     const pose = bossPose(p, ft);
     // 그림은 오른쪽을 본다: 용사 쪽(왼쪽)을 보게 뒤집는다
     const face = bossFace(game.hero.x, p.bossX + pose.dx);
-    const spr = bossSprite(p.boss.color, { crown: p.boss.crown, horns: p.boss.horns, art: p.boss.art, frame: pose.frame, tick: Math.floor(t * 10), flip: face < 0 });
+    const spr = bossSprite(p.boss.color, { crown: p.boss.crown, horns: p.boss.horns, art: p.boss.art, frame: pose.frame === 'hide' ? 'idle' : pose.frame, tick: Math.floor(t * 10), flip: face < 0 });
+    const ghost = pose.frame === 'hide' ? 0.15 : 1; // 그림자로 숨은 동안
     const bh = Math.min(36, (r.h - 10));
     const k = bh / 18;
     const wide = Math.round(spr.width * k);
@@ -3421,7 +3428,7 @@ function drawPlaceActors() {
     const ay = y + size / 2 + (p.boss.art ? 0 : 5);
     const aw = p.boss.art ? 46 : 30;
     if (au) bossAura(LIGHT, ax, ay, H - 4, aw, t, au[0], au[1], au[2], false);
-    ctx.globalAlpha = p.dead ? Math.max(0, 1 - p.deadT / 0.8) : 1;
+    ctx.globalAlpha = p.dead ? Math.max(0, 1 - p.deadT / 0.8) : ghost;
     ctx.drawImage(p.hurt > 0.06 ? silhouette(spr) : spr, x, y, wide, size);
     ctx.globalAlpha = 1;
     if (au) bossAura(LIGHT, ax, ay, H - 4, aw, t, au[0], au[1], au[2], true);
@@ -3436,17 +3443,6 @@ function px(x, y, w, h, color, a = 1) {
   ctx.globalAlpha = Math.min(1, a);
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
-  ctx.globalAlpha = 1;
-}
-
-function softGlow(x, y, r, color, a) {
-  if (a <= 0) return;
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = Math.min(1, a);
-  ctx.fillStyle = g;
-  ctx.fillRect(x - r, y - r, r * 2, r * 2);
   ctx.globalAlpha = 1;
 }
 
@@ -3467,210 +3463,18 @@ const LIGHT = {
   },
 };
 
-/** 땅을 타고 왼쪽으로 밀려가는 충격파 (u = 0~1) */
-function shockFront(bx, gy, lo, u, c) {
-  if (u <= 0 || u >= 1) return;
-  const front = bx - 8 - (bx - 8 - (lo - 10)) * u;
-  const a = 1 - u * 0.7;
-  LIGHT.glow(front, gy - 6, 14, c, a * 0.8);
-  for (let j = 0; j < 18; j++) px(front + Math.round(j * j * 0.05), gy - 1 - j, 3, 1, j % 5 ? c : '#ffffff', a * (1 - j / 20));
-  px(front, gy - 1, bx - 8 - front, 1, c, a * 0.5);
-}
-
-function rainDrop(shape, x, y, c) {
-  switch (shape) {
-    case 'snow': px(x, y, 1, 1, '#ffffff'); px(x - 1, y + 1, 3, 1, c, 0.7); px(x, y + 2, 1, 1, '#ffffff', 0.8); break;
-    case 'blade': px(x, y - 5, 1, 5, '#eef3fa'); px(x - 1, y - 6, 3, 1, '#8a5a33'); px(x, y - 7, 1, 1, '#ffd447'); break;
-    case 'coin': px(x - 1, y - 1, 3, 3, '#ffd447'); px(x, y, 1, 1, '#fff3a8'); px(x - 1, y + 1, 3, 1, '#c28a14'); break;
-    case 'star': px(x - 1, y, 3, 1, c); px(x, y - 1, 1, 3, c); px(x, y - 5, 1, 3, c, 0.35); break;
-    default: px(x, y - 2, 1, 3, c); px(x, y - 3, 1, 1, c, 0.5);
-  }
-}
-
-function pillarShape(shape, x, gy, hgt, c, mt) {
-  if (shape === 'spike') {
-    for (let j = 0; j < hgt; j++) {
-      const w = Math.max(1, Math.round(5 * (1 - j / (hgt + 1))));
-      px(x - Math.floor(w / 2), gy - 1 - j, w, 1, c);
-    }
-    px(x, gy - hgt + 2, 1, Math.max(1, hgt - 4), '#ffffff', 0.45);
-  } else if (shape === 'flame') {
-    px(x - 2, gy - hgt, 5, hgt, c);
-    px(x - 1, gy - hgt + 2, 3, Math.max(1, hgt - 2), '#ffd447');
-    px(x - 1 + (Math.floor(mt * 20) % 2), gy - hgt - 2, 2, 2, '#ffd447');
-    softGlow(x, gy - hgt / 2, 8, c, 0.4);
-  } else if (shape === 'tentacle') {
-    for (let j = 0; j < hgt; j++) {
-      const xo = Math.round(Math.sin(j * 0.45 + mt * 14) * 1.5);
-      const w = j > hgt - 3 ? 1 : 3;
-      px(x - Math.floor(w / 2) + xo, gy - 1 - j, w, 1, c);
-    }
-  } else if (shape === 'hand') {
-    px(x - 1, gy - hgt, 3, hgt, c);
-    px(x - 3, gy - hgt, 7, 2, c);
-    for (const [fx, fh] of [[-3, 3], [-1, 4], [1, 4], [3, 3]]) px(x + fx, gy - hgt - fh, 1, fh, c);
-    px(x, gy - hgt + 3, 1, 1, '#ff4d6d');
-  } else {
-    px(x - 2, gy - hgt, 5, hgt, c);
-  }
-}
-
-/** 보스 스킬 효과 (용사 · 파티원 앞에) */
+/** 보스 공격의 예고 · 폭발 (용사 · 파티원 앞에). 자리와 순서는 보스마다 다르다 (core/boss-moves.js) */
 function drawBossFx() {
   const p = game.place;
-  if (game.scene !== 'dungeon' || !p || !p.boss || !p.move || p.move.kind !== 'skill' || !game.panel) return;
+  if (game.scene !== 'dungeon' || !p || !p.boss || !p.move || !game.panel) return;
   const t = (Date.now() - p.startAt) / 1000;
   const m = p.move;
-  const def = m.def;
-  const mt = t - m.sec;
-  const c = fxColor(def);
-  const gy = H - 4;
-  const top = H - game.panel.h + 2;
   const pose = bossPose(p, t);
-  const bx = p.bossX + pose.dx;
-  const xs = [game.hero.x, ...game.allies.map((a) => a.x)];
-  // 범위: 파티가 선 자리를 넉넉히 덮는다 (보스 몸 앞까지)
-  const lo = Math.min(...xs) - 20;
-  const hi = Math.max(lo + 44, Math.min(bx - 20, Math.max(...xs) + 14));
-  const spots = Array.from({ length: 6 }, (_, i) => lo + 4 + ((hi - lo - 8) * i) / 5);
-  bossArea(LIGHT, lo, hi, bx, gy - 18 - pose.dy, gy, top, mt, BURST_AT[def.fx] || 1, (i) => fxColor(def, i));
-  switch (def.fx) {
-    case 'orb': {
-      const n = def.big ? 1 : 6;
-      for (let i = 0; i < n; i++) {
-        const u = (mt - 0.7 - i * 0.04) / 0.4;
-        if (u < 0 || u >= 1) continue;
-        const tx = def.big ? (lo + hi) / 2 : spots[(i * 5) % 6];
-        const x = bx - 9 + (tx - (bx - 9)) * u;
-        const y = gy - 10 + 2 * u - Math.sin(u * Math.PI) * 16;
-        if (def.shape === 'spear') {
-          LIGHT.glow(x, y, 8, c, 0.7);
-          px(x - 4, y - 1, 9, 2, c);
-          px(x - 6, y, 3, 1, '#ffffff');
-          px(x + 3, y - 1, 2, 3, c, 0.6);
-        } else {
-          const r = def.big ? 6 : 3;
-          LIGHT.glow(x, y, r * 3.5, c, 0.9);
-          LIGHT.glow(x + r * 2, y - 1, r * 2, c, 0.5);
-          px(x - r, y - r, r * 2, r * 2, c);
-          px(x - r / 2, y - r / 2, r, r, '#ffffff', 0.8);
-        }
-      }
-      break;
-    }
-    case 'rain': {
-      if (mt > 0.3 && mt < 1.3) px(lo - 6, top, hi - lo + 12, 2, c, 0.3);
-      for (let i = 0; i < 30; i++) {
-        const u = (mt - 0.7 - ((i * 7) % 10) * 0.035) / 0.38;
-        if (u < 0 || u > 1) continue;
-        if (i % 3 === 0) LIGHT.glow(lo + (((i * 53) % 97) / 97) * (hi - lo), top + (gy - top) * u, 7, c, 0.6);
-        rainDrop(def.shape, Math.round(lo + (((i * 53) % 97) / 97) * (hi - lo)), top + (gy - top) * u, c);
-      }
-      break;
-    }
-    case 'pillar': {
-      const rise = mt < 0.85 ? 0 : mt < 1.0 ? (mt - 0.85) / 0.15 : mt < 1.35 ? 1 : mt < 1.5 ? 1 - (mt - 1.35) / 0.15 : 0;
-      for (const x0 of spots) {
-        const x = Math.round(x0);
-        if (mt > 0.35 && mt < 0.9 && Math.floor(mt * 12) % 2) px(x - 4, gy - 1, 9, 1, c);
-        const hgt = Math.round(30 * rise);
-        if (hgt > 0) LIGHT.glow(x, gy - hgt / 2, 13, c, 0.55 * rise);
-        if (hgt > 0) pillarShape(def.shape, x, gy, hgt, c, mt);
-      }
-      break;
-    }
-    case 'bolt': {
-      if (mt > 0.2 && mt < 1.4) px(lo - 4, top, hi - lo + 8, 3, '#2a2a40', 0.75);
-      if (mt >= 0.95 && mt < 1.3 && Math.floor(mt * 30) % 3 !== 2) {
-        spots.forEach((xx, i) => {
-          const x0 = Math.round(xx);
-          LIGHT.glow(x0, (top + gy) / 2, 12, c, 0.35);
-          let cx = x0;
-          for (let y = top + 3; y < gy; y += 3) {
-            const nx = x0 + (((y * 7 + i * 3 + Math.floor(mt * 20)) % 5) - 2);
-            px(Math.min(cx, nx), y, Math.abs(nx - cx) + 1, 1, c);
-            px(nx - 1, y, 3, 3, c, 0.5);
-            px(nx, y, 1, 3, '#ffffff');
-            cx = nx;
-          }
-          LIGHT.glow(x0, gy - 2, 12, c, 0.9);
-        });
-      }
-      break;
-    }
-    case 'beam': {
-      if (mt < 0.8 || mt >= 1.4) break;
-      const u = clamp((mt - 0.8) / 0.12, 0, 1);
-      const x1 = bx - 10;
-      const end = x1 - (x1 - (lo - 4)) * u;
-      const y = gy - 11 - pose.dy;
-      for (let x = end; x < x1; x += 14) LIGHT.glow(x, y, 15, c, 0.55);
-      if (def.shape === 'zigzag') {
-        let yy = y;
-        for (let x = Math.round(end); x < x1; x += 2) {
-          const ny = y + (((x * 5 + Math.floor(mt * 25)) % 5) - 2);
-          px(x, Math.min(yy, ny), 2, Math.abs(ny - yy) + 1, c);
-          yy = ny;
-        }
-        softGlow(end, y, 6, c, 0.6);
-      } else {
-        for (let x = Math.round(end), k = 0; x < x1; x += 4, k++) px(x, y - 1, Math.min(4, x1 - x), 3, fxColor(def, k));
-        px(end, y - 4, x1 - end, 9, c, 0.35);
-        px(end, y - 1, x1 - end, 3, '#ffffff', 0.85);
-      }
-      break;
-    }
-    case 'wave': {
-      if (mt < 0.7 || mt >= 1.55) break;
-      const u = clamp((mt - 0.7) / 0.7, 0, 1);
-      const x1 = bx - 10;
-      const front = x1 - (x1 - (lo - 14)) * u;
-      const a = mt > 1.4 ? 1 - (mt - 1.4) / 0.15 : 1;
-      for (let x = Math.round(front); x < x1; x++) {
-        const d = x - front;
-        const hgt = Math.max(2, Math.round((d < 14 ? 18 - d * 0.85 : 6) + Math.sin((x + mt * 40) * 0.35) * 1.5));
-        px(x, gy - hgt, 1, hgt, c, a * 0.85);
-        px(x, gy - hgt, 1, 2, '#ffffff', a * 0.7);
-      }
-      LIGHT.glow(front + 5, gy - 10, 20, c, 0.7 * a);
-      break;
-    }
-    case 'cloud': {
-      if (mt < 0.6 || mt >= 1.8) break;
-      const a = (mt < 0.85 ? (mt - 0.6) / 0.25 : mt > 1.55 ? (1.8 - mt) / 0.25 : 1) * 0.6;
-      for (let i = 0; i < 5; i++) {
-        const x = lo + (hi - lo) * (i / 4) + Math.sin(mt * 3 + i) * 3;
-        const y = gy - 20 + (i % 2) * 3;
-        LIGHT.glow(x, y + 6, 16, c, a * 0.7);
-        px(x - 4, y - 1, 9, 3, c, a);
-        px(x - 2, y - 3, 5, 7, c, a);
-      }
-      for (let j = 0; j < 10; j++) px(lo + ((j * 29) % Math.max(1, Math.round(hi - lo))), gy - 16 + ((mt * 22 + j * 5) % 14), 1, 1, c, a + 0.3);
-      break;
-    }
-    case 'shock': {
-      if (mt > 0.5 && mt < 1.3) for (let k = 0; k < 7; k++) px(bx - 12 + k * 4, top, 1, gy - top - 6, c, 0.2 + 0.15 * Math.sin(mt * 20 + k));
-      shockFront(bx, gy, lo, (mt - 0.9) / 0.45, c);
-      break;
-    }
-    case 'pool': {
-      if (mt < 0.8 || mt >= 1.8) break;
-      const u = clamp((mt - 0.8) / 0.25, 0, 1);
-      const a = mt > 1.6 ? (1.8 - mt) / 0.2 : 1;
-      const w = (hi - lo + 8) * u;
-      const cx = (lo + hi) / 2;
-      for (let j = 0; j < 4; j++) LIGHT.glow(cx + ((j - 1.5) * w) / 4, gy - 2, 14, c, 0.5 * a);
-      px(cx - w / 2, gy - 1, w, 2, c, a);
-      px(cx - w / 2 + 2, gy - 2, w - 4, 1, c, a * 0.7);
-      for (let j = 0; j < 6; j++) {
-        if ((Math.floor(mt * 6) + j) % 3 === 0) px(cx - w / 2 + ((j * 31) % Math.max(1, Math.round(w))), gy - 3 - ((Math.floor(mt * 8) + j) % 3), 1, 1, '#ffffff', a);
-      }
-      break;
-    }
-    case 'slam': shockFront(bx, gy, lo, (mt - 1.0) / 0.45, c); break;
-    case 'dash': shockFront(bx, gy, lo, (mt - 0.95) / 0.4, c); break;
-    default:
-  }
+  const g = { ...LIGHT, tint: (i) => fxColor(m.def, i) };
+  m.def.hits.forEach((hit, i) => {
+    const [x0, x1] = hitSpan(hit, m.lo, m.hi, m.heroX);
+    bossHit(g, hit[0], hit[5], x0, x1, H - 4, H - game.panel.h + 2, p.bossX + pose.dx - 12, H - 26 - Math.min(20, pose.dy), t - m.sec, hit[1], hit[4], i);
+  });
 }
 
 function drawPlaceFront() {

@@ -4,7 +4,7 @@ import { RAID, GEMS, DAY_DUNGEON, fieldBossOn, bossLook } from '../../core/const
 import { fieldBossWindow, memberFight, fightCasts, raidBoss, dayDungeonFor, dungeonDrops } from '../../core/adventure.js';
 import { botKit } from '../../core/skills.js';
 import { combatPower, powerBand } from '../../core/progression.js';
-import { bossSkills } from '../../core/boss-moves.js';
+import { bossPatterns } from '../../core/boss-moves.js';
 import { fieldBossRoomFor, partyMembers } from '../../core/engine.js';
 import { dayKey, timeToMinutes } from '../../core/dates.js';
 import { dailiesForDay, isDailyDone, timedItemsForDay } from '../../core/selectors.js';
@@ -56,7 +56,7 @@ export function buildPlace(s, a) {
     const fights = members.map((m) => memberFight(`${seed}|${m.id}`, m, RAID.durationSec));
     return {
       kind: 'raid', key: a.key, name: `레이드 ${ses.tier}단계`, gate: 'fort', theme: { ...(RAID_THEMES[boss.color] || RAID_THEMES.green), accent: '#ff9f43' },
-      boss: { name: boss.name, ...bossLook(boss), skills: bossSkills(boss.tier) }, hp: boss.hp, T: RAID.durationSec,
+      boss: { name: boss.name, ...bossLook(boss), skills: bossPatterns(boss.tier) }, hp: boss.hp, T: RAID.durationSec,
       startAt: ses.fightAt || ses.startedAt, fromSec: 0, arriveAt: ses.fightAt || ses.startedAt,
       series: fights.map((f) => f.series),
       casts: fightCasts(fights),
@@ -70,7 +70,7 @@ export function buildPlace(s, a) {
   const fights = room.members.map((m) => memberFight(`${room.seed}|${m.id}`, m, room.durationSec, m.isMe ? fb.enteredSec : 0));
   return {
     kind: 'fieldBoss', key: a.key, name: '필드 보스 맵', gate: 'arena', theme: { ...FIELD_BOSS_THEME, accent: '#ffd447' },
-    boss: { name: boss.name, ...bossLook(boss), skills: bossSkills(boss.id) }, hp: room.hp, T: room.durationSec,
+    boss: { name: boss.name, ...bossLook(boss), skills: bossPatterns(boss.id) }, hp: room.hp, T: room.durationSec,
     startAt: w.openAt, fromSec: fb.enteredSec, arriveAt: w.openAt + fb.enteredSec * 1000,
     series: fights.map((f) => f.series),
     casts: fightCasts(fights),
