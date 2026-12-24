@@ -1287,7 +1287,7 @@ function autoLogic(dt) {
   autos.forEach((a, i) => {
     h.autoT[i] -= dt;
     if (h.autoT[i] > 0) return;
-    if (moving && FX.movesHero(a.mech)) { h.autoT[i] = 0.1; return; }
+    if (moving) { h.autoT[i] = 0.1; return; }
     const near = targetsNear(h.x, a.reach);
     if (!near.length) { h.autoT[i] = 0; return; }
     castAuto(a, near);
@@ -1295,7 +1295,7 @@ function autoLogic(dt) {
   });
   for (const e of game.echo) {
     if (e.done || game.time < e.at) continue;
-    if (h.mvLock > 0 && !h.mvHold && FX.movesHero(e.a.mech)) { e.at = game.time + 0.1; continue; }
+    if (h.mvLock > 0 && !h.mvHold) { e.at = game.time + 0.1; continue; }
     e.done = true;
     const near = targetsNear(h.x, e.a.reach);
     if (near.length) castAuto(e.a, near, true);
@@ -3275,7 +3275,7 @@ function bossCasts(p, t) {
     const a = c.job ? autoSkillOf(c.job) : null;
     if (!who || !a) continue;
     // 돌진 · 도약 중인 사람은 다음 돌진 · 도약을 건너뛴다 (피해 숫자는 그대로)
-    const busy = who.mvLock > 0 && !who.mvHold && FX.movesHero(a.mech);
+    const busy = who.mvLock > 0 && !who.mvHold;
     const bxNow = bossNow(p).x;
     const f = FX.castFx(a, { x: who.x, dir: 1, tx: bxNow - 6, near: [bxNow - 6], hand: 11, boss: true });
     f.owner = who;

@@ -1406,8 +1406,8 @@ public class NativeTest {
         java.util.Set<String> mechs = new java.util.HashSet<>();
         for (int i = 0; i < autos.length(); i++) {
             SkillFx.Auto a = SkillFx.Auto.parse(autos.getJSONObject(i));
-            assertTrue(a.job + " 메커니즘 " + a.mech, a.legend != null || SkillFx.hasMech(a.mech));
-            mechs.add(a.legend != null ? "job-" + a.job : a.mech);
+            assertNotNull(a.job + " 동작표", a.legend);
+            mechs.add(autos.getJSONObject(i).getJSONObject("seq").toString());
             // 필드처럼: 닿는 거리 안에 적 둘이 있을 때 시전 (적은 용사 쪽으로 걸어오고, 돌진하면 용사가 따라 움직인다)
             final float t0 = 100 + Math.min(a.reach * 0.6f, 40);
             for (boolean boss : new boolean[]{false, true}) {
@@ -1433,7 +1433,7 @@ public class NativeTest {
                 assertTrue(what + ": 피해", w.hits > 0);
                 assertTrue(what + ": 그림", g.px > 10);
                 assertTrue(what + ": 광원", g.glow > 0);
-                if (SkillFx.movesHero(a.mech)) assertTrue(what + ": 용사가 움직인다 (" + moved + ")", moved >= 1);
+                assertTrue(what + ": 용사가 움직인다 (" + moved + ")", moved >= 1);
             }
         }
         assertEquals("스킬마다 다른 동작 84가지", 84, mechs.size());
@@ -1511,7 +1511,8 @@ public class NativeTest {
         run(f, 200);
         save(render(f, FieldRenderer.STRIP, 1080, 294), "field-auto-skill.png");
         // 연속 시전 100%: 잠시 뒤 한 번 더 (×2)
-        assertTrue(runUntil(f, 800, () -> {
+        // (앞 동작이 끝난 뒤에)
+        assertTrue(runUntil(f, 3000, () -> {
             for (Field.Lbl l : f.labels) if (l.text.endsWith("×2")) return true;
             return false;
         }));
@@ -1530,7 +1531,6 @@ public class NativeTest {
     @Test
     public void warriorDashMovesTheHeroIntoTheMonster() throws Exception {
         JSONObject auto = autoOf("warrior");
-        assertEquals("돌진 메커니즘", "dash", auto.getString("mech"));
         Field f = Field.get(ctx);
         f.setup(setupWith("{\"autos\":[" + auto + "]}"));
         f.advance(up);

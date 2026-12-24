@@ -399,26 +399,6 @@ export const SKILL_ART = {
       '..oo...oo......',
     ],
   }, 5),
-  snowman: art({ w: '#ffffff', W: '#c8dcec', n: '#ff8a3d', e: INK, h: '#3a3f55', H: '#5a6078', r: '#d8402a', b: '#7a5232' }, {
-    idle: [
-      '....ooooo....',
-      '....ohhho....',
-      '....ohHho....',
-      '...ooooooo...',
-      '...owwwwwo...',
-      '...owewewo...',
-      '...owwwnnn...',
-      '...orrrrro...',
-      '.b.owrwwwo.b.',
-      '..bowwwwwob..',
-      '..owwwwwwwo..',
-      '.owwwwwwwwwo.',
-      '.owwwwwwwwWo.',
-      '.oWwwwwwwWWo.',
-      '..oWWWWWWWo..',
-      '...ooooooo...',
-    ],
-  }),
   frog: art({ g: '#5ed65e', G: '#2e9a3e', l: '#c8f5a0', e: '#ffffff', p: '#ff6d8a' }, {
     f0: [
       '..oo..oo..',

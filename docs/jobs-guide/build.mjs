@@ -9,7 +9,7 @@ const out = process.argv[2];
 if (!out) throw new Error('usage: node build.mjs <out.html>');
 const imp = (p) => import(new URL(`../../desktop/${p}`, import.meta.url).href);
 const { JOBS, CLASS_IDS, FOCUS_LABELS, WEAPON_LABELS } = await imp('src/core/jobs.js');
-const { ATTACKS, TIER_AUTO, MECHS, autoSkillOf, passiveOf, autoDesc, passiveDesc } = await imp('src/core/skills.js');
+const { ATTACKS, TIER_AUTO, autoSkillOf, passiveOf, autoDesc, passiveDesc } = await imp('src/core/skills.js');
 const { jobLook, jobTitle, jobTitleColor } = await imp('src/shared/job-looks.js');
 
 const pct = (v) => Math.round(v * 1000) / 10;
@@ -29,7 +29,6 @@ const jobs = Object.values(JOBS).map((j) => {
 // 스킬은 직업마다 다른 메커니즘 하나씩 (색 · 개수만 바꾼 스킬 없음)
 const mechs = new Set(jobs.map((j) => j.auto.mech));
 if (mechs.size !== jobs.length) throw new Error(`메커니즘이 겹쳐요: 직업 ${jobs.length} · 메커니즘 ${mechs.size}`);
-for (const m of mechs) if (!MECHS[m] && !m.startsWith('job-')) throw new Error(`skills.js MECHS 에 없는 메커니즘: ${m}`);
 
 const classes = CLASS_IDS.map((id) => ({ id, name: JOBS[id].name, weapon: JOBS[id].weapon, weaponLabel: WEAPON_LABELS[JOBS[id].weapon], color: JOBS[id].color, desc: JOBS[id].desc, attack: ATTACKS[JOBS[id].weapon] }));
 const data = { jobs, classes, tierAuto: TIER_AUTO, mechCount: mechs.size };

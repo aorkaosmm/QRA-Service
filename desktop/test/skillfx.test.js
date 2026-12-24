@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { autoSkillOf, MECHS } from '../src/core/skills.js';
+import { autoSkillOf } from '../src/core/skills.js';
 import { JOBS } from '../src/core/jobs.js';
 import { SKILL_ART } from '../src/shared/skill-art.js';
 import * as FX from '../src/renderer/battle/skillfx.js';
@@ -109,14 +109,10 @@ function run(a, boss, opts) {
   return { w, g, fx, frames, mvs, t0 };
 }
 
-test('84개 직업 스킬은 모두 다른 메커니즘 (색 · 개수만 다른 스킬 없음)', () => {
+test('84개 직업 스킬은 모두 다른 동작표 (색 · 개수만 다른 스킬 없음)', () => {
   assert.equal(autos.length, 84);
-  const low = autos.filter((a) => a.tier < 3);
-  assert.deepEqual(low.map((a) => a.mech).sort(), Object.keys(MECHS).sort(), '1차 · 2차는 메커니즘을 하나씩 모두 쓴다');
-  for (const m of Object.keys(MECHS)) assert.ok(FX.hasMech(m), `${m} 움직임 구현`);
-  const top = autos.filter((a) => a.tier === 3);
-  assert.equal(top.length, 64);
-  assert.equal(new Set(top.map((a) => JSON.stringify([a.seq.d, a.seq.m]))).size, 64, '3차는 저마다 다른 동작표');
+  assert.ok(autos.every((a) => a.mech === 'legend' && a.seq));
+  assert.equal(new Set(autos.map((a) => JSON.stringify([a.seq.d, a.seq.m]))).size, 84);
   assert.equal(new Set(autos.map((a) => a.name)).size, 84, '이름도 모두 다르다');
 });
 
@@ -139,44 +135,30 @@ for (const a of autos) {
   });
 }
 
-test('소환 스킬은 이름에 맞는 그림을 그린다', () => {
-  const want = { turret: 'turret', skeletons: 'skel', trap: 'trap' };
-  for (const [mech, art] of Object.entries(want)) {
-    const a = autos.find((x) => x.mech === mech);
-    const { g } = run(a, false);
-    assert.ok(g.sprites.has(art), `${mech} → ${art} 그림 (그린 것: ${[...g.sprites].join(',')})`);
+test('이름에 맞는 그림이 나온다 (포탑 · 해골 · 덫 · 드론)', () => {
+  for (const [job, art] of [['mechanic', 'turret'], ['mechanic', 'drone'], ['necromancer', 'skel'], ['trapper', 'trap']]) {
+    const { g } = run(autos.find((x) => x.job === job), false);
+    assert.ok(g.sprites.has(art), `${job} → ${art} (그린 것: ${[...g.sprites].join(',')})`);
   }
 });
 
-test('전사 돌진류는 용사가 직접 움직인다 (보스전에서는 제자리로 돌아온다)', () => {
-  for (const mech of ['dash', 'rush', 'spin']) {
-    const a = autos.find((x) => x.mech === mech);
-    const { mvs, t0 } = run(a, false);
-    assert.ok(mvs.length > 5, `${mech}: 용사 움직임`);
-    const far = Math.max(...mvs.map((m) => Math.abs(m.x - 100)));
-    assert.ok(far >= 12, `${mech}: ${far.toFixed(1)}도트 움직임`);
-    assert.ok(mvs.some((m) => Math.abs(m.x - t0) < 26), `${mech}: 적 곁까지`);
-    const b = run(a, true);
-    assert.ok(b.mvs.length > 5, `${mech} 보스전 움직임`);
-    assert.ok(Math.abs(b.mvs[b.mvs.length - 1].x - 100) < 3, `${mech}: 보스전은 제자리로 (${b.mvs[b.mvs.length - 1].x.toFixed(1)})`);
+test('1차 → 2차 → 3차로 갈수록 크고 길고 화려하다', () => {
+  const mean = (t, f) => { const l = autos.filter((a) => a.tier === t); return l.reduce((n, a) => n + f(a), 0) / l.length; };
+  for (const f of [(a) => a.scale, (a) => a.vol, (a) => a.seq.T, (a) => run(a, false).g.pxCount]) {
+    const v = [1, 2, 3].map((t) => mean(t, f));
+    assert.ok(v[0] < v[1] && v[1] < v[2], v.map((x) => x.toFixed(2)).join(' < '));
   }
-  // 돌진: 적을 지나쳐 뒤로 (시작 10도트 안에 적에게 닿는다)
-  const dash = run(autos.find((x) => x.mech === 'dash'), false);
-  assert.ok(dash.mvs.some((m) => m.x > dash.t0 + 6), '적을 꿰뚫고 지나간다');
+  // 자주 나오는 기본기는 짧게
+  assert.ok(autos.filter((a) => a.tier === 1).every((a) => a.seq.T <= 1.7));
+  assert.ok(autos.filter((a) => a.tier === 2).every((a) => a.seq.T <= 2.2));
+  assert.ok(run(autos.find((a) => a.job === 'paladin'), false).w.healed > 0, '팔라딘은 회복도');
 });
 
-test('메커니즘마다 고유 효과: 상태 이상 · 끌어당김 · 벽 · 미끼 · 회복', () => {
-  const st = (mech) => run(autos.find((x) => x.mech === mech), false).w;
-  assert.ok(st('rush').statuses.has('stun'));
-  assert.ok(st('pillar').healed > 0);
-  const expect = { trap: 'root', nova: 'slow', fireball: 'burn', chain: 'stun' };
-  for (const [mech, k] of Object.entries(expect)) assert.ok(st(mech).statuses.has(k), `${mech} → ${k}`);
-});
-
-/* ───────────── 3차 직업 스킬: 전설 무기급 공격 스킬 (job-moves.js) ───────────── */
-test('3차 스킬은 모두 직접 공격하는 스킬이다 (변이 · 미끼 · 결계 · 강화 없음)', () => {
+/* ───────────── 동작표 점검 (job-moves.js) ───────────── */
+test('직업 스킬은 모두 직접 공격하는 스킬이다 (변이 · 미끼 · 결계 · 강화 없음)', () => {
   const ATTACK_FX = new Set(['burn', 'bleed', 'poison', 'stun', 'slow', 'freeze', 'vuln']);
-  for (const a of autos.filter((x) => x.tier === 3)) {
+  for (const a of autos) {
+    const top = a.tier === 3;
     const h = a.seq.h;
     const tag = `${a.job} 「${a.name}」`;
     assert.ok(h.length >= 3, `${tag}: 여러 번 때린다 (${h.length})`);
@@ -184,8 +166,8 @@ test('3차 스킬은 모두 직접 공격하는 스킬이다 (변이 · 미끼 �
     assert.equal(h.at(-1)[0], 'theme', `${tag}: 마지막이 가장 크게 터진다`);
     assert.ok(h.at(-1)[6] >= 0.3, `${tag}: 마무리 몫`);
     assert.ok(ATTACK_FX.has(a.fx[0]), `${tag}: ${a.fx[0]}`);
-    assert.ok(a.scale >= 1.5 && a.vol === 3, `${tag}: 전설 무기의 가장 큰 단계`);
-    assert.ok(a.seq.T > 1.8 && a.seq.T < 4, `${tag}: ${a.seq.T}초`);
+    assert.ok(!top || (a.scale >= 1.5 && a.vol === 3), `${tag}: 전설 무기의 가장 큰 단계`);
+    assert.ok(!top || (a.seq.T > 1.8 && a.seq.T < 4), `${tag}: ${a.seq.T}초`);
     for (const d of a.seq.d) {
       assert.ok(FX.LEGEND_DRAWS.includes(d[0]), `${tag}: ${d[0]}`);
       assert.ok(d.slice(2).every(Number.isFinite), `${tag}: ${JSON.stringify(d)}`);
@@ -199,9 +181,9 @@ test('3차 스킬은 모두 직접 공격하는 스킬이다 (변이 · 미끼 �
     for (let i = 1; i < a.seq.m.length; i++) assert.ok(a.seq.m[i][2] === a.seq.m[i - 1][3] && a.seq.m[i][3] > a.seq.m[i][2], `${tag}: 길이 이어진다`);
     for (const boss of [false, true]) {
       const { mvs, w, g } = run(a, boss);
-      assert.ok(Math.max(...mvs.map((m) => Math.max(Math.abs(m.x - 100), m.y))) > 15, `${tag}: 용사가 움직인다`);
+      assert.ok(Math.max(...mvs.map((m) => Math.max(Math.abs(m.x - 100), m.y))) > (top ? 15 : 8), `${tag}: 용사가 움직인다`);
       assert.ok(w.hits >= h.length * 0.8, `${tag}: ${w.hits}/${h.length} 맞음`);
-      assert.ok(g.pxCount > 200 && g.glowCount > 60, `${tag}: 화려함 ${g.pxCount} · ${g.glowCount}`);
+      assert.ok(g.pxCount > (top ? 200 : 100) && g.glowCount > 40, `${tag}: 화려함 ${g.pxCount} · ${g.glowCount}`);
       if (boss) assert.ok(Math.abs(mvs.at(-1).x - 100) < 14, `${tag}: 보스전은 제자리로`);
     }
   }

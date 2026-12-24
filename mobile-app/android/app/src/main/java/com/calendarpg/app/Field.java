@@ -1909,7 +1909,7 @@ final class Field {
             SkillFx.Auto a = autos.get(i);
             h.autoT[i] -= dt;
             if (h.autoT[i] > 0) continue;
-            if (moving && SkillFx.movesHero(a.mech)) { h.autoT[i] = 0.1f; continue; }
+            if (moving) { h.autoT[i] = 0.1f; continue; }
             float[] near = targetsNear(h.x, a.reach);
             if (near.length == 0) { h.autoT[i] = 0; continue; }
             castAuto(a, near, false);
@@ -1917,7 +1917,7 @@ final class Field {
         }
         for (Echo e : new ArrayList<>(echo)) {
             if (e.done || time < e.at) continue;
-            if (h.mvLock > 0 && !h.mvHold && SkillFx.movesHero(e.a.mech)) { e.at = time + 0.1f; continue; }
+            if (h.mvLock > 0 && !h.mvHold) { e.at = time + 0.1f; continue; }
             e.done = true;
             float[] near = targetsNear(h.x, e.a.reach);
             if (near.length > 0) castAuto(e.a, near, true);
@@ -3463,7 +3463,7 @@ final class Field {
             Ally ally = c.who == 0 ? null : allies.get(c.who - 1);
             Mover who = ally == null ? h : ally;
             // 돌진 · 도약 중인 사람은 다음 돌진 · 도약을 건너뛴다 (피해 숫자는 그대로)
-            boolean busy = who.mvLock > 0 && !who.mvHold && SkillFx.movesHero(a.mech);
+            boolean busy = who.mvLock > 0 && !who.mvHold;
             float bxNow = bossNowX(p);
             SkillFx.Fx f = SkillFx.castFx(a, who.x, 1, bxNow - 6, new float[]{bxNow - 6}, 11, true);
             f.owner = who;

@@ -5,7 +5,7 @@
 
 import { JOBS } from './jobs.js';
 import { isLegendKey, legendAutoByKey, legendDesc, legendSkillOf } from './legend-skills.js';
-import { jobMoveDesc, jobMoveOf } from './job-moves.js';
+import { JOB_LABEL, jobMoveDesc, jobMoveOf } from './job-moves.js';
 import { MOD_DEFS, modText, sumMods } from './mods.js';
 
 /** 무기별 기본 공격. range = 도트(필드 1칸) 단위 사거리, cd = 공격 간격(초), mult = 한 번에 공격력의 몇 배 */
@@ -30,132 +30,99 @@ export const AUTO_HIT = 0.75;
 /** 보스전에서 자동 시전 스킬 첫 사용 (전투에 들어선 뒤 몇 초) */
 export const AUTO_FIRST = [2, 4, 6, 8];
 
-/**
- * 1차 · 2차 스킬 메커니즘: 직업마다 하나씩, 모두 다르게 움직인다 (같은 동작에 색 · 개수만 바꾼 스킬 없음).
- * 3차 직업 64개는 메커니즘 대신 전용 동작표(job-moves.js)를 쓴다: 전설 무기 고유 스킬과 같은 크기의 공격 스킬.
- * 필드 런타임(skillfx.js · 안드로이드 SkillFx.java)이 mech 이름으로 동작을 고른다.
- *   label = 종류(짧게), reach = 이 거리 안에 적이 있으면 시전, desc = 설명 ({p} = 공격력의 몇 %)
- */
-export const MECHS = {
-  // 전사
-  dash: { label: '돌진', reach: 44, desc: '가장 가까운 적을 꿰뚫고 돌진해 지나간 길의 모든 적에게 {p} 피해' },
-  rush: { label: '방패 돌격', reach: 40, desc: '방패를 앞세워 달려가 적을 밀어붙인 뒤 들이받아 {p} 피해 + 1.2초 기절' },
-  spin: { label: '회전 돌진', reach: 34, desc: '회전베기로 적 사이를 휘젓고 나아가며 1.2초 동안 {p} 피해' },
-  wave: { label: '관통 검기', reach: 60, desc: '초승달 검기를 날려 일직선의 모든 적을 꿰뚫어 {p} 피해' },
-  pillar: { label: '빛기둥 · 회복', reach: 70, desc: '적에게 하늘의 빛기둥을 내려 {p} 피해, 내 최대 체력 6% 회복' },
-  // 궁수
-  rain: { label: '화살비', reach: 76, desc: '하늘로 쏜 화살 8발이 적 주위에 쏟아져 발마다 {p*0.22} 피해' },
-  flip: { label: '후퇴 사격', reach: 50, desc: '공중제비로 뒤로 물러나며 공중에서 화살 3발을 부채꼴로 쏴 발마다 {p*0.45} 피해' },
-  pierce: { label: '관통 저격', reach: 80, desc: '조준선을 겨눈 뒤 일직선을 꿰뚫는 화살로 {p} 피해 (하나 꿰뚫을 때마다 25% 강해짐)' },
-  triple: { label: '삼원소', reach: 66, desc: '불 · 얼음 · 번개 화살을 차례로 쏴 화상 · 둔화 · 기절을 걸고 발마다 {p*0.35} 피해' },
-  trap: { label: '덫', reach: 60, desc: '곰 덫 2개를 던져 두어 밟은 적에게 {p*0.55} 피해 + 2.5초 묶기' },
-  // 거너
-  burst: { label: '연사', reach: 52, desc: '가까운 적에게 총알 5발을 빠르게 쏴 발마다 {p*0.22} 피해' },
-  twirl: { label: '회전 난사', reach: 46, desc: '제자리에서 돌며 쌍권총을 좌우로 번갈아 8발 쏴 발마다 {p*0.16} 피해' },
-  bounce: { label: '튕기는 포탄', reach: 60, desc: '땅에 3번 튕기는 포탄이 튈 때마다 터져 {p*0.334}씩 피해' },
-  turret: { label: '소환 · 포탑', reach: 60, desc: '포탑을 세워 5초 동안 총알을 쏴 (합계 약 {p})' },
-  flamer: { label: '화염 방사', reach: 30, desc: '1.5초 동안 앞으로 불길을 뿜어 {p} 피해 + 화상' },
-  // 마법사
-  orb: { label: '마력 구체', reach: 56, desc: '느리게 나아가는 마력 구체가 가까운 적을 지지고 끝에서 터져 {p} 피해' },
-  fireball: { label: '폭발', reach: 60, desc: '불덩이를 날려 처음 닿은 적 주위를 폭발시켜 {p} 피해 + 화상' },
-  nova: { label: '서리 파동', reach: 30, desc: '서리 고리를 퍼뜨려 주위 적에게 {p} 피해 + 3초 동안 60% 둔화' },
-  chain: { label: '연쇄 번개', reach: 70, desc: '번개가 적 5마리를 잇달아 타고 흘러 {p} 피해 + 감전' },
-  skeletons: { label: '소환 · 언데드', reach: 56, desc: '해골 병사 3명이 땅에서 일어나 3.5초 동안 적을 벰 (합계 약 {p})' },
-};
-
-const A = (name, mech, color, color2, pace = 'normal') => ({ name, mech, color, color2, pace });
+const A = (name, color, color2, pace = 'normal') => ({ name, color, color2, pace });
 const P = (name, mods) => ({ name, mods });
 
-/** 직업별 자동 시전 스킬 (mech = 메커니즘, 직업마다 다름) */
+/** 직업별 자동 시전 스킬 (움직임은 job-moves.js 의 직업별 동작표) */
 const AUTO = {
   // 전사
-  warrior: A('돌진 베기', 'dash', '#ffe2b0', '#ffffff'),
-  knight: A('방패 돌파', 'rush', '#9fd8ff', '#ffffff', 'heavy'),
-  guardian: A('성벽 낙하', null, '#b8a68a', '#e8f6ff', 'heavy'),
-  royalguard: A('근위대 총돌격', null, '#ffe08a', '#7fc8ff'),
-  dragonknight: A('용검 강림', null, '#ff7a3d', '#ffe066', 'heavy'),
-  crusader: A('심판의 대망치', null, '#ffe9a8', '#ffffff'),
-  berserker: A('광란의 회전베기', 'spin', '#ff4d4d', '#ffd0d0'),
-  warlord: A('패왕의 대지진', null, '#ff8c42', '#ffe066', 'heavy'),
-  bloodrage: A('혈풍 난도', null, '#d7263d', '#ff9aa8'),
-  barbarian: A('바위 투척 대지쪼개기', null, '#c9893f', '#ffd9b0'),
-  deathbringer: A('사신의 처형낫', null, '#9a5ae0', '#e1ccff', 'heavy'),
-  swordmaster: A('질풍 검기', 'wave', '#bfe8ff', '#ffffff'),
-  swordsaint: A('천검 강림', null, '#eaf6ff', '#9fd8ff'),
-  bladedancer: A('칼날꽃 폭풍', null, '#ff9ad5', '#ffe0f2'),
-  samurai: A('세상을 가르는 일섬', null, '#ffffff', '#bfe8ff', 'heavy'),
-  spellsword: A('마검 차원참', null, '#b46cff', '#f0e0ff'),
-  paladin: A('천상의 빛기둥', 'pillar', '#fff3a8', '#ffffff'),
-  templar: A('성전의 십자광', null, '#ffe08a', '#fffbe0'),
-  inquisitor: A('화형의 대검', null, '#ffb347', '#fff3a8'),
-  holyknight: A('빛날개 강습', null, '#fff8d0', '#ffe08a'),
-  saint: A('천상의 대종', null, '#ffd447', '#fffbe0'),
+  warrior: A('돌진 베기', '#ffe2b0', '#ffffff'),
+  knight: A('방패 돌파', '#9fd8ff', '#ffffff', 'heavy'),
+  guardian: A('성벽 낙하', '#b8a68a', '#e8f6ff', 'heavy'),
+  royalguard: A('근위대 총돌격', '#ffe08a', '#7fc8ff'),
+  dragonknight: A('용검 강림', '#ff7a3d', '#ffe066', 'heavy'),
+  crusader: A('심판의 대망치', '#ffe9a8', '#ffffff'),
+  berserker: A('광란의 회전베기', '#ff4d4d', '#ffd0d0'),
+  warlord: A('패왕의 대지진', '#ff8c42', '#ffe066', 'heavy'),
+  bloodrage: A('혈풍 난도', '#d7263d', '#ff9aa8'),
+  barbarian: A('바위 투척 대지쪼개기', '#c9893f', '#ffd9b0'),
+  deathbringer: A('사신의 처형낫', '#9a5ae0', '#e1ccff', 'heavy'),
+  swordmaster: A('질풍 검기', '#bfe8ff', '#ffffff'),
+  swordsaint: A('천검 강림', '#eaf6ff', '#9fd8ff'),
+  bladedancer: A('칼날꽃 폭풍', '#ff9ad5', '#ffe0f2'),
+  samurai: A('세상을 가르는 일섬', '#ffffff', '#bfe8ff', 'heavy'),
+  spellsword: A('마검 차원참', '#b46cff', '#f0e0ff'),
+  paladin: A('천상의 빛기둥', '#fff3a8', '#ffffff'),
+  templar: A('성전의 십자광', '#ffe08a', '#fffbe0'),
+  inquisitor: A('화형의 대검', '#ffb347', '#fff3a8'),
+  holyknight: A('빛날개 강습', '#fff8d0', '#ffe08a'),
+  saint: A('천상의 대종', '#ffd447', '#fffbe0'),
   // 궁수
-  archer: A('화살비', 'rain', '#d8ffe6', '#ffffff'),
-  ranger: A('후퇴 사격', 'flip', '#9ff5c8', '#ffffff'),
-  windwalker: A('태풍의 화살', null, '#b8f5d2', '#ffffff'),
-  beastmaster: A('야수 군단 습격', null, '#cfd6e0', '#ff6d6d'),
-  pathfinder: A('별자리 화살', null, '#ffd447', '#fff3a8'),
-  sylvanguard: A('세계수 분출', null, '#4cd98a', '#b8f5d2'),
-  sniper: A('관통 저격', 'pierce', '#ffffff', '#ff4d6d', 'heavy'),
-  hawkeye: A('거대 매 강습', null, '#e0c08a', '#fff3d0'),
-  shadowsniper: A('그림자 심장 관통', null, '#7a5ae0', '#e1ccff'),
-  deadeye: A('산을 꿰뚫는 한 발', null, '#ff4d6d', '#ffd0d8', 'heavy'),
-  stormarrow: A('천둥 화살 강림', null, '#ffe066', '#ffffff'),
-  elementalarcher: A('삼원소 화살', 'triple', '#7fe3ff', '#ff7a3d'),
-  flamearrow: A('불바다 대궁', null, '#ff7a3d', '#ffe066'),
-  frostarrow: A('빙하의 화살', null, '#bfe8ff', '#ffffff'),
-  lightarrow: A('태양 낙하', null, '#fff3a8', '#ffffff'),
-  spiritweaver: A('여우 정령왕 질주', null, '#7fe3ff', '#e0fbff'),
-  trapper: A('곰 덫', 'trap', '#c9a26b', '#ffe9a8'),
-  hunter: A('거대 작살 투하', null, '#d8c48a', '#ffffff'),
-  venomstalker: A('맹독 송곳니', null, '#9be15d', '#e0ffb0'),
-  bountyhunter: A('황금 화살비', null, '#ffd447', '#fff3a8'),
-  mastertrapper: A('지뢰밭과 강철 덫', null, '#ff9f43', '#ff4d6d'),
+  archer: A('화살비', '#d8ffe6', '#ffffff'),
+  ranger: A('후퇴 사격', '#9ff5c8', '#ffffff'),
+  windwalker: A('태풍의 화살', '#b8f5d2', '#ffffff'),
+  beastmaster: A('야수 군단 습격', '#cfd6e0', '#ff6d6d'),
+  pathfinder: A('별자리 화살', '#ffd447', '#fff3a8'),
+  sylvanguard: A('세계수 분출', '#4cd98a', '#b8f5d2'),
+  sniper: A('관통 저격', '#ffffff', '#ff4d6d', 'heavy'),
+  hawkeye: A('거대 매 강습', '#e0c08a', '#fff3d0'),
+  shadowsniper: A('그림자 심장 관통', '#7a5ae0', '#e1ccff'),
+  deadeye: A('산을 꿰뚫는 한 발', '#ff4d6d', '#ffd0d8', 'heavy'),
+  stormarrow: A('천둥 화살 강림', '#ffe066', '#ffffff'),
+  elementalarcher: A('삼원소 화살', '#7fe3ff', '#ff7a3d'),
+  flamearrow: A('불바다 대궁', '#ff7a3d', '#ffe066'),
+  frostarrow: A('빙하의 화살', '#bfe8ff', '#ffffff'),
+  lightarrow: A('태양 낙하', '#fff3a8', '#ffffff'),
+  spiritweaver: A('여우 정령왕 질주', '#7fe3ff', '#e0fbff'),
+  trapper: A('곰 덫', '#c9a26b', '#ffe9a8'),
+  hunter: A('거대 작살 투하', '#d8c48a', '#ffffff'),
+  venomstalker: A('맹독 송곳니', '#9be15d', '#e0ffb0'),
+  bountyhunter: A('황금 화살비', '#ffd447', '#fff3a8'),
+  mastertrapper: A('지뢰밭과 강철 덫', '#ff9f43', '#ff4d6d'),
   // 거너
-  gunner: A('속사', 'burst', '#ffd447', '#ffffff', 'fast'),
-  gunslinger: A('쌍권총 회전 난사', 'twirl', '#ffe9a8', '#ffffff', 'fast'),
-  desperado: A('지옥불 산탄', null, '#ff9f43', '#ffe066'),
-  trickster: A('도탄 난사극', null, '#ffd447', '#ffffff'),
-  duelist: A('정오의 결투', null, '#ffffff', '#ffe9a8'),
-  peacemaker: A('보안관의 심판', null, '#fff3a8', '#ff7a3d'),
-  cannonshooter: A('튀는 포탄', 'bounce', '#c9d1e0', '#ffe066'),
-  artillery: A('융단 포격', null, '#ff9f43', '#ffe066'),
-  destroyer: A('초거대 쇠공', null, '#ff5a2a', '#ffe066', 'heavy'),
-  rocketeer: A('로켓 돌격', null, '#ffb35c', '#ffffff'),
-  siegebreaker: A('성벽 파괴 폭격', null, '#c2621a', '#ffd9b0', 'heavy'),
-  mechanic: A('소형 포탑', 'turret', '#9fb4c8', '#ffe066'),
-  engineer: A('테슬라 폭풍', null, '#7fc8ff', '#ffffff'),
-  mechapilot: A('거신 강하', null, '#c9d1e0', '#ff9f43', 'heavy'),
-  dronemaster: A('편대 궤도 광선', null, '#7fe3ff', '#ff4d6d'),
-  cyborg: A('원자로 광선', null, '#ff4d6d', '#ffffff'),
-  blaster: A('화염 분사', 'flamer', '#ff7a3d', '#ffe066'),
-  pyro: A('연료통 불기둥', null, '#ff5a2a', '#ffe066'),
-  demolisher: A('초대형 폭탄', null, '#ffb35c', '#ff4d6d'),
-  plasmagunner: A('플라즈마 대포', null, '#c07bff', '#ffffff', 'heavy'),
-  grenadier: A('묶음 수류탄', null, '#6fdc8c', '#ffe066'),
+  gunner: A('속사', '#ffd447', '#ffffff', 'fast'),
+  gunslinger: A('쌍권총 회전 난사', '#ffe9a8', '#ffffff', 'fast'),
+  desperado: A('지옥불 산탄', '#ff9f43', '#ffe066'),
+  trickster: A('도탄 난사극', '#ffd447', '#ffffff'),
+  duelist: A('정오의 결투', '#ffffff', '#ffe9a8'),
+  peacemaker: A('보안관의 심판', '#fff3a8', '#ff7a3d'),
+  cannonshooter: A('튀는 포탄', '#c9d1e0', '#ffe066'),
+  artillery: A('융단 포격', '#ff9f43', '#ffe066'),
+  destroyer: A('초거대 쇠공', '#ff5a2a', '#ffe066', 'heavy'),
+  rocketeer: A('로켓 돌격', '#ffb35c', '#ffffff'),
+  siegebreaker: A('성벽 파괴 폭격', '#c2621a', '#ffd9b0', 'heavy'),
+  mechanic: A('소형 포탑', '#9fb4c8', '#ffe066'),
+  engineer: A('테슬라 폭풍', '#7fc8ff', '#ffffff'),
+  mechapilot: A('거신 강하', '#c9d1e0', '#ff9f43', 'heavy'),
+  dronemaster: A('편대 궤도 광선', '#7fe3ff', '#ff4d6d'),
+  cyborg: A('원자로 광선', '#ff4d6d', '#ffffff'),
+  blaster: A('화염 분사', '#ff7a3d', '#ffe066'),
+  pyro: A('연료통 불기둥', '#ff5a2a', '#ffe066'),
+  demolisher: A('초대형 폭탄', '#ffb35c', '#ff4d6d'),
+  plasmagunner: A('플라즈마 대포', '#c07bff', '#ffffff', 'heavy'),
+  grenadier: A('묶음 수류탄', '#6fdc8c', '#ffe066'),
   // 마법사
-  mage: A('마력 구체', 'orb', '#c9a0ff', '#ffffff'),
-  pyromancer: A('폭염구', 'fireball', '#ff7a3d', '#ffe066'),
-  inferno: A('지옥문 불기둥', null, '#ff5a2a', '#ffe066'),
-  phoenixcaller: A('불사조 강림', null, '#ff9f43', '#fff3a8', 'heavy'),
-  meteormaster: A('거대 운석 낙하', null, '#ff7a3d', '#ffe066', 'heavy'),
-  lavalord: A('화산 폭발', null, '#ff5a2a', '#ffb35c'),
-  cryomancer: A('서리 고리', 'nova', '#bfe8ff', '#ffffff'),
-  blizzardmage: A('빙설 폭풍', null, '#eaf6ff', '#9fd8ff'),
-  icelord: A('빙산 낙하', null, '#9fd8ff', '#ffffff', 'heavy'),
-  frostwitch: A('마녀의 얼음 바늘', null, '#bfe8ff', '#b46cff'),
-  glacier: A('빙산 압살', null, '#9fd8ff', '#ffffff'),
-  electromancer: A('전류 사슬', 'chain', '#ffe066', '#ffffff'),
-  thunderlord: A('뇌신의 벼락 지팡이', null, '#fff2a0', '#9fb4c8'),
-  tempest: A('폭풍의 눈 붕괴', null, '#9fd8ff', '#ffffff'),
-  sparkwizard: A('방전 구체 폭발', null, '#ffd447', '#ffffff', 'fast'),
-  skywarden: A('하늘별 낙하', null, '#bfe8ff', '#ffffff'),
-  necromancer: A('해골 병사 깨우기', 'skeletons', '#e8e0d0', '#9be15d'),
-  lich: A('해골왕의 일격', null, '#9be15d', '#b46cff'),
-  bonelord: A('용의 갈비뼈', null, '#e8e0d0', '#ffffff'),
-  soulreaper: A('혼령 대수확', null, '#7fe3ff', '#e0fbff'),
-  hexcaster: A('검은 태양', null, '#b46cff', '#9be15d'),
+  mage: A('마력 구체', '#c9a0ff', '#ffffff'),
+  pyromancer: A('폭염구', '#ff7a3d', '#ffe066'),
+  inferno: A('지옥문 불기둥', '#ff5a2a', '#ffe066'),
+  phoenixcaller: A('불사조 강림', '#ff9f43', '#fff3a8', 'heavy'),
+  meteormaster: A('거대 운석 낙하', '#ff7a3d', '#ffe066', 'heavy'),
+  lavalord: A('화산 폭발', '#ff5a2a', '#ffb35c'),
+  cryomancer: A('서리 고리', '#bfe8ff', '#ffffff'),
+  blizzardmage: A('빙설 폭풍', '#eaf6ff', '#9fd8ff'),
+  icelord: A('빙산 낙하', '#9fd8ff', '#ffffff', 'heavy'),
+  frostwitch: A('마녀의 얼음 바늘', '#bfe8ff', '#b46cff'),
+  glacier: A('빙산 압살', '#9fd8ff', '#ffffff'),
+  electromancer: A('전류 사슬', '#ffe066', '#ffffff'),
+  thunderlord: A('뇌신의 벼락 지팡이', '#fff2a0', '#9fb4c8'),
+  tempest: A('폭풍의 눈 붕괴', '#9fd8ff', '#ffffff'),
+  sparkwizard: A('방전 구체 폭발', '#ffd447', '#ffffff', 'fast'),
+  skywarden: A('하늘별 낙하', '#bfe8ff', '#ffffff'),
+  necromancer: A('해골 병사 깨우기', '#e8e0d0', '#9be15d'),
+  lich: A('해골왕의 일격', '#9be15d', '#b46cff'),
+  bonelord: A('용의 갈비뼈', '#e8e0d0', '#ffffff'),
+  soulreaper: A('혼령 대수확', '#7fe3ff', '#e0fbff'),
+  hexcaster: A('검은 태양', '#b46cff', '#9be15d'),
 };
 
 /** 직업별 패시브 스킬 */
@@ -249,8 +216,6 @@ const PASSIVE = {
   hexcaster: P('저주술', { boss: 12, skillDmg: 12 }),
 };
 
-/** 메커니즘 종류 이름 (도움말 · 직업 화면) */
-export const MECH_LABELS = Object.fromEntries(Object.entries(MECHS).map(([k, m]) => [k, m.label]));
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
@@ -262,13 +227,11 @@ export function autoSkillOf(jobId) {
   if (!j || !a) return null;
   const t = TIER_AUTO[j.tier];
   const pace = PACE[a.pace] || PACE.normal;
-  const m = MECHS[a.mech];
-  const mv = jobMoveOf(jobId);
   return {
-    job: jobId, tier: j.tier, name: a.name, mech: a.mech, label: mv ? '필살기' : m.label, color: a.color, color2: a.color2, pace: a.pace,
+    job: jobId, tier: j.tier, name: a.name, label: JOB_LABEL[j.tier], color: a.color, color2: a.color2, pace: a.pace,
     cd: Math.round(t.cd * pace.cd),
     mult: round1(t.mult * pace.mult),
-    ...(mv || { reach: m.reach }),
+    ...jobMoveOf(jobId, j.tier),
   };
 }
 
@@ -280,12 +243,7 @@ export function passiveOf(jobId) {
 
 /** 스킬 설명 한 줄 */
 export function autoDesc(a) {
-  if (a.legend) return legendDesc(a);
-  if (a.lg && a.seq) return `${a.cd}초마다 ${jobMoveDesc(a.job, Math.round(a.mult * 100))}`;
-  const m = MECHS[a.mech];
-  const text = m ? m.desc : '적에게 {p} 피해';
-  // {p} = 공격력의 몇 %, {p*0.4} = 그 40% (한 발 · 한 번에 들어가는 몫)
-  return `${a.cd}초마다 ${text.replace(/\{p(?:\*([\d.]+))?\}/g, (_, f) => `공격력의 ${Math.round(a.mult * (f ? Number(f) : 1) * 100)}%`)}`;
+  return a.legend ? legendDesc(a) : `${a.cd}초마다 ${jobMoveDesc(a.job, Math.round(a.mult * 100))}`;
 }
 
 export function passiveDesc(p) {

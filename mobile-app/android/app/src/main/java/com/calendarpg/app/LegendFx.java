@@ -169,7 +169,7 @@ final class LegendFx {
                     e.pil.add(new float[] {t + 0.1f, x - r * 0.8f, r * 0.5f});
                     e.pil.add(new float[] {t + 0.1f, x + r * 0.8f, r * 0.5f});
                 }
-            } else if (s.vol == 2) e.pil.add(new float[] {t, x, r * 0.7f});
+            } else if (s.vol == 2 && s.pil) e.pil.add(new float[] {t, x, r * 0.7f});
         }
         return true;
     }

@@ -10,7 +10,7 @@ import { FIELD_STAGES } from '../src/core/field-stages.js';
 import { heroStats } from '../src/core/progression.js';
 import { createInitialState } from '../src/core/engine.js';
 import { SKILL_ART } from '../src/shared/skill-art.js';
-import { LEGEND_DRAWS, castFx, stepFx, drawFx, movesHero } from '../src/renderer/battle/skillfx.js';
+import { LEGEND_DRAWS, castFx, stepFx, drawFx } from '../src/renderer/battle/skillfx.js';
 
 const all = allLegendSkills();
 
@@ -102,7 +102,7 @@ for (const x of all) {
           drawFx(fx, g);
         }
         assert.ok(f < 200, '끝난다');
-        assert.ok(movesHero(fx.mech) && far > 15, `용사가 움직인다 ${far}`);
+        assert.ok(far > 15, `용사가 움직인다 ${far}`);
         assert.ok(hit >= a.mult * 0.7, `피해 ${hit} / ${a.mult}`);
         assert.ok(n > 50 && glow > 10);
         if (boss) assert.ok(Math.abs(end - 200) < 8, `보스전은 제자리로 돌아온다 ${end}`);
