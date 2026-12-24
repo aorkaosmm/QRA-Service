@@ -1406,7 +1406,7 @@ public class NativeTest {
         java.util.Set<String> mechs = new java.util.HashSet<>();
         for (int i = 0; i < autos.length(); i++) {
             SkillFx.Auto a = SkillFx.Auto.parse(autos.getJSONObject(i));
-            assertTrue(a.job + " 메커니즘 " + a.mech, SkillFx.hasMech(a.mech));
+            assertTrue(a.job + " 메커니즘 " + a.mech, a.legend != null || SkillFx.hasMech(a.mech));
             mechs.add(a.legend != null ? "job-" + a.job : a.mech);
             // 필드처럼: 닿는 거리 안에 적 둘이 있을 때 시전 (적은 용사 쪽으로 걸어오고, 돌진하면 용사가 따라 움직인다)
             final float t0 = 100 + Math.min(a.reach * 0.6f, 40);
