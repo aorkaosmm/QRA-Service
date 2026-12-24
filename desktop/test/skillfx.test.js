@@ -135,8 +135,8 @@ for (const a of autos) {
   });
 }
 
-test('이름에 맞는 그림이 나온다 (포탑 · 해골 · 덫 · 드론)', () => {
-  for (const [job, art] of [['mechanic', 'turret'], ['mechanic', 'drone'], ['necromancer', 'skel'], ['trapper', 'trap']]) {
+test('이름에 맞는 그림이 나온다 (포탑 · 해골 · 덫)', () => {
+  for (const [job, art] of [['mechanic', 'turret'], ['necromancer', 'skel'], ['trapper', 'trap']]) {
     const { g } = run(autos.find((x) => x.job === job), false);
     assert.ok(g.sprites.has(art), `${job} → ${art} (그린 것: ${[...g.sprites].join(',')})`);
   }
@@ -167,7 +167,7 @@ test('직업 스킬은 모두 직접 공격하는 스킬이다 (변이 · 미끼
     assert.ok(h.at(-1)[6] >= 0.3, `${tag}: 마무리 몫`);
     assert.ok(ATTACK_FX.has(a.fx[0]), `${tag}: ${a.fx[0]}`);
     assert.ok(!top || (a.scale >= 1.5 && a.vol === 3), `${tag}: 전설 무기의 가장 큰 단계`);
-    assert.ok(!top || (a.seq.T > 1.8 && a.seq.T < 4), `${tag}: ${a.seq.T}초`);
+    assert.ok(!top || (a.seq.T > 1.3 && a.seq.T < 3), `${tag}: ${a.seq.T}초`);
     for (const d of a.seq.d) {
       assert.ok(FX.LEGEND_DRAWS.includes(d[0]), `${tag}: ${d[0]}`);
       assert.ok(d.slice(2).every(Number.isFinite), `${tag}: ${JSON.stringify(d)}`);
@@ -178,13 +178,13 @@ test('직업 스킬은 모두 직접 공격하는 스킬이다 (변이 · 미끼
         if (f) for (const k of f.split(',')) assert.ok(SKILL_ART[n].frames[k], `${tag}: ${n}.${k}`);
       }
     }
+    assert.ok(a.still && !a.seq.d.some((d) => ['trail', 'ride', 'comet', 'ropeh', 'sparkle'].includes(d[0])), `${tag}: 몸을 따라다니는 이동 그림 없음`);
     for (let i = 1; i < a.seq.m.length; i++) assert.ok(a.seq.m[i][2] === a.seq.m[i - 1][3] && a.seq.m[i][3] > a.seq.m[i][2], `${tag}: 길이 이어진다`);
     for (const boss of [false, true]) {
       const { mvs, w, g } = run(a, boss);
-      assert.ok(Math.max(...mvs.map((m) => Math.max(Math.abs(m.x - 100), m.y))) > (top ? 15 : 8), `${tag}: 용사가 움직인다`);
+      assert.equal(mvs.length, 0, `${tag}: 용사는 제자리 (이동하는 스킬은 전설 무기만)`);
       assert.ok(w.hits >= h.length * 0.8, `${tag}: ${w.hits}/${h.length} 맞음`);
       assert.ok(g.pxCount > (top ? 200 : 100) && g.glowCount > 40, `${tag}: 화려함 ${g.pxCount} · ${g.glowCount}`);
-      if (boss) assert.ok(Math.abs(mvs.at(-1).x - 100) < 14, `${tag}: 보스전은 제자리로`);
     }
   }
 });

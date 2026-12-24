@@ -77,7 +77,7 @@ function legendForField(a) {
   const art = stub && itemArt(stub);
   const used = art ? Object.entries(art.palette).filter(([k]) => art.rows.some((r) => r.includes(k))) : [];
   return {
-    scale: a.scale, vol: a.vol, seq: a.seq, look: a.look, fx: a.fx, heal: a.heal, pil: a.pil !== false, cat: stub ? stub.weaponType : 'sword',
+    scale: a.scale, vol: a.vol, seq: a.seq, look: a.look, fx: a.fx, heal: a.heal, pil: a.pil !== false, still: Boolean(a.still), cat: stub ? stub.weaponType : 'sword',
     artKey: stub ? itemArtKey(stub) : '', art: art ? { rows: art.rows, palette: Object.fromEntries(used.map(([k, v]) => [k, argb(v)])) } : null,
   };
 }

@@ -229,6 +229,9 @@ final class SkillFx {
         /** 전설 무기 고유 스킬이면 동작표 (아니면 null) */
         LegendFx.Seq legend;
 
+        /** 용사가 움직이지 않는 스킬인가 (직업 스킬) */
+        boolean still() { return legend == null || legend.still; }
+
         static Auto parse(JSONObject o) {
             Auto a = new Auto();
             if (o == null) return a;

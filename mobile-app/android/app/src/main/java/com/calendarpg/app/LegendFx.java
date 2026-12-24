@@ -47,6 +47,8 @@ final class LegendFx {
         int vol = 1;
         /** 3단계 마무리에 하늘까지 솟는 빛기둥을 세우는지 */
         boolean pil = true;
+        /** 직업 스킬: 용사는 제자리, 공격만 나간다 */
+        boolean still;
         Row[] m, d, h;
         String look = "arcane", artKey = "", fxKind = "slow";
         float fxT, fxV, fxM;
@@ -67,6 +69,7 @@ final class LegendFx {
             q.heal = (float) o.optDouble("heal", 0);
             q.look = o.optString("look", q.look);
             q.pil = o.optBoolean("pil", true);
+            q.still = o.optBoolean("still", false);
             JSONArray f = o.optJSONArray("fx");
             if (f != null) {
                 q.fxKind = f.optString(0, q.fxKind);
@@ -139,10 +142,13 @@ final class LegendFx {
 
     static boolean step(Run e, float t, SkillFx.Fx fx, SkillFx.World w) {
         Seq s = e.q;
-        float back = fx.boss ? 0.3f : 0;
+        // 직업 스킬은 용사가 제자리에서: 몸은 건드리지 않고, 손의 자리만 지금 용사를 따라간다
+        if (s.still) e.x0 = fx.ox;
+        float back = fx.boss && !s.still ? 0.3f : 0;
         if (t >= s.T + back) return false;
         Pos p = hero(e, fx, Math.min(t, s.T));
-        if (t > s.T) SkillFx.setMv(fx, SkillFx.lerp(p.x, e.x0, (t - s.T) / back), 0, SkillFx.floor(t * 14) % 2 != 0 ? "walk0" : "walk1", 1, p.x > e.x0 ? -1 : 1);
+        if (s.still) fx.mv = null;
+        else if (t > s.T) SkillFx.setMv(fx, SkillFx.lerp(p.x, e.x0, (t - s.T) / back), 0, SkillFx.floor(t * 14) % 2 != 0 ? "walk0" : "walk1", 1, p.x > e.x0 ? -1 : 1);
         else SkillFx.setMv(fx, p.x, p.y, p.pose, p.a, p.face);
         while (e.hi < s.h.length && t >= s.h[e.hi].n(2)) {
             Row h = s.h[e.hi++];
@@ -633,7 +639,7 @@ final class LegendFx {
         }
         boolean dust = "dust".equals(q.name);
         boolean fire = "fire".equals(q.name);
-        float x1 = (xe - x0) * (p.x - x0) > 0 ? (Math.abs(p.x - x0) < Math.abs(xe - x0) ? p.x : xe) : x0;
+        float x1 = e.q.still ? xe : (xe - x0) * (p.x - x0) > 0 ? (Math.abs(p.x - x0) < Math.abs(xe - x0) ? p.x : xe) : x0;
         int n = SkillFx.floor(Math.abs(x1 - x0) / 3);
         for (int k = 0; k <= n; k++) {
             float x = x0 + SkillFx.sign(x1 - x0) * k * 3;

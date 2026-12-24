@@ -335,10 +335,14 @@ const lgWin = (t, a, b) => clamp(Math.min((t - a) / 0.08, (b - t) / 0.12), 0, 1)
 
 STEP.lg = (e, fx, dt, w) => {
   const t = e.age;
-  const back = fx.boss ? 0.3 : 0;
+  // 직업 스킬은 용사가 제자리에서: 몸은 건드리지 않고, 손의 자리만 지금 용사를 따라간다
+  const still = Boolean(fx.lg.still);
+  if (still) e.x0 = fx.ox;
+  const back = fx.boss && !still ? 0.3 : 0;
   if (t >= e.T + back) return false;
   const p = lgHero(e, fx, Math.min(t, e.T));
-  if (t > e.T) setMv(fx, lerp(p.x, e.x0, (t - e.T) / back), 0, Math.floor(t * 14) % 2 ? 'walk0' : 'walk1', 1, p.x > e.x0 ? -1 : 1);
+  if (still) fx.mv = null;
+  else if (t > e.T) setMv(fx, lerp(p.x, e.x0, (t - e.T) / back), 0, Math.floor(t * 14) % 2 ? 'walk0' : 'walk1', 1, p.x > e.x0 ? -1 : 1);
   else setMv(fx, p.x, p.y, p.pose, p.a, p.face);
   const H = e.seq.h;
   while (e.hi < H.length && t >= H[e.hi][2]) {
@@ -570,7 +574,7 @@ const LG_DRAW = {
       for (let k = 0; k <= n; k++) g.px(x0 + sgn(x1 - x0) * k * 4, 0, 2, 1, '#8a5a34', a);
       return;
     }
-    const x1 = (xe - x0) * (p.x - x0) > 0 ? (Math.abs(p.x - x0) < Math.abs(xe - x0) ? p.x : xe) : x0;
+    const x1 = fx.lg.still ? xe : (xe - x0) * (p.x - x0) > 0 ? (Math.abs(p.x - x0) < Math.abs(xe - x0) ? p.x : xe) : x0;
     const n = Math.floor(Math.abs(x1 - x0) / 3);
     for (let k = 0; k <= n; k++) {
       const x = x0 + sgn(x1 - x0) * k * 3;

@@ -1433,7 +1433,7 @@ public class NativeTest {
                 assertTrue(what + ": 피해", w.hits > 0);
                 assertTrue(what + ": 그림", g.px > 10);
                 assertTrue(what + ": 광원", g.glow > 0);
-                assertTrue(what + ": 용사가 움직인다 (" + moved + ")", moved >= 1);
+                assertEquals(what + ": 용사는 제자리 (이동하는 스킬은 전설 무기만)", 0, moved, 0);
             }
         }
         assertEquals("스킬마다 다른 동작 84가지", 84, mechs.size());
@@ -1529,31 +1529,24 @@ public class NativeTest {
     }
 
     @Test
-    public void warriorDashMovesTheHeroIntoTheMonster() throws Exception {
+    public void jobSkillsLeaveTheHeroFighting() throws Exception {
         JSONObject auto = autoOf("warrior");
         Field f = Field.get(ctx);
         f.setup(setupWith("{\"autos\":[" + auto + "]}"));
         f.advance(up);
         f.hero.x = 60;
-        Field.Slime s = dummy(f, 95, 100_000);
-        assertTrue("돌진 시전", runUntil(f, 3000, () -> !f.skillFx.isEmpty()));
-        float x0 = f.hero.x;
-        float[] far = {0};
-        boolean[] dashing = {false};
-        boolean[] safe = {false};
+        Field.Slime s = dummy(f, 80, 100_000);
+        assertTrue("시전", runUntil(f, 4000, () -> !f.skillFx.isEmpty()));
+        boolean[] locked = {false};
+        boolean[] swung = {false};
         runUntil(f, 1200, () -> {
-            far[0] = Math.max(far[0], Math.abs(f.hero.x - x0));
-            if (f.hero.mvLock > 0 && !f.hero.mvHold) {
-                dashing[0] = true;
-                safe[0] |= f.heroDodging();
-            }
+            locked[0] |= f.hero.mvLock > 0;
+            swung[0] |= "attack".equals(f.hero.state);
             return false;
         });
-        assertTrue("용사가 직접 달려 나간다 (" + far[0] + ")", far[0] > 12);
-        assertTrue("돌진 중", dashing[0]);
-        assertTrue("돌진 중에는 부딪혀도 다치지 않는다", safe[0]);
-        assertTrue("돌진 피해", s.hp < s.maxHp);
-        assertTrue("돌진이 끝나면 다시 걷는다", runUntil(f, 2000, () -> f.hero.mvLock <= 0));
+        assertFalse("스킬이 용사를 옮기지 않는다", locked[0]);
+        assertTrue("스킬 중에도 평타를 친다", swung[0]);
+        assertTrue("스킬 피해", s.hp < s.maxHp);
     }
 
     @Test

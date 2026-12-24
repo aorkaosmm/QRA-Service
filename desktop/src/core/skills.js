@@ -36,13 +36,13 @@ const P = (name, mods) => ({ name, mods });
 /** 직업별 자동 시전 스킬 (움직임은 job-moves.js 의 직업별 동작표) */
 const AUTO = {
   // 전사
-  warrior: A('돌진 베기', '#ffe2b0', '#ffffff'),
-  knight: A('방패 돌파', '#9fd8ff', '#ffffff', 'heavy'),
+  warrior: A('십자 연참', '#ffe2b0', '#ffffff'),
+  knight: A('방패 강타', '#9fd8ff', '#ffffff', 'heavy'),
   guardian: A('성벽 낙하', '#b8a68a', '#e8f6ff', 'heavy'),
   royalguard: A('근위대 총돌격', '#ffe08a', '#7fc8ff'),
   dragonknight: A('용검 강림', '#ff7a3d', '#ffe066', 'heavy'),
   crusader: A('심판의 대망치', '#ffe9a8', '#ffffff'),
-  berserker: A('광란의 회전베기', '#ff4d4d', '#ffd0d0'),
+  berserker: A('광란의 칼바람', '#ff4d4d', '#ffd0d0'),
   warlord: A('패왕의 대지진', '#ff8c42', '#ffe066', 'heavy'),
   bloodrage: A('혈풍 난도', '#d7263d', '#ff9aa8'),
   barbarian: A('바위 투척 대지쪼개기', '#c9893f', '#ffd9b0'),
@@ -55,11 +55,11 @@ const AUTO = {
   paladin: A('천상의 빛기둥', '#fff3a8', '#ffffff'),
   templar: A('성전의 십자광', '#ffe08a', '#fffbe0'),
   inquisitor: A('화형의 대검', '#ffb347', '#fff3a8'),
-  holyknight: A('빛날개 강습', '#fff8d0', '#ffe08a'),
+  holyknight: A('빛깃 별똥별', '#fff8d0', '#ffe08a'),
   saint: A('천상의 대종', '#ffd447', '#fffbe0'),
   // 궁수
   archer: A('화살비', '#d8ffe6', '#ffffff'),
-  ranger: A('후퇴 사격', '#9ff5c8', '#ffffff'),
+  ranger: A('바람 부채살', '#9ff5c8', '#ffffff'),
   windwalker: A('태풍의 화살', '#b8f5d2', '#ffffff'),
   beastmaster: A('야수 군단 습격', '#cfd6e0', '#ff6d6d'),
   pathfinder: A('별자리 화살', '#ffd447', '#fff3a8'),
@@ -81,7 +81,7 @@ const AUTO = {
   mastertrapper: A('지뢰밭과 강철 덫', '#ff9f43', '#ff4d6d'),
   // 거너
   gunner: A('속사', '#ffd447', '#ffffff', 'fast'),
-  gunslinger: A('쌍권총 회전 난사', '#ffe9a8', '#ffffff', 'fast'),
+  gunslinger: A('쌍권총 난사', '#ffe9a8', '#ffffff', 'fast'),
   desperado: A('지옥불 산탄', '#ff9f43', '#ffe066'),
   trickster: A('도탄 난사극', '#ffd447', '#ffffff'),
   duelist: A('정오의 결투', '#ffffff', '#ffe9a8'),
@@ -89,7 +89,7 @@ const AUTO = {
   cannonshooter: A('튀는 포탄', '#c9d1e0', '#ffe066'),
   artillery: A('융단 포격', '#ff9f43', '#ffe066'),
   destroyer: A('초거대 쇠공', '#ff5a2a', '#ffe066', 'heavy'),
-  rocketeer: A('로켓 돌격', '#ffb35c', '#ffffff'),
+  rocketeer: A('대형 로켓 발사', '#ffb35c', '#ffffff'),
   siegebreaker: A('성벽 파괴 폭격', '#c2621a', '#ffd9b0', 'heavy'),
   mechanic: A('소형 포탑', '#9fb4c8', '#ffe066'),
   engineer: A('테슬라 폭풍', '#7fc8ff', '#ffffff'),
@@ -231,7 +231,7 @@ export function autoSkillOf(jobId) {
     job: jobId, tier: j.tier, name: a.name, label: JOB_LABEL[j.tier], color: a.color, color2: a.color2, pace: a.pace,
     cd: Math.round(t.cd * pace.cd),
     mult: round1(t.mult * pace.mult),
-    ...jobMoveOf(jobId, j.tier),
+    ...jobMoveOf(jobId, j.tier, j.weapon),
   };
 }
 
