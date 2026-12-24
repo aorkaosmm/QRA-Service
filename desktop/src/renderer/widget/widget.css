@@ -756,6 +756,8 @@ textarea { resize: vertical; min-height: 54px; }
   animation: float-up 1.1s steps(10) forwards;
 }
 .float-text.over { z-index: 60; } /* 창(날짜 목록 등) 안에서 끝낸 일정의 보상 글자 */
+@keyframes num-pop { from { transform: scale(1.35); color: #fff; } to { transform: none; } }
+.num-pop { display: inline-block; animation: num-pop .22s ease-out; }
 @keyframes float-up {
   0% { transform: translateY(4px); opacity: 0; }
   15% { transform: translateY(0); opacity: 1; }

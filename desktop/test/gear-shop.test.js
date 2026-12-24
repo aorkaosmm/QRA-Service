@@ -10,9 +10,9 @@ const act = (s, type, payload = {}, now = NOW) => applyAction(s, { type, payload
 const fresh = () => act(createInitialState(NOW, { seed: 'gs' }), 'system/tick').state;
 const ids = (s) => s.gearShop.items.map((g) => g.item.id).join();
 
-test('장비 상인: 10개, 같은 시간대에는 그대로, 12시마다 새 물건', () => {
+test('장비 상인: 5개, 같은 시간대에는 그대로, 12시마다 새 물건', () => {
   const s = fresh();
-  assert.equal(s.gearShop.items.length, 10);
+  assert.equal(s.gearShop.items.length, 5);
   assert.equal(ids(act(s, 'system/tick', {}, NOW + HOUR).state), ids(s));
   assert.equal(gearShopSlot(NOW).end, NOW + 2 * HOUR);
   const noon = act(s, 'system/tick', {}, NOW + 2 * HOUR).state;
@@ -20,7 +20,7 @@ test('장비 상인: 10개, 같은 시간대에는 그대로, 12시마다 새 �
   assert.notEqual(ids(act(noon, 'system/tick', {}, NOW + 14 * HOUR).state), ids(noon));
   assert.equal(ids(migrate(JSON.parse(JSON.stringify(s)), NOW)), ids(s));
   const old = JSON.parse(JSON.stringify(s)); delete old.gearShop;
-  assert.equal(act(migrate(old, NOW), 'system/tick').state.gearShop.items.length, 10);
+  assert.equal(act(migrate(old, NOW), 'system/tick').state.gearShop.items.length, 5);
 });
 
 test('장비 상인: 골드로 한 번만 사고, 되팔아 이득을 볼 수 없다', () => {
@@ -48,7 +48,7 @@ test('장비 상인: 광고로 하루 10번 바꾸기, 다음 날 다시 10번',
 
 test('장비 상인: 등급은 위로 갈수록 급격히 드물다', () => {
   const n = {};
-  for (let k = 0; k < 600; k++) for (const g of act(createInitialState(NOW, { seed: `o${k}` }), 'system/tick').state.gearShop.items) n[g.item.rarity] = (n[g.item.rarity] || 0) + 1;
+  for (let k = 0; k < 1200; k++) for (const g of act(createInitialState(NOW, { seed: `o${k}` }), 'system/tick').state.gearShop.items) n[g.item.rarity] = (n[g.item.rarity] || 0) + 1;
   assert.ok(n.rare / 6000 > 0.2 && n.rare / 6000 < 0.28);
   assert.ok((n.epic || 0) / 6000 < 0.02 && n.epic > 0);
   assert.ok((n.legendary || 0) / 6000 < 0.003);

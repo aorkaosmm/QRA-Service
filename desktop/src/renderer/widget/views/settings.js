@@ -25,16 +25,17 @@ function graphicHtml(ctx) {
     : row('테마', '기기 설정을 따르거나 직접 골라요', seg('appTheme', s.appTheme || 'system', [['system', '기기 설정'], ['dark', '다크'], ['light', '라이트']]));
   const opacity = p === 'android' ? ''
     : row('배경 불투명도', p === 'win' ? '위젯 배경 · 작업표시줄 장소 배경' : '필드화면 장소 배경', `<input type="range" min="50" max="100" value="${Math.round(s.widgetOpacity * 100)}" data-setting-range="widgetOpacity" style="width:130px">`);
+  const calm = row('흔들림 · 번쩍임 줄이기', '화면이 흔들리거나 번쩍이는 전투 연출을 약하게', toggle('reduceFx', s.reduceFx));
   if (p === 'win') {
-    return `${title('star', '화면')}${theme}${opacity}
+    return `${title('star', '화면')}${theme}${opacity}${calm}
       ${title('dungeon', '작업표시줄 필드')}
       ${row('전투 표시', '작업표시줄 위 필드 · 단축키 Ctrl+Alt+B', toggle('battleEnabled', s.battleEnabled))}
       ${row('클릭 상호작용', '슬라임 클릭 공격 · 용사 클릭 시 위젯 열기', toggle('battleInteractive', s.battleInteractive))}`;
   }
   if (p === 'android') {
-    return `${title('star', '화면')}${theme}`;
+    return `${title('star', '화면')}${theme}${calm}`;
   }
-  return `${title('star', '화면')}${theme}${opacity}
+  return `${title('star', '화면')}${theme}${opacity}${calm}
     ${title('dungeon', '필드화면')}
     ${row('클릭 상호작용', '슬라임을 눌러 공격', toggle('battleInteractive', s.battleInteractive))}`;
 }

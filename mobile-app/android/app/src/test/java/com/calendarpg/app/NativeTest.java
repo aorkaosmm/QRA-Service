@@ -1799,6 +1799,64 @@ public class NativeTest {
         assertTrue(label);
     }
 
+    /** 손맛: 늦게 빠지는 체력 · 눌림 · 갈라짐 · 순간 멈춤 · 떨어지는 보스 · 격분 (battle.js 와 같은 규칙) */
+    @Test
+    public void hitsFeelHeavy() throws Exception {
+        Field f = stageField(1);
+        f.spawnMaxAlive = 0;
+        f.hero.x = 20;
+        Field.Slime m = f.stageMob(f.stage.monsters[0], "normal");
+        m.x = 190;
+        m.entered = true;
+        m.hp = m.maxHp = 100;
+        m.lagHp = 100;
+        f.slimes.add(m);
+        f.damageSlime(m, new float[]{40 + m.def * 0.5f, 0}, 1);
+        assertEquals("체력은 바로", 60, m.hp, 1.01f);
+        run(f, 200);
+        assertEquals("잃은 만큼은 0.3초 남는다", 100, m.lagHp, 0.01f);
+        run(f, 700);
+        assertEquals("그 뒤 빠진다", m.hp, m.lagHp, 0.01f);
+        assertTrue("눌렸다가 되튄다", Field.hitSquash(Field.HIT_T, 1) > 0.2f && Field.hitSquash(Field.HIT_T - 0.13f, 1) < 0);
+        assertEquals(0, Field.hitSquash(0, 1), 0);
+        f.damageSlime(m, new float[]{1e6f, 0}, 1);
+        run(f, 120);
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "feel-split.png");
+        // 보스: 자리를 알리고 → 하늘에서 떨어져 → 착지
+        f.stage.kills = f.stage.target;
+        f.hero.x = 60;
+        assertTrue(runUntil(f, 4000, () -> f.bossCall > 0 && f.bossCall < 0.5f));
+        assertTrue("용사 반대편", Math.abs(f.bossX - f.hero.x) > 40);
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "feel-target.png");
+        assertTrue(runUntil(f, 2000, () -> f.boss != null));
+        Field.Slime b = f.boss;
+        assertTrue("떨어지는 중", b.drop && b.y > 20 && !b.entered);
+        assertTrue("착지", runUntil(f, 1500, () -> !b.drop));
+        assertTrue(b.entered && b.y == 0 && b.hitT > 0);
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "feel-land.png");
+        // 격분은 30% 아래에서만
+        b.hp = b.maxHp = 1e9f;
+        run(f, 100);
+        assertFalse(b.rage);
+        b.hp = b.maxHp * 0.25f;
+        run(f, 100);
+        assertTrue("격분", b.rage);
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "feel-rage.png");
+        // 보스 처치: 0.2초 동안 필드가 멈춘다
+        f.damageSlime(b, new float[]{1e12f, 0}, 1);
+        assertTrue(b.dead);
+        assertEquals(0.2f, f.stopT, 0.001f);
+        float t0 = f.time;
+        run(f, 150);
+        assertEquals("멈춤", t0, f.time, 0.001f);
+        run(f, 200);
+        assertTrue("다시 흐른다", f.time > t0 + 0.1f);
+        // 줄이기 설정이면 멈추지 않는다
+        f.calmFx = true;
+        f.hitStop(0.2f, true);
+        assertEquals(0, f.stopT, 0.001f);
+    }
+
     @Test
     public void everyStageBossCyclesItsThreeSkills() throws Exception {
         String[] kinds = {"nova", "charge", "drop", "pool", "tornado", "spikes", "drop", "combo", "bolt", "beam"};

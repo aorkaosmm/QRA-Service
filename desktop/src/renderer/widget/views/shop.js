@@ -1,9 +1,9 @@
 // 상점 · 경매장 · 대장간 · 꾸미기: 아래 탭 묶음의 작은 탭 하나씩 (용사 › 대장간 · 상점 · 경매장, 일정 › 꾸미기)
-import { GEAR_SHOP, SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS, AD_EXTRA, adBoostPct, adIdleMult } from '../../../core/constants.js';
+import { GEAR_SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS, AD_EXTRA, adBoostPct, adIdleMult } from '../../../core/constants.js';
 import { fieldRate, gearShopSlot } from '../../../core/engine.js';
 import { fieldStage, xpPerKill } from '../../../core/field-stages.js';
 import { watchAd, adExtraState } from '../ads.js';
-import { uiIcon, shopIcon, chestIcon, gemIcon, itemIcon } from '../../shared/sprite-canvas.js';
+import { uiIcon, chestIcon, gemIcon, itemIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
 import { openItemDetail } from '../forms.js';
@@ -17,7 +17,7 @@ function restockText(now = Date.now()) {
   const m = Math.max(1, Math.ceil((gearShopSlot(now).end - now) / 60000));
   return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`;
 }
-/** 떠돌이 장비 상인: 무작위 장비 10개 */
+/** 떠돌이 장비 상인: 무작위 장비 */
 function gearShopBody(ctx) {
   const { state } = ctx;
   const gold = state.hero.gold;
@@ -46,13 +46,6 @@ async function buyGear(ctx, i) {
 function shopBody(ctx) {
   const { state } = ctx;
   const gold = state.hero.gold;
-  const products = Object.values(SHOP).map((p) => `
-    <div class="shop-item">
-      <div class="ico">${shopIcon(p.key, 3)}</div>
-      <div class="info"><div class="nm">${esc(p.label)}</div><div class="ds">${esc(p.desc)}</div></div>
-      <button class="btn gold small" data-act="buy" data-key="${p.key}" ${gold < p.price ? 'disabled' : ''}>${uiIcon('coin', 1)} ${p.price}</button>
-    </div>`).join('');
-
   const ads = (state.daily && state.daily.ads) || 0;
   const stage = (state.field && state.field.stage) || 1;
   const adGold = AD_REWARD.goldBase + AD_REWARD.goldPerStage * stage;
@@ -131,17 +124,16 @@ function shopBody(ctx) {
   const log = state.log.slice(0, 15).map((l) => `<li><time>${timeAgo(l.at)}</time><span class="${l.rarity ? `t-${l.rarity}` : ''}">${esc(l.text)}</span></li>`).join('');
 
   return `
+    <div class="section-title">${chestIcon('gold', 1)} 광고 보상</div>
+    ${adPanel}
     <div class="progress-card" style="flex-direction:row;align-items:center">
       ${uiIcon('coin', 3)}
       <div style="flex:1"><div style="color:var(--muted);font-size:11px">보유 골드</div><div class="price" style="font-size:16px">${gold.toLocaleString('ko-KR')} G</div></div>
       <div style="color:var(--muted);font-family:var(--font-small);font-size:10px;text-align:right">임무 완료·슬라임 동전으로<br>골드를 모아요</div>
     </div>
-    <div class="section-title">${uiIcon('shop', 1)} 상점</div>
-    ${products}
     <div class="section-title">${uiIcon('sword', 1)} 떠돌이 장비 상인</div>
     ${gearShopBody(ctx)}
-    <div class="section-title">${chestIcon('gold', 1)} 광고 보상</div>
-    ${adPanel}${extraPanel}
+    ${extraPanel}
     <div class="section-title">${uiIcon('star', 1)} 나만의 보상</div>
     <div class="empty" style="text-align:left">단계마다 보상을 하나씩 정해 두세요. 셋 중 <b>하루에 한 번</b>만 쓸 수 있어요.${usedToday ? ' · 오늘은 이미 사용했어요.' : ''}</div>
     ${rewards}
@@ -160,14 +152,7 @@ const shopActions = {
     const best = ctx.state.gearShop.items.find((g) => !g.sold && RARITIES[g.item.rarity].rank >= 3);
     if (best && !(await confirmDialog(`아직 안 산 ${RARITIES[best.item.rarity].label} 장비 「${esc(best.item.name)}」이(가) 있어요. 바꾸면 사라져요.`, { ok: '바꾸기', danger: true }))) return;
     const res = await watchAd(ctx, 'gearShop/reroll');
-    if (res.ok) toast('상인이 새 물건 10개를 꺼냈어요!');
-  },
-  buy: async (el, ctx) => {
-    const res = await ctx.act('shop/buy', { key: el.dataset.key });
-    if (res.ok) {
-      sfx('buy');
-      if (el.dataset.key === 'potion') toast(`${uiIcon('heart', 1)} 체력 물약 사용! 용사가 회복했어요.`);
-    }
+    if (res.ok) toast(`상인이 새 물건 ${GEAR_SHOP.size}개를 꺼냈어요!`);
   },
   'reward-buy': async (el, ctx) => {
     const r = ctx.state.rewards.find((x) => x.id === el.dataset.id);

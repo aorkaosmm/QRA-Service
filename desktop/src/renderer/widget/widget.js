@@ -254,6 +254,22 @@ async function main() {
   setInterval(drawPortraits, 550);
   setInterval(() => { if (look && (look.aura || look.setFx) && !document.hidden) drawPortraits(false); }, 100);
 
+  /** 재화 숫자: 0.22초 동안 굴러 올라가고, 늘었으면 잠깐 커졌다 돌아온다 */
+  function rollNumber(el, to) {
+    const from = Number(el.dataset.n ?? NaN);
+    el.dataset.n = to;
+    cancelAnimationFrame(el.rollId);
+    const show = (n) => { el.textContent = Math.round(n).toLocaleString('ko-KR'); };
+    if (!Number.isFinite(from) || from === to || ctx.state.settings.reduceFx || document.hidden) { show(to); return; }
+    if (to > from) { el.classList.remove('num-pop'); void el.offsetWidth; el.classList.add('num-pop'); }
+    const t0 = performance.now();
+    const step = (now) => {
+      const u = Math.min(1, Math.max(0, (now - t0) / 220));
+      show(from + (to - from) * (1 - (1 - u) ** 3));
+      if (u < 1) el.rollId = requestAnimationFrame(step);
+    };
+    el.rollId = requestAnimationFrame(step);
+  }
   function renderHeader() {
     const s = ctx.state;
     const st = heroStats(s);
@@ -273,7 +289,7 @@ async function main() {
     $('hero-lv').textContent = st.level;
     $('xp-fill').style.width = `${Math.min(100, (st.xp / st.xpNext) * 100)}%`;
     $('xp-text').textContent = `${st.xp} / ${st.xpNext} EXP`;
-    $('gold').textContent = s.hero.gold.toLocaleString('ko-KR');
+    rollNumber($('gold'), s.hero.gold);
     // 달력조각 (누르면 일정 › 꾸미기)
     let pieces = document.getElementById('pieces-wrap');
     if (!pieces) {
@@ -285,7 +301,7 @@ async function main() {
       pieces.addEventListener('click', () => switchTab('deco'));
       $('gold-wrap').after(pieces);
     }
-    $('pieces').textContent = s.deco.pieces.toLocaleString('ko-KR');
+    rollNumber($('pieces'), s.deco.pieces);
     const dailies = dailiesForDay(s, ctx.today);
     const tasks = tasksForDay(s, ctx.today);
     const done = dailies.filter((d) => isDailyDone(d, ctx.today)).length + tasks.filter((x) => isTaskDone(x, ctx.today)).length;

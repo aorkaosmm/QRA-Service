@@ -334,7 +334,7 @@ export const CROWN = [
 ];
 export const CROWN_PALETTE = { o: INK, y: '#ffd447', Y: '#c28a14', r: '#ff4d6d' };
 
-/* ───────────── 보물 상자·동전·물약 ───────────── */
+/* ───────────── 보물 상자·동전 ───────────── */
 
 export const CHEST_CLOSED = [
   '............',
@@ -388,20 +388,6 @@ export const COIN_FRAMES = [
 ];
 export const COIN_PALETTE = { o: '#8a5a00', y: '#ffd447', Y: '#e0a419', w: '#fffbe0' };
 
-export const POTION = [
-  '...oo...',
-  '..onno..',
-  '..oooo..',
-  '...oo...',
-  '..owwo..',
-  '.orwrro.',
-  'orrwrrro',
-  'orrrrrRo',
-  'oRrrrRRo',
-  '.oRRRRo.',
-  '..oooo..',
-];
-export const POTION_PALETTE = { o: INK, n: '#a0703a', w: '#ffe4ea', r: '#ff4d6d', R: '#b82a48' };
 
 /* ───────────── 장비 아이콘 (12×12) ───────────── */
 // m 금속, M 금속 그림자, x 밝은 면, c 천, C 천 그림자, p 손잡이, y 장식

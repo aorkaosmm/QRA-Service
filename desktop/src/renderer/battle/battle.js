@@ -39,6 +39,14 @@ const FLY_SPEED = 14; // 나는 몬스터
 const AIM_TIME = 0.35; // 원거리 몬스터: 쏘기 전에 힘 모으기
 const SHOT_GRAV = 240; // 포물선 투사체 중력
 const BOSS_CALL = 2.6; // 보스 등장 경고
+/* 손맛 (타격 순간의 시간표). 안드로이드 Field.java · FieldRenderer.java 의 같은 이름 값과 같다 */
+const LAG_HOLD = 0.3; // 깎인 체력을 밝게 남겨 두는 시간
+const LAG_DRAIN = 1.2; // 그 뒤 빠지는 빠르기 (최대 체력 / 초)
+const HIT_T = 0.3; // 맞은 몸이 눌렸다 돌아오는 시간
+const DEATH_T = 0.35; // 쓰러져 갈라지는 시간
+const DROP_WARN = 0.9; // 보스가 떨어질 자리 표적이 보이는 시간
+const RAGE = 0.3; // 보스 격분 (체력 비율)
+const LOW_HP = 0.25; // 용사 체력 부족
 const BOSS_FIRST = 3; // 보스가 들어와서 첫 스킬까지
 const BOSS_RECOVER = 0.45; // 스킬을 쓰고 잠깐 멈춤
 const DROP_SPEED = 220; // 떨어지는 바위 · 운석
@@ -53,6 +61,7 @@ let dpr = 1;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const randi = (a, b) => Math.floor(rand(a, b + 1));
+const easeOut = (u) => 1 - (1 - u) * (1 - u);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const game = {
@@ -423,7 +432,7 @@ function newMob(o) {
     shotT: rand(0.6, 1.4), aimT: 0, alt: fly ? rand(4, 7) : 0, phase: rand(0, 6.28),
     hopT: rand(0.2, 0.8), onGround: !fly, squash: 0, stretch: 0, flash: 0, lastHurt: -99,
     entered: false, dead: false, deadT: 0, t: 0, walking: false, stagger: 0, cast: null,
-    uid: ++game.mobUid, st: freshStatus(),
+    uid: ++game.mobUid, st: freshStatus(), lagHp: o.hp, lagT: 0, hitT: 0, hitDir: 0, drop: false, rage: false, steamT: 0,
   };
 }
 
@@ -518,6 +527,49 @@ function say(text, life = 4) {
   game.bubble = { text, t: 0, life };
 }
 
+/* ───────────── 손맛 ───────────── */
+
+/** 설정: 흔들림 · 번쩍임 줄이기 */
+const calmFx = () => Boolean(game.state && game.state.settings && game.state.settings.reduceFx);
+
+/** 순간 멈춤: 큰 한 방에만 (1.2초에 한 번까지, force 는 보스 · 왕 처치) */
+function hitStop(sec, force = false) {
+  if (calmFx() || (!force && game.time - (game.stopAt ?? -99) < 1.2)) return;
+  game.stopAt = game.time;
+  game.stopT = Math.max(game.stopT || 0, sec);
+}
+
+/** 체력은 바로 깎이고, 잃은 만큼은 LAG_HOLD 동안 남았다가 빠진다 */
+function lagHit(o, before) {
+  if (!(o.lagHp > before)) { o.lagHp = before; o.lagT = LAG_HOLD; }
+}
+function lagStep(o, hp, max, dt) {
+  if (!(o.lagHp > hp)) { o.lagHp = hp; return; }
+  if (o.lagT > 0) o.lagT -= dt;
+  else o.lagHp = Math.max(hp, o.lagHp - max * LAG_DRAIN * dt);
+}
+
+/** 맞은 몸의 눌림 (+ 납작 · − 길쭉): 처음 가장 크고 한 번 되튄 뒤 돌아온다. 큰 몬스터는 조금만 */
+function hitSquash(hitT, size) {
+  if (!(hitT > 0)) return 0;
+  const t = HIT_T - hitT;
+  return (size > 1 ? 0.09 : 0.22) * Math.exp(-t * 9) * Math.cos(t * 24);
+}
+
+/** 심장 박동 (1초에 두근 한 번, 두 박 사이 0.14초): 0~1 */
+function heartBeat(t) {
+  const u = t % 1;
+  return u < 0.14 ? 1 - u / 0.14 : u < 0.32 ? 1 - (u - 0.14) / 0.18 : 0;
+}
+
+/** 격분한 보스의 붉은 맥박 (1초에 3번): 0~1 */
+const ragePulse = (t) => (calmFx() ? 0.5 : 0.5 + 0.5 * Math.sin(t * Math.PI * 6));
+
+/** 격분한 보스 머리 양쪽의 김 */
+function steam(x, y) {
+  for (const d of [-1, 1]) game.particles.push({ x: x + d * 6, y, vx: d * rand(14, 26), vy: rand(10, 18), life: rand(0.35, 0.5), t: 0, color: 'rgba(255,214,206,0.7)', size: 2, grav: false, puff: true });
+}
+
 /* ───────────── 전투 ───────────── */
 
 function nearestSlime(h) {
@@ -602,8 +654,11 @@ function damageSlime(s, { amount, crit }, dir, { knock = true, color = null, sha
   const st = s.st;
   if (st && st.vuln > 0) amount *= 1 + st.vulnV;
   const dmg = s.kind === 'metal' ? (crit ? 2 : 1) : Math.max(1, Math.round(amount - s.def * 0.5));
+  lagHit(s, s.hp);
   s.hp -= dmg;
   s.flash = 0.12;
+  s.hitT = HIT_T;
+  if (dir) s.hitDir = dir;
   s.lastHurt = game.time;
   if (knock && !s.cast) {
     // 큰 몬스터는 덜 밀리고, 보스는 거의 밀리지 않는다 (스킬을 쓰는 중에는 꿈쩍도 안 함)
@@ -634,6 +689,9 @@ function damageSlime(s, { amount, crit }, dir, { knock = true, color = null, sha
 function killSlime(s) {
   s.dead = true;
   s.deadT = 0;
+  // 조각은 맞은 쪽으로 튄다
+  for (let i = 0; i < 5 * s.size; i++) game.particles.push({ x: s.x, y: s.y + rand(3, 9) * s.size, vx: (s.hitDir || 1) * rand(40, 120), vy: rand(30, 90), life: rand(0.3, 0.5), t: 0, color: i % 2 ? mobMain(s) : mobLight(s), size: s.size, grav: true });
+  if (s.kind === 'king') hitStop(0.1, true);
   // 현상금 표식: 쓰러지면 터지면서 주변 적에게 피해, 동전을 더 떨어뜨린다
   const bounty = s.st && s.st.mark > 0;
   if (bounty) {
@@ -683,6 +741,7 @@ function bossDefeated(s) {
   game.pending.boss = game.stageN;
   game.hazards = [];
   game.mobShots = [];
+  hitStop(0.2, true);
   game.shake = Math.max(game.shake, 8);
   game.flash = 0.5;
   game.flashColor = s.tint || '#ffe9a8';
@@ -715,8 +774,10 @@ function hurtHero(o, src = null) {
   }
   const raw = o.atk * (o.mult || 1) * rand(0.8, 1.2);
   const dmg = Math.max(1, Math.round((raw * 100) / (100 + st.def * 4)));
+  lagHit(h, h.hp);
   h.hp -= dmg;
   h.lastHit = game.time;
+  if (o.heavy && !o.dot) hitStop(0.07);
   const dir = Math.sign(h.x - o.x) || (src ? -src.face : 0) || 1;
   if (o.dot) {
     h.hitFlash = 0.06;
@@ -779,6 +840,7 @@ function updateHero(dt) {
   h.invuln = Math.max(0, h.invuln - dt);
   h.atkCd = Math.max(0, h.atkCd - dt);
   h.hitFlash = Math.max(0, h.hitFlash - dt);
+  lagStep(h, h.hp, st.maxHp, dt);
   h.vy -= GRAVITY * dt;
   h.y += h.vy * dt;
   if (h.y <= 0) { h.y = 0; h.vy = 0; }
@@ -1113,7 +1175,10 @@ const fieldWorld = {
   taunt(x) { game.taunt = { x, t: game.time }; },
   heal(frac) { healHero(game.stats.maxHp * frac); },
   buff(kind, dur) { if (kind === 'fire') game.hero.fireT = dur; },
-  shake(n) { game.shake = Math.max(game.shake, n); },
+  shake(n) {
+    game.shake = Math.max(game.shake, n);
+    if (n >= 4) hitStop(0.07); // 3차 · 상위 전설 스킬의 마지막 한 방
+  },
   bounds: () => bounds(),
   burst(x, y, color, n) { burst(x, y, color, n, { speed: 60, up: 80, life: 0.5 }); },
 };
@@ -1341,7 +1406,11 @@ function updateSlimes(dt) {
     s.t += dt;
     s.flash = Math.max(0, s.flash - dt);
     s.stagger = Math.max(0, (s.stagger || 0) - dt);
+    s.hitT = Math.max(0, s.hitT - dt);
     if (s.dead) { s.deadT += dt; continue; }
+    lagStep(s, s.hp, s.maxHp, dt);
+    if (s.drop) { dropBoss(s, dt); continue; }
+    if (s.kind === 'boss') rageStep(s, s.hp / s.maxHp, s.x, s.y + 20, dt);
     const st = s.st;
     stepStatus(s, dt);
     if (s.dead) continue;
@@ -1385,7 +1454,7 @@ function updateSlimes(dt) {
       hitHero(s);
     }
   }
-  game.slimes = game.slimes.filter((s) => !(s.dead && s.deadT > 0.25));
+  game.slimes = game.slimes.filter((s) => !(s.dead && s.deadT > DEATH_T));
   if (game.summonQ.length) {
     game.slimes.push(...game.summonQ);
     game.summonQ = [];
@@ -1583,7 +1652,27 @@ function stageKills() {
 /** 보스가 나올 때: 처치 수를 채웠고, 이 단계 보스를 아직 쓰러뜨리지 않았을 때 */
 const bossDue = () => Boolean(game.stage) && !game.bossLocked && game.bossDown !== game.stageN && stageKills() >= game.stage.target;
 
-/** 처치 수를 채우면 경고 뒤 보스가 용사 반대편에서 들어온다. 보스가 있는 동안 다른 몬스터는 쉰다 */
+/** 보스가 떨어질 자리: 용사 반대편 */
+function bossLanding() {
+  const [bx0, bx1] = bounds();
+  return game.hero.x > (bx0 + bx1) / 2 ? bx0 + 34 : bx1 - 34;
+}
+
+/** 떨어질 자리 표적: 점선 고리가 줄어들고 가운데로 빛줄기가 내려온다 */
+function drawBossTarget() {
+  if (!(game.bossCall > 0 && game.bossCall <= DROP_WARN) || game.bossX == null) return;
+  const u = 1 - game.bossCall / DROP_WARN;
+  const rx = 34 - 20 * u;
+  for (let i = 0; i < 24; i++) {
+    if ((i + Math.floor(game.time * 12)) % 3 === 0) continue;
+    const a = (i / 24) * Math.PI * 2;
+    G.px(game.bossX + Math.cos(a) * rx, 3 + Math.sin(a) * 3, 2, 1, i % 2 ? '#ff4d6d' : '#ffe9a8', 0.5 + 0.5 * u);
+  }
+  G.px(game.bossX - 1, 2, 2, H, '#ff4d6d', 0.12 + 0.3 * u);
+  G.glow(game.bossX, 4, 16, '#ff4d6d', 0.25 + 0.4 * u);
+}
+
+/** 처치 수를 채우면 떨어질 자리를 알린 뒤 보스가 용사 반대편에 내려꽂힌다. 보스가 있는 동안 다른 몬스터는 쉰다 */
 function stageBossLogic(dt) {
   game.boss = game.slimes.find((s) => s.kind === 'boss' && !s.dead) || null;
   const h = game.hero;
@@ -1598,6 +1687,7 @@ function stageBossLogic(dt) {
   }
   if (!game.boss && bossDue()) {
     game.bossCall = BOSS_CALL;
+    game.bossX = bossLanding();
     game.bubble = null;
     addText('WARNING!', h.x, h.y + 36, '#ff4d6d', 2, { life: 2.2, vy: 3 });
     addLabel(`${game.stage.boss.name} 등장!`, h.x, h.y + 30, '#ffb0c0', { life: 2.6, size: 1.2, vy: 2 });
@@ -1607,13 +1697,47 @@ function stageBossLogic(dt) {
   }
 }
 
+/** 보스 격분: 체력이 30% 아래로 내려가면 한 번 알리고, 그 뒤로 김을 뿜는다 (세기는 그대로) */
+function rageStep(o, ratio, x, y, dt) {
+  if (ratio > RAGE) { o.rage = false; return; }
+  if (!o.rage) {
+    o.rage = true;
+    o.steamT = 0;
+    addLabel('격분!', x + (Math.sign(game.hero.x - x) || 1) * 28, 24, '#ff6d6d', { life: 1.4, vy: 4, size: 1.1, stack: true });
+    burst(x, y - 8, '#ff4d6d', 12, { speed: 80, up: 80, life: 0.5 });
+  }
+  o.steamT -= dt;
+  if (o.steamT <= 0) { o.steamT = 0.28; steam(x, y); }
+}
+
+/** 하늘에서 떨어지는 보스: 땅에 닿으면 납작하게 눌렸다 일어선다 */
+function dropBoss(s, dt) {
+  const ground = s.move === 'fly' ? s.alt : 0;
+  s.vy -= GRAVITY * dt;
+  s.y += s.vy * dt;
+  if (s.y > ground) return;
+  s.y = ground;
+  s.vy = 0;
+  s.drop = false;
+  s.entered = true;
+  s.onGround = s.move !== 'fly';
+  s.squash = 0.2;
+  s.hitT = HIT_T;
+  game.shake = Math.max(game.shake, 6);
+  for (const d of [-1, 1]) dustCloud(s.x + d * 8, -d, 4);
+  burst(s.x, 3, s.tint, 12, { speed: 110, up: 50, life: 0.45 });
+  game.hitFx.push({ kind: 'magic', x: s.x, y: 5, color: s.tint, t: 0, life: 0.35 });
+  addText('BOSS!', clamp(s.x + (Math.sign(game.hero.x - s.x) || 1) * 36, 20, W - 20), 24, '#ff4d6d', 2, { life: 1.6, vy: 6 });
+  if (Math.abs(game.hero.x - s.x) < 26) game.hero.invuln = Math.max(game.hero.invuln, 0.8);
+}
+
 function spawnBoss() {
   const b = game.stage.boss;
-  const [bx0, bx1] = bounds();
-  const fromLeft = game.hero.x > (bx0 + bx1) / 2;
+  const x = game.bossX ?? bossLanding();
+  game.bossX = null;
   const m = newMob({
     color: b.id, arch: b.arch, role: 'boss', kind: 'boss', size: 2, name: b.name,
-    hp: b.hp, atk: b.atk, def: b.def, speed: 1, x: fromLeft ? bx0 - 30 : bx1 + 30, face: fromLeft ? 1 : -1,
+    hp: b.hp, atk: b.atk, def: b.def, speed: 1, x, face: Math.sign(game.hero.x - x) || 1,
   });
   m.skills = b.skills;
   m.skill = b.skills[0];
@@ -1623,10 +1747,12 @@ function spawnBoss() {
   m.horns = Boolean(b.horns);
   m.skillT = BOSS_FIRST;
   if (m.move === 'fly') m.alt = 7;
+  m.drop = true;
+  m.y = H + 12;
+  m.vy = -220;
+  m.onGround = false;
   game.slimes.push(m);
   game.boss = m;
-  game.shake = Math.max(game.shake, 5);
-  addText('BOSS!', clamp(fromLeft ? bx0 + 24 : bx1 - 24, 20, W - 20), 30, '#ff4d6d', 2, { life: 1.6 });
   return m;
 }
 
@@ -1958,13 +2084,17 @@ function updateCoins(dt) {
     c.t += dt;
     const dx = h.x - c.x;
     const dy = h.y + 10 - c.y;
-    if (c.t > 0.7 && (Math.abs(dx) < 40 || c.t > 4)) c.magnet = true;
-    if (c.magnet) {
+    if (c.t > 0.7 && (Math.abs(dx) < 40 || c.t > 4) && !c.magnet) {
+      // 가까운 것부터 차례로, 천천히 출발해 끝에서 빨라진다
+      c.magnet = true;
+      c.mt = -Math.min(0.25, Math.abs(dx) * 0.006);
+    }
+    if (c.magnet && (c.mt += dt) > 0) {
       const d = Math.hypot(dx, dy) || 1;
-      const sp = 120 + c.t * 50;
+      const sp = Math.min(420, 30 + 900 * c.mt * c.mt);
       c.x += (dx / d) * sp * dt;
       c.y += (dy / d) * sp * dt;
-      if (d < 5) {
+      if (d < Math.max(5, sp * dt)) {
         c.done = true;
         const gain = Math.min(c.value, capLeft());
         if (gain > 0) {
@@ -1973,7 +2103,7 @@ function updateCoins(dt) {
         }
         sfx('coin');
       }
-    } else {
+    } else if (!c.magnet) {
       c.vy -= GRAVITY * dt;
       c.y += c.vy * dt;
       c.x += c.vx * dt;
@@ -2142,7 +2272,7 @@ function heroPose(h) {
   switch (h.state) {
     case 'attack': {
       const d = h.atkDur || 0.36;
-      return h.t < d / 3 ? 'atk0' : h.t < (2 * d) / 3 ? 'atk1' : 'atk2';
+      return h.t < d / 3 ? 'atk0' : h.t < d / 2 ? 'atk1' : 'atk2'; // 짧게 휘두르고 끝 자세를 붙잡는다
     }
     case 'hurt': return 'hurt';
     case 'faint': return 'faint';
@@ -2155,6 +2285,20 @@ function heroPose(h) {
   }
 }
 
+/** 근접 평타의 베기 궤적: 칼끝을 따라가는 초승달, 0.15초 안에 뒤쪽부터 가늘어진다 */
+function drawSwing(h) {
+  const u = (h.t - (h.atkDur || 0.36) / 3) / 0.15;
+  if (u < 0 || u >= 1) return;
+  const head = 1.9 - 2.7 * easeOut(Math.min(1, u * 2));
+  const tail = 1.9 - 2.7 * u * u;
+  for (let i = 0; i <= 14; i++) {
+    const k = i / 14;
+    const a = tail + (head - tail) * k;
+    const th = Math.max(1, Math.round(3.4 * k * (1 - u * 0.7)));
+    for (let j = 0; j < th; j++) G.px(h.x + h.face * (4 + Math.cos(a) * (15 - j)), h.y + 9 + Math.sin(a) * (13 - j), 1, 1, j ? '#ffd98a' : '#ffffff', (0.35 + 0.65 * k) * (1 - u * 0.6));
+  }
+}
+
 function shadow(x, y, w) {
   const a = clamp(0.28 - y * 0.006, 0.06, 0.28);
   ctx.fillStyle = `rgba(0,0,0,${a.toFixed(3)})`;
@@ -2162,11 +2306,15 @@ function shadow(x, y, w) {
   ctx.fillRect(Math.round(x - ww / 2), H - 1, ww, 1);
 }
 
-function drawBar(x, y, w, ratio, color, h = 1) {
+function drawBar(x, y, w, ratio, color, h = 1, lag = 0) {
   ctx.fillStyle = INK;
   ctx.fillRect(Math.round(x - w / 2) - 1, y - 1, w + 2, h + 2);
   ctx.fillStyle = '#3a2340';
   ctx.fillRect(Math.round(x - w / 2), y, w, h);
+  if (lag > ratio) {
+    ctx.fillStyle = '#ffe9c8';
+    ctx.fillRect(Math.round(x - w / 2), y, Math.round(w * Math.min(1, lag)), h);
+  }
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x - w / 2), y, Math.max(0, Math.round(w * ratio)), h);
 }
@@ -2200,18 +2348,35 @@ function drawMob(s) {
   const frozen = st && (st.freeze > 0 || st.stun > 0);
   const frame = frozen ? (s.move === 'hop' ? 'idle' : 'idle') : mobFrame(s);
   const spr = mobSprite(s.color, s.arch, frame, s.face < 0, s.flash > 0.06);
-  const w = spr.width * s.size;
-  const hh = spr.height * s.size;
+  const sq = s.dead ? 0 : hitSquash(s.hitT, s.size);
+  const w = Math.round(spr.width * s.size * (1 + sq));
+  const hh = Math.round(spr.height * s.size * (1 - sq));
   const x0 = Math.round(s.x - w / 2);
   const y0 = H - hh - Math.round(s.y);
   const aura = s.kind === 'boss' && !s.dead && s.skill ? STAGE_AURAS[game.stage.n - 1] : null;
   const lit = (front) => aura && bossAura(LIGHT, s.x, y0 + hh / 2, H - 2, 32, game.time, aura, s.tint, '#fff3d0', front);
   lit(false);
-  if (s.dead) ctx.globalAlpha = Math.max(0, 1 - s.deadT / 0.25);
+  if (s.rage && !s.dead) LIGHT.glow(s.x, y0 + hh / 2, hh * 0.75, '#ff3b3b', 0.2 + 0.3 * ragePulse(game.time));
+  if (s.dead) {
+    // 두 쪽으로 갈라져 벌어지며 사라진다
+    const u = clamp(s.deadT / DEATH_T, 0, 1);
+    const gap = Math.round(easeOut(u) * 6 * s.size);
+    const half = spr.width / 2;
+    ctx.globalAlpha = Math.max(0, 1 - u * u);
+    ctx.drawImage(spr, 0, 0, half, spr.height, x0 - gap, y0, w / 2, hh);
+    ctx.drawImage(spr, half, 0, half, spr.height, x0 + w / 2 + gap, y0 + Math.round(u * 2 * s.size), w / 2, hh);
+    ctx.globalAlpha = 1;
+    return;
+  }
   ctx.drawImage(spr, x0, y0, w, hh);
+  if (s.rage) {
+    ctx.globalAlpha = 0.12 + 0.33 * ragePulse(game.time);
+    ctx.drawImage(tinted(spr, '#ff2a2a'), x0, y0, w, hh);
+    ctx.globalAlpha = 1;
+  }
   // 왕관 · 뿔 (왕 · 보스)
   if (s.kind === 'king' || s.crown || s.horns) {
-    const top = y0 + mobTop(s.arch, frame) * s.size;
+    const top = y0 + Math.round(mobTop(s.arch, frame) * s.size * (1 - sq));
     if (s.horns) {
       const k = s.size;
       ctx.drawImage(hornSprite(false), Math.round(s.x) - 6 * k, top - 3 * k, 4 * k, 5 * k);
@@ -2222,25 +2387,24 @@ function drawMob(s) {
       ctx.drawImage(cr, Math.round(s.x - cr.width / 2), top - cr.height + 2);
     }
   }
-  ctx.globalAlpha = 1;
-  if (s.dead) return;
   lit(true);
   if (st) FX.drawStatus({ x: s.x, y: s.y, w: Math.round(w * 0.7), h: Math.round(hh * 0.85), st, t: game.time + s.phase }, G);
   if (s.kind === 'boss') {
     // 보스 체력바 + 이름 (머리 위)
     const by = y0 - 5;
-    drawBar(s.x, by, 30, s.hp / s.maxHp, s.tint || '#ff4d6d', 2);
+    drawBar(s.x, by, 30, s.hp / s.maxHp, s.rage && ragePulse(game.time) > 0.6 ? '#ff3b3b' : s.tint || '#ff4d6d', 2, s.lagHp / s.maxHp);
     game.signs.push({ text: s.name, x: s.x, y: H - by + 3, color: '#ffe9a8', px: 9, stroke: true });
   } else if (game.time - s.lastHurt < 4 && s.hp < s.maxHp) {
-    drawBar(s.x, y0 - 3, 10 * s.size, s.hp / s.maxHp, '#ff6d6d');
+    drawBar(s.x, y0 - 3, 10 * s.size, s.hp / s.maxHp, '#ff6d6d', 1, s.lagHp / s.maxHp);
   }
 }
 
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const sx = game.shake > 0.3 ? Math.round(rand(-1, 1) * Math.min(2, game.shake / 2)) : 0;
-  const sy = game.shake > 0.3 ? Math.round(rand(-1, 1) * Math.min(1, game.shake / 3)) : 0;
+  const still = calmFx();
+  const sx = !still && game.shake > 0.3 ? Math.round(rand(-1, 1) * Math.min(2, game.shake / 2)) : 0;
+  const sy = !still && game.shake > 0.3 ? Math.round(rand(-1, 1) * Math.min(1, game.shake / 3)) : 0;
   const oy = canvas.height - H * S;
   ctx.setTransform(S, 0, 0, S, sx * S, oy + sy * S);
   ctx.imageSmoothingEnabled = false;
@@ -2307,6 +2471,9 @@ function render() {
   if (aura) drawAura(h.x, 0, aura, game.time, auraA, false);
   const setFx = game.setFx && !h.hidden && h.state !== 'sleep' && h.state !== 'faint' ? game.setFx : null;
   if (setFx) drawSetFx(h.x, h.y, setFx, game.time, heroA, false);
+  const low = game.scene !== 'inn' && h.state !== 'faint' && h.state !== 'sleep' && h.hp > 0 && h.hp / game.stats.maxHp <= LOW_HP;
+  const beat = low ? (still ? 0.3 : heartBeat(game.time)) : 0;
+  if (low && !h.hidden) G.glow(h.x, h.y + 9, 17, '#ff3b4d', 0.22 + 0.38 * beat);
   if (!blinkHide && !h.hidden && heroA > 0.02) {
     const face = moving ? h.fxFace || h.face : h.face;
     const pose = moving ? h.fxPose || 'idle0' : heroPose(h);
@@ -2330,8 +2497,10 @@ function render() {
   if (h.state !== 'faint' && h.state !== 'sleep' && !h.hidden && heroA > 0.5) {
     // 용사 체력바는 항상 머리 위에 표시
     const ratio = h.hp / game.stats.maxHp;
-    drawBar(h.x, H - 27 - Math.round(h.y) - lift, 16, ratio, ratio > 0.5 ? '#6fdc8c' : ratio > 0.25 ? '#ffd447' : '#ff4d6d');
+    drawBar(h.x, H - 27 - Math.round(h.y) - lift, 16, ratio, ratio > 0.5 ? '#6fdc8c' : ratio > 0.25 ? '#ffd447' : beat > 0.45 ? '#ffe9c8' : '#ff4d6d', 1, h.lagHp / game.stats.maxHp);
   }
+  if (h.state === 'attack' && !moving && game.stats.attack.kind === 'melee') drawSwing(h);
+  drawBossTarget();
   drawPlaceFront();
   drawBossFx();
   drawFxAll();
@@ -2358,12 +2527,16 @@ function render() {
   for (const t of game.texts) {
     if (t.t < 0) continue;
     const a = t.t > t.life * 0.65 ? 1 - (t.t - t.life * 0.65) / (t.life * 0.35) : 1;
+    // 큰 숫자(치명 · 보스)는 크게 떠서 제 크기로 꽂힌다
     const pop = t.t < 0.08 ? 1 : 0;
     const spr = textSprite(t.text, t.color, t.scale);
+    const z = pop && t.scale > 1 && spr.width < 50 ? 1.6 - 0.6 * (t.t / 0.08) : 1;
+    const tw = Math.round(spr.width * z);
+    const th = Math.round(spr.height * z);
     ctx.globalAlpha = Math.max(0, a);
-    const tx = clamp(Math.round(t.x - spr.width / 2), 1, W - spr.width - 1);
-    const ty = Math.max(1, H - Math.round(t.y) - spr.height - pop);
-    ctx.drawImage(spr, tx, ty);
+    const tx = clamp(Math.round(t.x - tw / 2), 1, Math.max(1, W - tw - 1));
+    const ty = Math.max(1, H - Math.round(t.y) - Math.round((spr.height + th) / 2) - pop);
+    ctx.drawImage(spr, tx, ty, tw, th);
   }
   ctx.globalAlpha = 1;
 
@@ -2390,7 +2563,7 @@ function render() {
     drawKoText(sg.text, dx, dy, sg.color || '#2a1c12', Math.round((sg.px || 9) * k), 1, sg.stroke);
   }
   if (game.flash > 0) {
-    ctx.globalAlpha = Math.min(0.5, game.flash);
+    ctx.globalAlpha = Math.min(calmFx() ? 0.12 : 0.5, game.flash);
     ctx.fillStyle = game.flashColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.globalAlpha = 1;
@@ -3161,18 +3334,22 @@ function bossStep(dt) {
   total += tabExtra(p);
   p.left = Math.max(0, p.hp - total);
   p.hurt = Math.max(0, p.hurt - dt);
+  // 보스전은 쉬지 않고 깎이므로 잃은 만큼이 늘 조금 뒤따라온다
+  p.lagHp = p.lagHp > p.left ? p.left + (p.lagHp - p.left) * Math.exp(-1.6 * dt) : p.left;
   const bx = bossNow(p).x;
   if (!p.dead && p.left <= 0) {
     p.deadDx = bx - p.bossX;
     p.dead = true;
     p.deadT = 0;
     p.move = null;
+    hitStop(0.2, true);
     burst(bx, 18, '#ffd447', 26, { speed: 110, up: 140, life: 0.9, size: 2 });
     burst(bx, 18, '#ffffff', 14, { speed: 80, up: 120, life: 0.7 });
     game.shake = Math.max(game.shake, 6);
     addText('BOSS DOWN!', bx, 40, '#ffd447', 2, { life: 2 });
   }
   if (p.dead) p.deadT += dt;
+  else if (t >= 0 && t < p.T) rageStep(p, p.left / p.hp, bx, 30, dt);
   const sec = Math.floor(tt);
   if (sec !== p.lastSec && t >= 0 && t < p.T && !p.dead) {
     p.lastSec = sec;
@@ -3299,6 +3476,7 @@ function partyHit(m, pct, [x0, x1]) {
   const dmg = Math.max(1, Math.round(max * pct));
   if (h.hp - dmg < max * BOSS_MOVE.floor) addText('GUARD', h.x, h.y + 28, '#9fd8ff', 1, { life: 0.8 });
   else {
+    lagHit(h, h.hp);
     h.hp -= dmg;
     h.lastHit = game.time;
     addText(`-${dmg}`, h.x, h.y + 28, '#ff6d6d', 1, { life: 0.9 });
@@ -3513,12 +3691,17 @@ function drawPlaceActors() {
     const ay = y + size / 2 + (p.boss.art ? 0 : 5);
     const aw = p.boss.art ? 46 : 30;
     if (au) bossAura(LIGHT, ax, ay, H - 4, aw, t, au[0], au[1], au[2], false);
+    if (p.rage && !p.dead) LIGHT.glow(ax, ay, size * 0.8, '#ff3b3b', 0.2 + 0.3 * ragePulse(t));
     ctx.globalAlpha = p.dead ? Math.max(0, 1 - p.deadT / 0.8) : ghost;
     ctx.drawImage(p.hurt > 0.06 ? silhouette(spr) : spr, x, y, wide, size);
+    if (p.rage && !p.dead && p.hurt <= 0.06) {
+      ctx.globalAlpha = ghost * (0.12 + 0.33 * ragePulse(t));
+      ctx.drawImage(tinted(spr, '#ff2a2a'), x, y, wide, size);
+    }
     ctx.globalAlpha = 1;
     if (au) bossAura(LIGHT, ax, ay, H - 4, aw, t, au[0], au[1], au[2], true);
   }
-  drawBar(r.x0 + r.w / 2, H - r.h + 3, Math.round(r.w * 0.55), p.left / p.hp, '#ff4d6d', 2);
+  drawBar(r.x0 + r.w / 2, H - r.h + 3, Math.round(r.w * 0.55), p.left / p.hp, p.rage && ragePulse(t) > 0.6 ? '#ff8a5c' : '#ff4d6d', 2, p.lagHp / p.hp);
   const clock = ft < 0 ? p.T : Math.max(0, p.T - ft);
   game.signs.push({ text: `${p.boss.name} · ${Math.floor(clock / 60)}:${String(Math.floor(clock % 60)).padStart(2, '0')}`, x: r.x0 + r.w / 2, y: H - r.h + 15, color: '#ffffff', px: 8 });
 }
@@ -3652,9 +3835,15 @@ function updateGemFx(dt) {
 
 let last = performance.now();
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  let dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (game.state) {
+    // 순간 멈춤: 멈춘 만큼 이 프레임의 시간에서 뺀다 (화면은 계속 그린다)
+    if (game.stopT > 0) {
+      const u = Math.min(dt, game.stopT);
+      game.stopT -= u;
+      dt -= u;
+    }
     game.time += dt;
     updateHero(dt);
     autoLogic(dt);

@@ -3,8 +3,7 @@ import { rasterize, flipX } from '../../shared/pixel.js';
 import {
   gearFrom,
   UI_ICONS, CATEGORY_ICONS, composeHero,
-  CHEST_CLOSED, CHEST_OPEN, CHEST_PALETTE, CHEST_GOLD_PALETTE, POTION, POTION_PALETTE,
-  GEM_ROWS, gemPalette, HORN, HORN_PALETTE, CHEST_RAID_PALETTE, MONSTER_COLORS, SLIME_FRAMES, SLIME_COLORS, CROWN, CROWN_PALETTE,
+  CHEST_CLOSED, CHEST_OPEN, CHEST_PALETTE, CHEST_GOLD_PALETTE,   GEM_ROWS, gemPalette, HORN, HORN_PALETTE, CHEST_RAID_PALETTE, MONSTER_COLORS, SLIME_FRAMES, SLIME_COLORS, CROWN, CROWN_PALETTE,
 } from '../../shared/sprites.js';
 import { BOSS_ART, BOSS_ARCHS, BOSS_W, BOSS_H } from '../../shared/boss-art.js';
 import { MONSTER_ARCHS, MONSTER_PALETTES } from '../../shared/monsters.js';
@@ -134,12 +133,6 @@ export function slotIcon(slot, scale = 3, cls = '') {
   const a = itemArt({ slot, ...(slot === 'weapon' ? { weaponType: 'sword' } : {}), base: `${cat}-${REP_ARCH[cat] ?? 1}-0`, rarity: 'common' });
   const ghost = Object.fromEntries(Object.keys(a.palette).map((k) => [k, k === 'o' ? '#00000055' : '#ffffff1c']));
   return img(spriteURL(`slot:${slot}`, a.rows, ghost), ART, ART, scale, cls);
-}
-
-export function shopIcon(key, scale = 3) {
-  if (key === 'potion') return img(spriteURL('shop:potion', POTION, POTION_PALETTE), 8, 11, scale);
-  const pal = key === 'goldChest' ? CHEST_GOLD_PALETTE : CHEST_PALETTE;
-  return img(spriteURL(`shop:${key}`, CHEST_CLOSED, pal), 12, 11, scale);
 }
 
 /** 용사 초상화를 캔버스에 그린다 (장비 반영) */

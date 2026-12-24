@@ -136,7 +136,7 @@ export function fieldSetup(s, now = Date.now()) {
       aspd: st.aspd || 0, move: st.move || 0, regen: st.regen || 0, leech: st.leech || 0,
       dodge: st.dodge || 0, onKill: st.onKill || 0, multicast: st.multicast || 0,
     },
-    glow: elemGlow(st) || '',
+    glow: elemGlow(st) || '', calmFx: Boolean(s.settings.reduceFx),
     autos: (st.autos || []).map(autoForField),
   };
 }

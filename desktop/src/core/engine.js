@@ -4,7 +4,7 @@
 import { dismantleTotal } from './dismantle.js';
 import { SHARD_MERGE, bandByN, cleanShards, craftCost, emptyShards, nextShard } from './craft.js';
 import {
-  SAVE_VERSION, CATEGORIES, DIFFICULTIES, RARITIES, SLOTS, SHOP, BATTLE,
+  SAVE_VERSION, CATEGORIES, DIFFICULTIES, RARITIES, SLOTS, BATTLE,
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
   GEM_DROP_RATE,
@@ -224,7 +224,7 @@ export function migrate(raw, now = Date.now()) {
     pity: { ...base.pity, ...(raw.pity || {}) },
     stats: { ...base.stats, ...(raw.stats || {}) },
     daily: { ...base.daily, ...(raw.daily || {}) },
-    gearShop: raw.gearShop && Array.isArray(raw.gearShop.items) ? { slot: String(raw.gearShop.slot || ''), items: raw.gearShop.items.filter((g) => g && g.item && RARITIES[g.item.rarity] && SLOTS[g.item.slot] && g.price > 0) } : base.gearShop,
+    gearShop: raw.gearShop && Array.isArray(raw.gearShop.items) ? { slot: String(raw.gearShop.slot || ''), items: raw.gearShop.items.filter((g) => g && g.item && RARITIES[g.item.rarity] && SLOTS[g.item.slot] && g.price > 0).slice(0, GEAR_SHOP.size) } : base.gearShop,
     adx: { ...base.adx, ...(raw.adx || {}) },
     pass: cleanPass(raw.pass, base.pass),
     gems: { ...base.gems, ...(raw.gems || {}) },
@@ -585,15 +585,6 @@ const HANDLERS = {
     c.events.push({ type: 'shardMerge', to, band: band.n, n });
   },
 
-  /* 상점 */
-  'shop/buy'(s, p, c) {
-    const prod = SHOP[p.key];
-    if (!prod) throw new ActionError('없는 상품이에요.');
-    // 장비 상자는 상점에서 팔지 않는다 (레이드 · 필드 보스에서 확률로)
-    spendGold(s, prod.price);
-    pushLog(s, c.now, { kind: 'shop', text: `${prod.label} 구매 (-${prod.price}G)` });
-    c.events.push({ type: 'potion' });
-  },
   /* 떠돌이 장비 상인에게서 사기 (i: 자리, id: 화면에서 본 그 장비가 맞는지) */
   'gearShop/buy'(s, p, c) {
     const g = s.gearShop.items[p.i];
@@ -1836,7 +1827,7 @@ export function gearShopSlot(now) {
   const half = d.getHours() < 12 ? 0 : 1;
   return { key: `${dayKey(now, 0)}|${half}`, end: new Date(d.getFullYear(), d.getMonth(), d.getDate(), (half + 1) * GEAR_SHOP.hours).getTime() };
 }
-/** 상인의 물건 10개를 새로 채운다 */
+/** 상인의 물건을 새로 채운다 */
 function stockGearShop(s, now, salt) {
   const rng = createRng(`${s.profile.seed}|gearshop|${salt}`);
   const items = Array.from({ length: GEAR_SHOP.size }, () => {

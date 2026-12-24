@@ -168,7 +168,7 @@ final class FieldRenderer {
             else if (f.fade <= 0.01f || "inn".equals(f.scene)) wideFade = false;
             int sx = 0;
             int sy = 0;
-            if (f.shake > 0.3f) {
+            if (!f.calmFx && f.shake > 0.3f) {
                 sx = Math.round((float) Math.sin(f.time * 97) * Math.min(2, f.shake / 2));
                 sy = Math.round((float) Math.cos(f.time * 83) * Math.min(1, f.shake / 3));
             }
@@ -290,6 +290,12 @@ final class FieldRenderer {
         // 풀세트 이펙트 (뒤 → 용사 → 앞, battle.js 와 같이 용사를 따라 움직인다)
         String setFx = !h.hidden && !"sleep".equals(h.state) && !"faint".equals(h.state) ? f.setFxKind : null;
         drawSetFx(c, h.x, h.y, setFx, f.setFxC1, f.setFxC2, f.time, heroA, false);
+        // 체력 부족: 심장 박동에 맞춘 붉은 빛
+        boolean low = !"inn".equals(f.scene) && !"faint".equals(h.state) && !"sleep".equals(h.state) && h.hp > 0 && h.hp / Math.max(1, f.maxHp) <= Field.LOW_HP;
+        float beat = low ? (f.calmFx ? 0.3f : Field.heartBeat(f.time)) : 0;
+        painter.cv = c;
+        if (low && !h.hidden) painter.glow(h.x, h.y + 9, 17, 0xffff3b4d, 0.22f + 0.38f * beat);
+        painter.cv = null;
         if (!blinkHide && !h.hidden && heroA > 0.02f) {
             int face = moving ? (h.fxFace != 0 ? h.fxFace : h.face) : h.face;
             String pose = moving ? (h.fxPose != null ? h.fxPose : "idle0") : heroPose(h);
@@ -313,8 +319,12 @@ final class FieldRenderer {
         if ("sleep".equals(h.state) && f.panel != null) drawBlanket(c, f.panel);
         if (!"faint".equals(h.state) && !"sleep".equals(h.state) && !h.hidden && heroA > 0.5f) {
             float ratio = h.hp / Math.max(1, f.maxHp);
-            drawBar(c, h.x, H - 27 - Math.round(h.y) - lift, 16, ratio, ratio > 0.5f ? 0xff6fdc8c : ratio > 0.25f ? 0xffffd447 : 0xffff4d6d, 1);
+            drawBar(c, h.x, H - 27 - Math.round(h.y) - lift, 16, ratio, ratio > 0.5f ? 0xff6fdc8c : ratio > 0.25f ? 0xffffd447 : beat > 0.45f ? 0xffffe9c8 : 0xffff4d6d, 1, h.lagHp / Math.max(1, f.maxHp));
         }
+        painter.cv = c;
+        if ("attack".equals(h.state) && !moving && f.attack != null && f.attack.melee()) drawSwing(h);
+        drawBossTarget(f);
+        painter.cv = null;
         placeFront(c, f);
         drawBossFx(c, f);
         drawSkills(c, f);
@@ -345,12 +355,47 @@ final class FieldRenderer {
             float a = t.t > t.life * 0.65f ? 1 - (t.t - t.life * 0.65f) / (t.life * 0.35f) : 1;
             int pop = t.t < 0.08f ? 1 : 0;
             Bitmap spr = textSprite(t.text, t.color, t.scale);
+            // 큰 숫자(치명 · 보스)는 크게 떠서 제 크기로 꽂힌다
+            float z = pop != 0 && t.scale > 1 && spr.getWidth() < 50 ? 1.6f - 0.6f * (t.t / 0.08f) : 1;
+            int tw = Math.round(spr.getWidth() * z);
+            int th = Math.round(spr.getHeight() * z);
             bp.setAlpha(Math.round(255 * Math.max(0, Math.min(1, a))));
-            int tx = Math.max(1, Math.min(W - spr.getWidth() - 1, Math.round(t.x - spr.getWidth() / 2f)));
-            int ty = Math.max(1, H - Math.round(t.y) - spr.getHeight() - pop);
-            c.drawBitmap(spr, tx, ty, bp);
+            int tx = Math.max(1, Math.min(W - tw - 1, Math.round(t.x - tw / 2f)));
+            int ty = Math.max(1, H - Math.round(t.y) - Math.round((spr.getHeight() + th) / 2f) - pop);
+            dst.set(tx, ty, tx + tw, ty + th);
+            c.drawBitmap(spr, null, dst, bp);
         }
         bp.setAlpha(255);
+    }
+
+    /** 근접 평타의 베기 궤적: 칼끝을 따라가는 초승달, 0.15초 안에 뒤쪽부터 가늘어진다 (battle.js drawSwing) */
+    private void drawSwing(Field.Hero h) {
+        float u = (h.t - (h.atkDur > 0 ? h.atkDur : 0.36f) / 3) / 0.15f;
+        if (u < 0 || u >= 1) return;
+        float head = 1.9f - 2.7f * SkillFx.easeOut(Math.min(1, u * 2));
+        float tail = 1.9f - 2.7f * u * u;
+        for (int i = 0; i <= 14; i++) {
+            float k = i / 14f;
+            float a = tail + (head - tail) * k;
+            int th = Math.max(1, Math.round(3.4f * k * (1 - u * 0.7f)));
+            for (int j = 0; j < th; j++) {
+                painter.px(h.x + h.face * (4 + (float) Math.cos(a) * (15 - j)), h.y + 9 + (float) Math.sin(a) * (13 - j), 1, 1, j != 0 ? 0xffffd98a : Color.WHITE, (0.35f + 0.65f * k) * (1 - u * 0.6f));
+            }
+        }
+    }
+
+    /** 보스가 떨어질 자리 표적: 점선 고리가 줄어들고 가운데로 빛줄기가 내려온다 (battle.js drawBossTarget) */
+    private void drawBossTarget(Field f) {
+        if (!(f.bossCall > 0 && f.bossCall <= Field.DROP_WARN) || Float.isNaN(f.bossX)) return;
+        float u = 1 - f.bossCall / Field.DROP_WARN;
+        float rx = 34 - 20 * u;
+        for (int i = 0; i < 24; i++) {
+            if ((i + (int) Math.floor(f.time * 12)) % 3 == 0) continue;
+            double a = i / 24.0 * Math.PI * 2;
+            painter.px(f.bossX + (float) Math.cos(a) * rx, 3 + (float) Math.sin(a) * 3, 2, 1, i % 2 != 0 ? 0xffff4d6d : 0xffffe9a8, 0.5f + 0.5f * u);
+        }
+        painter.px(f.bossX - 1, 2, 2, H, 0xffff4d6d, 0.12f + 0.3f * u);
+        painter.glow(f.bossX, 4, 16, 0xffff4d6d, 0.25f + 0.4f * u);
     }
 
     static String heroPose(Field.Hero h) {
@@ -361,7 +406,7 @@ final class FieldRenderer {
             case "attack": {
                 // 공격 속도가 빠르면 동작도 빠르게 (battle.js 와 같은 비율)
                 float d = h.atkDur > 0 ? h.atkDur : 0.36f;
-                return h.t < d / 3 ? "atk0" : h.t < d * 2 / 3 ? "atk1" : "atk2";
+                return h.t < d / 3 ? "atk0" : h.t < d / 2 ? "atk1" : "atk2"; // 짧게 휘두르고 끝 자세를 붙잡는다
             }
             case "hurt": return "hurt";
             case "faint": return "faint";
@@ -614,19 +659,37 @@ final class FieldRenderer {
         // 얼음 · 기절: 굳은 그림
         String frame = st.freeze > 0 || st.stun > 0 ? "idle" : mobFrame(s);
         Bitmap spr = mob(s.color, s.arch, frame, s.face < 0, s.flash > 0.06f);
-        int w = spr.getWidth() * s.size;
-        int hh = spr.getHeight() * s.size;
+        float sq = s.dead ? 0 : Field.hitSquash(s.hitT, s.size);
+        int w = Math.round(spr.getWidth() * s.size * (1 + sq));
+        int hh = Math.round(spr.getHeight() * s.size * (1 - sq));
         int x0 = Math.round(s.x - w / 2f);
         int y0 = H - hh - Math.round(s.y);
         String aura = "boss".equals(s.kind) && !s.dead && s.skill != null ? BossFx.stageAura(f.stage.n) : "";
         light.cv = c;
         if (!aura.isEmpty()) BossFx.aura(light, s.x, y0 + hh / 2f, H - 2, 32, f.time, aura, s.tint, 0xfffff3d0, false);
-        if (s.dead) bp.setAlpha(Math.round(255 * Math.max(0, 1 - s.deadT / 0.25f)));
+        if (s.rage && !s.dead) light.glow(s.x, y0 + hh / 2f, hh * 0.75f, 0xffff3b3b, 0.2f + 0.3f * f.ragePulse(f.time));
+        if (s.dead) {
+            // 두 쪽으로 갈라져 벌어지며 사라진다
+            float u = Field.clamp(s.deadT / Field.DEATH_T, 0, 1);
+            int gap = Math.round(SkillFx.easeOut(u) * 6 * s.size);
+            int half = spr.getWidth() / 2;
+            int fall = Math.round(u * 2 * s.size);
+            bp.setAlpha(Math.round(255 * Math.max(0, 1 - u * u)));
+            src.set(0, 0, half, spr.getHeight());
+            dst.set(x0 - gap, y0, x0 - gap + w / 2, y0 + hh);
+            c.drawBitmap(spr, src, dst, bp);
+            src.set(half, 0, spr.getWidth(), spr.getHeight());
+            dst.set(x0 + w / 2 + gap, y0 + fall, x0 + w + gap, y0 + hh + fall);
+            c.drawBitmap(spr, src, dst, bp);
+            bp.setAlpha(255);
+            return;
+        }
         dst.set(x0, y0, x0 + w, y0 + hh);
         c.drawBitmap(spr, null, dst, bp);
+        if (s.rage) c.drawBitmap(spr, null, dst, redden(0.12f + 0.33f * f.ragePulse(f.time)));
         // 왕관 · 뿔 (왕 · 보스)
         if ("king".equals(s.kind) || s.crown || s.horns) {
-            int top = y0 + mobTop(s.arch, frame) * s.size;
+            int top = y0 + Math.round(mobTop(s.arch, frame) * s.size * (1 - sq));
             if (s.horns) {
                 int k = s.size;
                 int hx = Math.round(s.x);
@@ -640,8 +703,6 @@ final class FieldRenderer {
                 c.drawBitmap(cr, Math.round(s.x - cr.getWidth() / 2f), top - cr.getHeight() + 2, bp);
             }
         }
-        bp.setAlpha(255);
-        if (s.dead) return;
         if (!aura.isEmpty()) BossFx.aura(light, s.x, y0 + hh / 2f, H - 2, 32, f.time, aura, s.tint, 0xfffff3d0, true);
         painter.cv = c;
         SkillFx.drawStatus(s.x, s.y, Math.round(w * 0.7f), Math.round(hh * 0.85f), st, f.time + s.phase, painter);
@@ -649,10 +710,10 @@ final class FieldRenderer {
         if ("boss".equals(s.kind)) {
             // 보스 체력바 + 이름 (머리 위)
             int by = y0 - 5;
-            drawBar(c, s.x, by, 30, s.hp / Math.max(1, s.maxHp), s.tint, 2);
+            drawBar(c, s.x, by, 30, s.hp / Math.max(1, s.maxHp), s.rage && f.ragePulse(f.time) > 0.6f ? 0xffff3b3b : s.tint, 2, s.lagHp / Math.max(1, s.maxHp));
             sign(s.name, s.x, H - by + 3, 0xffffe9a8, 9);
         } else if (f.time - s.lastHurt < 4 && s.hp < s.maxHp) {
-            drawBar(c, s.x, y0 - 3, 10 * s.size, s.hp / Math.max(1, s.maxHp), 0xffff6d6d, 1);
+            drawBar(c, s.x, y0 - 3, 10 * s.size, s.hp / Math.max(1, s.maxHp), 0xffff6d6d, 1, s.lagHp / Math.max(1, s.maxHp));
         }
     }
 
@@ -687,7 +748,7 @@ final class FieldRenderer {
         int y1 = style == WALLPAPER ? oy + H * S : top + height;
         if (f.flash > 0) {
             p.setColor(f.flashColor);
-            p.setAlpha(Math.round(255 * Math.min(0.5f, f.flash)));
+            p.setAlpha(Math.round(255 * Math.min(f.calmFx ? 0.12f : 0.5f, f.flash)));
             c.drawRect(left, y0, left + width, y1, p);
         }
         if (f.fade > 0.01f) {
@@ -1369,6 +1430,7 @@ final class FieldRenderer {
                     int aw = art ? 46 : 30;
                     light.cv = c;
                     if (lit) BossFx.aura(light, ax, ay, H - 4, aw, t, pl.auraKind, pl.auraA, pl.auraB, false);
+                    if (pl.rage && !pl.dead) light.glow(ax, ay, size * 0.8f, 0xffff3b3b, 0.2f + 0.3f * f.ragePulse(t));
                     bp.setAlpha(pl.dead ? Math.round(255 * Math.max(0, 1 - pl.deadT / 0.8f)) : ghost ? 38 : 255);
                     dst.set(bx, by, bx + wide, by + size);
                     // 그림은 오른쪽을 본다: 용사 쪽(왼쪽)을 보게 좌우를 뒤집는다
@@ -1378,11 +1440,12 @@ final class FieldRenderer {
                         c.scale(-1, 1, bx + wide / 2f, 0);
                     }
                     c.drawBitmap(spr, null, dst, bp);
+                    if (pl.rage && !pl.dead && !ghost && pl.hurt <= 0.06f) c.drawBitmap(spr, null, dst, redden(0.12f + 0.33f * f.ragePulse(t)));
                     if (flip) c.restore();
                     bp.setAlpha(255);
                     if (lit) BossFx.aura(light, ax, ay, H - 4, aw, t, pl.auraKind, pl.auraA, pl.auraB, true);
                 }
-                drawBar(c, r.x0 + r.w / 2, Math.round(H - r.h + 3), Math.round(r.w * 0.55f), pl.hp > 0 ? pl.left / pl.hp : 0, 0xffff4d6d, 2);
+                drawBar(c, r.x0 + r.w / 2, Math.round(H - r.h + 3), Math.round(r.w * 0.55f), pl.hp > 0 ? pl.left / pl.hp : 0, pl.rage && f.ragePulse(t) > 0.6f ? 0xffff8a5c : 0xffff4d6d, 2, pl.hp > 0 ? pl.lagHp / pl.hp : 0);
                 float now = (Field.wall() - pl.startAt) / 1000f;
                 float clock = now < 0 ? pl.T : Math.max(0, pl.T - now);
                 sign(pl.bossName + " · " + (int) (clock / 60) + ":" + String.format(Locale.ROOT, "%02d", (int) (clock % 60)), r.x0 + r.w / 2, r.h - 12, Color.WHITE, 8);
@@ -1510,10 +1573,26 @@ final class FieldRenderer {
         c.drawRect(x0, H - 1, x0 + ww, H, p);
     }
 
+    /** 그림 모양 그대로 붉게 덧칠 (격분한 보스) */
+    private Paint redden(float a) {
+        red.setColorFilter(RED);
+        red.setAlpha(Math.round(255 * Math.min(1, a)));
+        return red;
+    }
+
+    private static final android.graphics.PorterDuffColorFilter RED = new android.graphics.PorterDuffColorFilter(0xffff2a2a, android.graphics.PorterDuff.Mode.SRC_IN);
+    private final Paint red = new Paint();
+
     private void drawBar(Canvas c, float x, int y, int w, float ratio, int color, int h) {
+        drawBar(c, x, y, w, ratio, color, h, 0);
+    }
+
+    /** lag = 막대에 밝게 남겨 둔 잃은 체력 (비율) */
+    private void drawBar(Canvas c, float x, int y, int w, float ratio, int color, int h, float lag) {
         int x0 = Math.round(x - w / 2f);
         rect(c, INK, x0 - 1, y - 1, w + 2, h + 2);
         rect(c, 0xff3a2340, x0, y, w, h);
+        if (lag > ratio) rect(c, 0xffffe9c8, x0, y, Math.round(w * Math.min(1, lag)), h);
         rect(c, color, x0, y, Math.max(0, Math.round(w * Math.max(0, Math.min(1, ratio)))), h);
     }
 

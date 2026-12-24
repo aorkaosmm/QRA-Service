@@ -48,17 +48,13 @@ export const SLOTS = {
 };
 export const SLOT_ORDER = ['weapon', 'helmet', 'armor', 'cape'];
 
-/** 상점 상품 */
-export const SHOP = {
-  potion:     { key: 'potion',     label: '체력 물약',      price: 30,  desc: '용사의 체력을 모두 회복합니다.', icon: 'potion' },
-};
 /**
- * 떠돌이 장비 상인: 무작위 장비 10개를 골드로. 낮 12시 · 밤 12시에 새 물건으로 바뀌고, 광고를 보면 바로 바뀐다 (하루 10번).
+ * 떠돌이 장비 상인: 무작위 장비 5개를 골드로. 낮 12시 · 밤 12시에 새 물건으로 바뀌고, 광고를 보면 바로 바뀐다 (하루 10번).
  * 희귀까지는 흔하고, 영웅은 희귀의 1/20, 전설은 영웅의 1/20. 천장(PITY)은 쓰지 않는다.
  * priceMul: 경매장 시세의 몇 배에 파는지
  */
 export const GEAR_SHOP = {
-  size: 10, hours: 12, rerolls: 10,
+  size: 5, hours: 12, rerolls: 10,
   weights: { common: 38.95, uncommon: 36, rare: 23.8, epic: 1.19, legendary: 0.06 },
   priceMul: { common: 1.5, uncommon: 2, rare: 4, epic: 8, legendary: 12 },
 };
@@ -155,6 +151,7 @@ export const DEFAULT_SETTINGS = {
   notifyAds: true,          // 남은 광고 보상 알림 (저녁 8시 30분)
   launchAtLogin: false,
   sound: false,
+  reduceFx: false,          // 흔들림 · 번쩍임 · 순간 멈춤 줄이기
 };
 
 /** 레벨 n → n+1에 필요한 경험치 */

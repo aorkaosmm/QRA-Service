@@ -44,6 +44,8 @@ final class Field {
     /** 걷는 몬스터 · 나는 몬스터 (도트/초) · 원거리 몬스터가 쏘기 전 힘 모으기 · 포물선 투사체 중력 */
     static final float WALK_SPEED = 13, FLY_SPEED = 14, AIM_TIME = 0.35f, SHOT_GRAV = 240;
     /** 보스 등장 경고 · 들어와서 첫 스킬까지 · 스킬 뒤 잠깐 멈춤 · 떨어지는 바위/운석 빠르기 */
+    /** 손맛 (battle.js 의 같은 이름 값): 잃은 체력을 남겨 두는 시간 · 빠지는 빠르기 · 눌림 · 갈라짐 · 보스 표적 · 격분 · 체력 부족 */
+    static final float LAG_HOLD = 0.3f, LAG_DRAIN = 1.2f, HIT_T = 0.3f, DEATH_T = 0.35f, DROP_WARN = 0.9f, RAGE = 0.3f, LOW_HP = 0.25f;
     static final float BOSS_CALL = 2.6f, BOSS_FIRST = 3, BOSS_RECOVER = 0.45f, DROP_SPEED = 220;
     /** 소환으로 늘어나는 몬스터 상한 */
     static final int MOB_CAP = 7;
@@ -75,6 +77,8 @@ final class Field {
         float y, vx, vy, t, anim, invuln, atkCd, hitFlash, chew, buff, lastHit = -99, wanderX = -1, wanderT = 2, hp;
         /** 돌진 · 도약이 막 끝난 참(부딪혀도 안 다침) · 과열 화염탄(불붙은 탄) 남은 시간 */
         float graceT, fireT;
+        /** 막대에 남겨 둔 잃은 체력 · 남겨 두는 시간 */
+        float lagHp, lagT;
         /** 원거리: 너무 붙으면 잠깐 물러서기 · 스킬 시전 빛 · 공격 동작 길이(공격 속도) · 회복 숫자 모으기 */
         float kite, castT, atkDur = 0.36f, healAcc, healShown = -99;
         int face = -1, castColor = Color.WHITE;
@@ -91,6 +95,10 @@ final class Field {
         float x, y, vx, vy, t, hopT, squash, stretch, flash, lastHurt = -99, deadT, hp, maxHp, atk, def;
         /** 밀쳐진 직후 잠깐 멈춤 (원거리 공격은 밀쳐내지 못해 계속 다가온다) */
         float stagger;
+        /** 손맛: 막대에 남겨 둔 잃은 체력 · 눌림 · 맞은 쪽 · 떨어지는 중 · 격분 · 다음 김 */
+        float lagHp, lagT, hitT, steamT;
+        int hitDir;
+        boolean drop, rage;
         int face, size = 1;
         String color, kind = "normal";
         boolean onGround = true, entered, dead;
@@ -311,6 +319,8 @@ final class Field {
 
     static final class Coin {
         float x, y, vx, vy, t;
+        /** 끌려오기 시작한 뒤 흐른 시간 (음수 = 차례를 기다리는 중) */
+        float mt;
         /** f = 반짝임 위상, value = 한 닢 값 (사냥터 단계) */
         int f, value = 1;
         boolean magnet, done;
@@ -452,6 +462,9 @@ final class Field {
     }
 
     static final class Place {
+        /** 막대에 남겨 둔 잃은 체력 · 다음 김 · 격분 */
+        float lagHp, steamT;
+        boolean rage;
         String kind, key, name, gate, monster = "green", bossColor = "green", bossName = "", bossArt = "", bossMotion = "", auraKind = "";
         int auraA, auraB;
         int skyTop, skyBottom, ground, accent;
@@ -565,6 +578,9 @@ final class Field {
     long frame;
     String bubble;
     float bubbleT, bubbleLife;
+    /** 흔들림 · 번쩍임 줄이기 (설정) · 순간 멈춤 남은 시간 · 마지막 멈춤 · 보스가 떨어질 자리 */
+    boolean calmFx;
+    float stopT, stopAt = -99, bossX = Float.NaN;
     float time, spawnT = 2.5f, shake, flash, fade, chatterT = 40;
     int flashColor = Color.WHITE;
     Float fadeCx;
@@ -650,6 +666,12 @@ final class Field {
     }
 
     private void step(float dt) {
+        // 순간 멈춤: 멈춘 만큼 이 걸음의 시간에서 뺀다
+        if (stopT > 0) {
+            float u = Math.min(dt, stopT);
+            stopT -= u;
+            dt -= u;
+        }
         time += dt;
         updateHero(dt);
         autoLogic(dt);
@@ -912,6 +934,96 @@ final class Field {
         if (hit) shake = Math.max(shake, 0.5f);
     }
 
+    /* ── 손맛 (battle.js 와 같은 규칙) ─────────────────────────────── */
+
+    /** 순간 멈춤: 큰 한 방에만 (1.2초에 한 번까지, force 는 보스 · 왕 처치) */
+    void hitStop(float sec, boolean force) {
+        if (calmFx || (!force && time - stopAt < 1.2f)) return;
+        stopAt = time;
+        stopT = Math.max(stopT, sec);
+    }
+
+    /** 막대에 남겨 둔 잃은 체력: LAG_HOLD 동안 그대로 있다가 빠진다 */
+    private void lagStep(Slime s, float dt) {
+        if (!(s.lagHp > s.hp)) { s.lagHp = s.hp; return; }
+        if (s.lagT > 0) s.lagT -= dt;
+        else s.lagHp = Math.max(s.hp, s.lagHp - s.maxHp * LAG_DRAIN * dt);
+    }
+
+    private void lagStep(Hero h, float dt) {
+        if (!(h.lagHp > h.hp)) { h.lagHp = h.hp; return; }
+        if (h.lagT > 0) h.lagT -= dt;
+        else h.lagHp = Math.max(h.hp, h.lagHp - maxHp * LAG_DRAIN * dt);
+    }
+
+    private void lagHit(Hero h) {
+        if (!(h.lagHp > h.hp)) { h.lagHp = h.hp; h.lagT = LAG_HOLD; }
+    }
+
+    /** 맞은 몸의 눌림 (+ 납작 · − 길쭉): 처음 가장 크고 한 번 되튄 뒤 돌아온다. 큰 몬스터는 조금만 */
+    static float hitSquash(float hitT, int size) {
+        if (!(hitT > 0)) return 0;
+        float t = HIT_T - hitT;
+        return (size > 1 ? 0.09f : 0.22f) * (float) (Math.exp(-t * 9) * Math.cos(t * 24));
+    }
+
+    /** 심장 박동 (1초에 두근 한 번, 두 박 사이 0.14초): 0~1 */
+    static float heartBeat(float t) {
+        float u = t - (float) Math.floor(t);
+        return u < 0.14f ? 1 - u / 0.14f : u < 0.32f ? 1 - (u - 0.14f) / 0.18f : 0;
+    }
+
+    /** 격분한 보스의 붉은 맥박 (1초에 3번): 0~1 */
+    float ragePulse(float t) {
+        return calmFx ? 0.5f : 0.5f + 0.5f * (float) Math.sin(t * Math.PI * 6);
+    }
+
+    /** 격분을 막 시작했다: 한 번 알린다 (세기는 그대로) */
+    private void rageStart(float x, float y) {
+        float d = Math.signum(hero.x - x);
+        addLabel("격분!", x + (d != 0 ? d : 1) * 28, 24, 0xffff6d6d, 1.4f, 1.1f, 4, true);
+        burst(x, y - 8, 0xffff4d6d, 12, 80, 80, 0.5f, 1);
+    }
+
+    /** 격분한 보스 머리 양쪽의 김 */
+    private void steam(float x, float y) {
+        for (int d = -1; d <= 1; d += 2) {
+            Part p = new Part();
+            p.x = x + d * 6; p.y = y; p.vx = d * rand(14, 26); p.vy = rand(10, 18); p.life = rand(0.35f, 0.5f);
+            p.color = 0xb3ffd6ce; p.size = 2; p.puff = true;
+            parts.add(p);
+        }
+        trimParts();
+    }
+
+    /** 하늘에서 떨어지는 보스: 땅에 닿으면 납작하게 눌렸다 일어선다 */
+    private void dropBoss(Slime s, float dt) {
+        float ground = "fly".equals(s.move) ? s.alt : 0;
+        s.vy -= GRAVITY * dt;
+        s.y += s.vy * dt;
+        if (s.y > ground) return;
+        s.y = ground;
+        s.vy = 0;
+        s.drop = false;
+        s.entered = true;
+        s.onGround = !"fly".equals(s.move);
+        s.squash = 0.2f;
+        s.hitT = HIT_T;
+        shake = Math.max(shake, 6);
+        for (int d = -1; d <= 1; d += 2) for (int i = 0; i < 4; i++) dustCloud(s.x + d * 8, -d);
+        burst(s.x, 3, s.tint, 12, 110, 50, 0.45f, 1);
+        addHitFx("magic", s.x, 5, s.tint, 0.35f);
+        float d = Math.signum(hero.x - s.x);
+        addText("BOSS!", clamp(s.x + (d != 0 ? d : 1) * 36, 20, W - 20), 24, 0xffff4d6d, 2, 6, 1.6f, 0);
+        if (Math.abs(hero.x - s.x) < 26) hero.invuln = Math.max(hero.invuln, 0.8f);
+    }
+
+    /** 보스가 떨어질 자리: 용사 반대편 */
+    private float bossLanding() {
+        float[] b = bounds();
+        return hero.x > (b[0] + b[1]) / 2 ? b[0] + 34 : b[1] - 34;
+    }
+
     void damageSlime(Slime s, float[] roll, int dir) {
         damageSlime(s, roll, dir, true, 0);
     }
@@ -930,7 +1042,10 @@ final class Field {
         float amount = roll[0];
         if (st.vuln > 0) amount *= 1 + st.vulnV;
         int dmg = "metal".equals(s.kind) ? (c ? 2 : 1) : Math.max(1, Math.round(amount - s.def * 0.5f));
+        if (!(s.lagHp > s.hp)) { s.lagHp = s.hp; s.lagT = LAG_HOLD; }
         s.hp -= dmg;
+        s.hitT = HIT_T;
+        if (dir != 0) s.hitDir = dir;
         s.flash = 0.12f;
         s.lastHurt = time;
         if (knock && s.cast == null) {
@@ -976,6 +1091,14 @@ final class Field {
     private void killSlime(Slime s) {
         s.dead = true;
         s.deadT = 0;
+        // 조각은 맞은 쪽으로 튄다
+        for (int i = 0; i < 5 * s.size; i++) {
+            Part q = new Part();
+            q.x = s.x; q.y = s.y + rand(3, 9) * s.size; q.vx = (s.hitDir != 0 ? s.hitDir : 1) * rand(40, 120); q.vy = rand(30, 90); q.life = rand(0.3f, 0.5f);
+            q.color = i % 2 != 0 ? mobMain(s) : mobLight(s); q.size = s.size; q.grav = true;
+            parts.add(q);
+        }
+        if ("king".equals(s.kind)) hitStop(0.1f, true);
         // 현상금 표식: 쓰러지면 터지면서 주변 적에게 피해, 동전을 더 떨어뜨린다
         boolean bounty = s.st.mark > 0;
         if (bounty) {
@@ -1028,6 +1151,7 @@ final class Field {
         rBoss = stageN;
         hazards.clear();
         mobShots.clear();
+        hitStop(0.2f, true);
         shake = Math.max(shake, 8);
         flash = 0.5f;
         flashColor = s.tint;
@@ -1106,8 +1230,10 @@ final class Field {
         }
         float raw = atkV * mult * rand(0.8f, 1.2f);
         int dmg = Math.max(1, Math.round((raw * 100) / (100 + def * 4)));
+        lagHit(h);
         h.hp -= dmg;
         h.lastHit = time;
+        if (heavy && !dot) hitStop(0.07f, false);
         int dir = (int) Math.signum(h.x - x);
         if (dir == 0 && src != null) dir = -src.face;
         if (dir == 0) dir = 1;
@@ -1157,6 +1283,7 @@ final class Field {
         h.invuln = Math.max(0, h.invuln - dt);
         h.atkCd = Math.max(0, h.atkCd - dt);
         h.hitFlash = Math.max(0, h.hitFlash - dt);
+        lagStep(h, dt);
         h.chew = Math.max(0, h.chew - dt);
         h.kite = Math.max(0, h.kite - dt);
         h.castT = Math.max(0, h.castT - dt);
@@ -1621,7 +1748,10 @@ final class Field {
         public void buff(String kind, float dur) { if ("fire".equals(kind)) hero.fireT = dur; }
 
         @Override
-        public void shake(float n) { Field.this.shake = Math.max(Field.this.shake, n); }
+        public void shake(float n) {
+            Field.this.shake = Math.max(Field.this.shake, n);
+            if (n >= 4) hitStop(0.07f, false); // 3차 · 상위 전설 스킬의 마지막 한 방
+        }
 
         @Override
         public float[] bounds() { return Field.this.bounds(); }
@@ -1885,7 +2015,19 @@ final class Field {
             s.t += dt;
             s.flash = Math.max(0, s.flash - dt);
             s.stagger = Math.max(0, s.stagger - dt);
+            s.hitT = Math.max(0, s.hitT - dt);
             if (s.dead) { s.deadT += dt; continue; }
+            lagStep(s, dt);
+            if (s.drop) { dropBoss(s, dt); continue; }
+            if ("boss".equals(s.kind)) {
+                // 보스 격분: 체력이 30% 아래로 내려가면 한 번 알리고, 그 뒤로 김을 뿜는다
+                if (s.hp / s.maxHp > RAGE) s.rage = false;
+                else {
+                    if (!s.rage) { s.rage = true; s.steamT = 0; rageStart(s.x, s.y + 20); }
+                    s.steamT -= dt;
+                    if (s.steamT <= 0) { s.steamT = 0.28f; steam(s.x, s.y + 20); }
+                }
+            }
             SkillFx.Status st = s.st;
             stepStatus(s, dt);
             if (s.dead) continue;
@@ -1931,7 +2073,7 @@ final class Field {
             }
         }
         Iterator<Slime> it = slimes.iterator();
-        while (it.hasNext()) { Slime s = it.next(); if (s.dead && s.deadT > 0.25f) it.remove(); }
+        while (it.hasNext()) { Slime s = it.next(); if (s.dead && s.deadT > DEATH_T) it.remove(); }
         if (!summonQ.isEmpty()) {
             slimes.addAll(summonQ);
             summonQ.clear();
@@ -2144,7 +2286,7 @@ final class Field {
         return stage != null && stage.boss != null && !stage.locked && bossDown != stageN && stageKills() >= stage.target;
     }
 
-    /** 처치 수를 채우면 경고 뒤 보스가 용사 반대편에서 들어온다. 보스가 있는 동안 다른 몬스터는 쉰다 */
+    /** 처치 수를 채우면 떨어질 자리를 알린 뒤 보스가 용사 반대편에 내려꽂힌다. 보스가 있는 동안 다른 몬스터는 쉰다 */
     private void stageBossLogic(float dt) {
         boss = null;
         for (Slime s : slimes) if ("boss".equals(s.kind) && !s.dead) { boss = s; break; }
@@ -2160,6 +2302,7 @@ final class Field {
         }
         if (boss == null && bossDue()) {
             bossCall = BOSS_CALL;
+            bossX = bossLanding();
             bubble = null;
             addText("WARNING!", h.x, h.y + 36, 0xffff4d6d, 2, 3, 2.2f, 0);
             addLabel(stage.boss.name + " 등장!", h.x, h.y + 30, 0xffffb0c0, 2.6f, 1.2f, 2, false);
@@ -2171,14 +2314,14 @@ final class Field {
 
     private Slime spawnBoss() {
         MonDef d = stage.boss;
-        float[] b = bounds();
-        boolean fromLeft = hero.x > (b[0] + b[1]) / 2;
+        float x = Float.isNaN(bossX) ? bossLanding() : bossX;
+        bossX = Float.NaN;
         Slime m = newMob(d.id, d.arch, d.move, d.h, "boss", "boss", 2, d.hp, d.atk, d.def);
         m.name = d.name;
         m.main = d.main;
         m.light = d.light;
-        m.x = fromLeft ? b[0] - 30 : b[1] + 30;
-        m.face = fromLeft ? 1 : -1;
+        m.x = x;
+        m.face = hero.x >= x ? 1 : -1;
         m.skills = d.skills.length > 0 ? d.skills : new BossSkill[]{new BossSkill()};
         m.skill = m.skills[0];
         m.skillN = 0;
@@ -2187,10 +2330,12 @@ final class Field {
         m.horns = d.horns;
         m.skillT = BOSS_FIRST;
         if ("fly".equals(m.move)) m.alt = 7;
+        m.drop = true;
+        m.y = H + 12;
+        m.vy = -220;
+        m.onGround = false;
         slimes.add(m);
         boss = m;
-        shake = Math.max(shake, 5);
-        addText("BOSS!", clamp(fromLeft ? b[0] + 24 : b[1] - 24, 20, W - 20), 30, 0xffff4d6d, 2, 22, 1.6f, 0);
         return m;
     }
 
@@ -2555,13 +2700,17 @@ final class Field {
             c.t += dt;
             float dx = hero.x - c.x;
             float dy = hero.y + 10 - c.y;
-            if (c.t > 0.7f && (Math.abs(dx) < 40 || c.t > 4)) c.magnet = true;
-            if (c.magnet) {
+            if (c.t > 0.7f && (Math.abs(dx) < 40 || c.t > 4) && !c.magnet) {
+                // 가까운 것부터 차례로, 천천히 출발해 끝에서 빨라진다
+                c.magnet = true;
+                c.mt = -Math.min(0.25f, Math.abs(dx) * 0.006f);
+            }
+            if (c.magnet && (c.mt += dt) > 0) {
                 float d = (float) Math.max(1, Math.hypot(dx, dy));
-                float sp = 120 + c.t * 50;
+                float sp = Math.min(420, 30 + 900 * c.mt * c.mt);
                 c.x += dx / d * sp * dt;
                 c.y += dy / d * sp * dt;
-                if (d < 5) {
+                if (d < Math.max(5, sp * dt)) {
                     c.done = true;
                     // 오늘 더 주울 수 있는 만큼만 (하루 상한은 사냥터 단계가 오를수록 오른다)
                     int gain = Math.min(Math.max(1, c.value), coinsLeft);
@@ -2571,7 +2720,7 @@ final class Field {
                         addText("+" + gain + "G", hero.x + rand(-4, 4), hero.y + 22, 0xffffd447, 1, 18, 0.8f, 0);
                     }
                 }
-            } else {
+            } else if (!c.magnet) {
                 c.vy -= GRAVITY * dt;
                 c.y += c.vy * dt;
                 c.x += c.vx * dt;
@@ -3356,18 +3505,29 @@ final class Field {
         float from = p.fromSec;
         p.left = Math.max(0, p.hp - cum(p, tt) - p.extra);
         p.hurt = Math.max(0, p.hurt - dt);
+        // 보스전은 쉬지 않고 깎이므로 잃은 만큼이 늘 조금 뒤따라온다
+        p.lagHp = p.lagHp > p.left ? p.left + (p.lagHp - p.left) * (float) Math.exp(-1.6f * dt) : p.left;
         float bx = bossNowX(p);
         if (!p.dead && p.left <= 0) {
             p.deadDx = bx - p.bossX;
             p.dead = true;
             p.deadT = 0;
             p.move = null;
+            hitStop(0.2f, true);
             burst(bx, 18, 0xffffd447, 26, 110, 140, 0.9f, 2);
             burst(bx, 18, Color.WHITE, 14, 80, 120, 0.7f, 1);
             shake = Math.max(shake, 6);
             addText("BOSS DOWN!", bx, 40, 0xffffd447, 2, 22, 2f, 0);
         }
         if (p.dead) p.deadT += dt;
+        else if (t >= 0 && t < p.T && p.hp > 0) {
+            if (p.left / p.hp > RAGE) p.rage = false;
+            else {
+                if (!p.rage) { p.rage = true; p.steamT = 0; rageStart(bx, 30); }
+                p.steamT -= dt;
+                if (p.steamT <= 0) { p.steamT = 0.28f; steam(bx, 30); }
+            }
+        }
         int sec = (int) Math.floor(tt);
         if (sec != p.lastSec && t >= 0 && t < p.T && !p.dead) {
             p.lastSec = sec;
@@ -3509,6 +3669,7 @@ final class Field {
         if (h.hp - dmg < maxHp * HP_FLOOR) {
             addText("GUARD", h.x, h.y + 28, 0xff9fd8ff, 1, 22, 0.8f, 0);
         } else {
+            lagHit(h);
             h.hp -= dmg;
             h.lastHit = time;
             addText("-" + dmg, h.x, h.y + 28, 0xffff6d6d, 1, 22, 0.9f, 0);
@@ -3746,6 +3907,7 @@ final class Field {
     /* ── 앱에서 오는 일 ─────────────────────────────── */
 
     synchronized void setup(JSONObject o) {
+        calmFx = o.optBoolean("calmFx", false);
         if (o == null) return;
         maxHp = Math.max(1, o.optInt("maxHp", maxHp));
         atk = Math.max(1, o.optInt("atk", atk));

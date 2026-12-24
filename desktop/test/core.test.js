@@ -268,14 +268,10 @@ test('장비 능력치가 최종 능력치에 반영', () => {
 
 /* ── 상점·전투 ─────────────────────────── */
 
-test('상점: 장비 상자는 팔지 않고, 물약만 (골드 부족 오류)', () => {
-  let s = fresh();
-  s.hero.gold = 0;
-  assert.throws(() => act(s, 'shop/buy', { key: 'chest' }), /없는 상품/);
-  assert.throws(() => act(s, 'shop/buy', { key: 'potion' }), /골드가 부족/);
+test('상점: 물약 · 장비 상자는 팔지 않는다', () => {
+  const s = fresh();
   s.hero.gold = 1000;
-  const p = act(s, 'shop/buy', { key: 'potion' });
-  assert.equal(p.events[0].type, 'potion');
+  assert.throws(() => act(s, 'shop/buy', { key: 'potion' }), /알 수 없는 동작/);
 });
 
 test('나만의 보상: 단계마다 1개 · 하루 한 번 · 확률로 그 단계 상자', () => {
