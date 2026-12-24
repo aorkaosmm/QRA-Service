@@ -102,7 +102,9 @@ for (let n = 1; n <= 10; n++) {
   t.hero.maxLevelReached = t.hero.level;
   t = act(t, 'admin/unlock', { key: '848715' });
   t = act(t, 'admin/field', { stage: n, kills: 67199 });
-  stages.push(fieldSetup(t, NOW));
+  const setup = fieldSetup(t, NOW);
+  delete setup.stage.locked; // 성장 조건을 채운 용사: 처치 수만 채우면 보스가 나온다
+  stages.push(setup);
 }
 writeFileSync(`${OUT}stages-from-app.json`, `${JSON.stringify({ stages })}\n`);
 

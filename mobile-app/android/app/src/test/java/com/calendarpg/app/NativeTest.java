@@ -1741,7 +1741,7 @@ public class NativeTest {
     public void bossAppearsAfterTheWeeklyKillsAndStageAdvances() throws Exception {
         Field f = stageField(1);
         f.spawnMaxAlive = 0;
-        assertFalse("아직 67,199마리", f.bossDue());
+        assertFalse("아직 목표 전", f.bossDue());
         Field.Slime m = f.stageMob(f.stage.monsters[0], "normal");
         m.x = f.hero.x + 6;
         m.entered = true;
@@ -1750,6 +1750,9 @@ public class NativeTest {
         assertEquals("사냥터 처치", 1, f.rFieldKills);
         assertFalse("필드는 처치 수를 직접 올리지 않는다 (앱 엔진이 센다)", f.bossDue());
         f.stage.kills = f.stage.target; // 앱 엔진이 센 처치 수를 다시 보내 준 것처럼
+        f.stage.locked = true;
+        assertFalse("성장 조건을 못 채우면 보스가 안 나온다", f.bossDue());
+        f.stage.locked = false;
         assertTrue("목표 → 보스", f.bossDue());
         run(f, 100);
         assertTrue("경고", f.bossCall > 0);
