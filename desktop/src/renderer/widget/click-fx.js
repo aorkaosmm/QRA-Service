@@ -1,4 +1,4 @@
-// 달력 터치 효과 (꾸미기 › 터치): 누른 자리에서 도트 조각이 터지고 0.9초 뒤 스스로 사라진다.
+// 터치 효과 (꾸미기 › 터치): 앱 어느 화면이든 누른 자리에서 도트 조각이 터지고 0.9초 뒤 스스로 사라진다.
 // 화면에 남는 것이 없도록 묶음 하나(.cfx)만 만들고, 애니메이션이 끝나면 통째로 지운다.
 import { uiIcon } from '../shared/sprite-canvas.js';
 
@@ -23,7 +23,6 @@ export function clickFx(id, at) {
   const make = KINDS[id];
   if (!make || typeof document === 'undefined') return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if (document.querySelectorAll('.cfx').length >= MAX_LIVE) return;
   let x = at && at.x;
   let y = at && at.y;
   if (at && at.getBoundingClientRect) {
@@ -32,6 +31,9 @@ export function clickFx(id, at) {
     y = r.top + r.height / 2;
   }
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  // 연타해도 끊기지 않게: 가득 차면 가장 오래된 묶음을 지우고 새로 낸다
+  const live = document.querySelectorAll('.cfx');
+  if (live.length >= MAX_LIVE) live[0].remove();
   const box = document.createElement('div');
   box.className = `cfx cfx-${id}`;
   box.style.left = `${Math.round(x)}px`;
@@ -39,4 +41,17 @@ export function clickFx(id, at) {
   box.innerHTML = make().map(([h, dx, dy, rot, d]) => `<span style="--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px;--r:${rot.toFixed(0)}deg;animation-delay:${d.toFixed(2)}s">${h}</span>`).join('');
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 1100);
+}
+
+/**
+ * 앱 전체에 터치 효과 걸기: 화면을 누를 때마다 지금 쓰는 효과. 단추 동작보다 먼저 보고(capture) 동작은 막지 않는다.
+ * 밀어서 넘기기(스크롤)는 click 이 아니라서 나오지 않는다. 키보드 · 코드로 누른 것(좌표 없음)도 뺀다.
+ */
+export function bindClickFx(currentId) {
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted || (!e.clientX && !e.clientY)) return;
+    // 꾸미기에서 효과를 고를 때는 그 효과의 미리보기만
+    if (e.target && e.target.closest && e.target.closest('.deco-card[data-cat="click"]')) return;
+    clickFx(currentId(), { x: e.clientX, y: e.clientY });
+  }, true);
 }

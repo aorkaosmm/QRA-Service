@@ -25,7 +25,7 @@ export const DECO_CATS = [
   { key: 'text', label: '글색', short: '글색' },
   { key: 'marker', label: '싸인펜 강도', short: '싸인펜' },
   { key: 'markerColor', label: '싸인펜 색', short: '펜 색' },
-  { key: 'click', label: '달력 터치 효과', short: '터치' },
+  { key: 'click', label: '터치 효과', short: '터치' },
 ];
 
 /**
@@ -207,7 +207,7 @@ export const DECO_MARKER_COLORS = [
 ];
 
 
-/** 달력 터치 효과: 날짜를 누르면 그 자리에서 터지는 도트 효과 (renderer/widget/click-fx.js) */
+/** 터치 효과: 앱 어디든 누르면 그 자리에서 터지는 도트 효과 (renderer/widget/click-fx.js) */
 export const DECO_CLICKS = [
   { id: 'none', name: '없음', price: 0, desc: '효과 없이 조용히' },
   { id: 'sparkle', name: '반짝 별', price: 4, desc: '노란 별이 톡톡 튀어요' },

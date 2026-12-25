@@ -28,6 +28,7 @@ import { rowActions } from './views/rows.js';
 import { mountChat } from './chat.js';
 import { jobReady, jobLabel } from './jobs-ui.js';
 import { paintDeco } from './deco-look.js';
+import { bindClickFx } from './click-fx.js';
 import { runTutorial, tabTips } from './tutorial.js';
 import { syncCalendar } from './cal-sync.js';
 import { openTaskForm } from './forms.js';
@@ -767,6 +768,7 @@ async function main() {
     }).finally(() => { ctx.tutorialOn = false; });
   }
   ctx.startTutorial = startTutorial;
+  bindClickFx(() => ctx.state.deco && ctx.state.deco.use.click);
   window.addEventListener('calenda-resume', () => { syncCalendar(ctx); });
   /** 탭을 처음 눌렀을 때 짧은 설명 (튜토리얼을 끝낸 뒤, 한 탭에 한 번) */
   function maybeTip() {
