@@ -2102,3 +2102,12 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 /* 튜토리얼: 진짜로 눌러 볼 곳 */
 .tut-hole.press { animation: tut-press .9s ease-in-out infinite alternate; }
 @keyframes tut-press { to { box-shadow: 0 0 0 9999px rgba(8, 6, 16, 0.62), 0 0 0 4px #fff6c8, 0 0 26px 10px rgba(255, 236, 160, .8); } }
+
+/* 패스: 사면 바로 받는 한정 테마 */
+.ps-now { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 10px; padding: 8px; text-align: left; font: inherit; color: #fff; background: rgba(94, 242, 198, .14); border: 2px solid #5ef2c6; cursor: pointer; }
+.ps-now > span:nth-of-type(2) { flex: 1; min-width: 0; }
+.ps-now b, .ps-now small { display: block; }
+.ps-now b { color: #5ef2c6; font-size: 13px; }
+.ps-now small { font-size: 11px; line-height: 1.5; }
+.ps-now em { font-style: normal; font-size: 11px; padding: 5px 8px; background: #5ef2c6; color: #06261d; white-space: nowrap; }
+.ps-now .ps-deco.th { flex: none; background-color: #0b1630 !important; border: 1px solid #5ef2c6; }

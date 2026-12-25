@@ -4,11 +4,12 @@ import { passProduct, buyPass } from '../billing.js';
 import { TEST_PERIOD } from '../../../core/engine.js';
 import { GEM_ORDER, RARITIES, RARITY_ORDER, GOLD_CHEST_WEIGHTS, MY_REWARD_TIERS, PITY } from '../../../core/constants.js';
 import { RUNES, runeOdds, stageRuneMax } from '../../../core/sockets.js';
-import { PASS, PASS_MILESTONES, passFree, passPaid, passDay, passEnd, passStreak, passRewardText } from '../../../core/pass.js';
+import { PASS, PASS_INSTANT, PASS_MILESTONES, passFree, passPaid, passDay, passEnd, passStreak, passRewardText } from '../../../core/pass.js';
 import { decoItem } from '../../../core/deco.js';
 import { uiIcon, gemIcon, chestIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast } from '../ui.js';
 import { decoLook, styleOf } from '../deco-look.js';
+import { previewDeco } from './deco.js';
 
 const md = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
 
@@ -70,7 +71,7 @@ function banner(ctx, ps, day) {
     ? `<div class="ps-owned">${uiIcon('crown', 2)}<b>패스 사용 중</b></div>`
     : `<button class="ps-buy" data-act="pass-buy"><small>30일</small><b>${PASS.priceLabel}</b><span>패스 열기</span></button>`}
       </div>
-      ${bought ? '' : `<div class="ps-pitch">${uiIcon('piece', 1)} 매일 달력조각 +1 · 골드 · 보석 · 레이드 입장권 · 개근 한정 테마 · 글꼴<br><small>지금 사도 지난 출석의 패스 보상을 모두 받아요.${TEST_PERIOD ? ' (테스트 기간: 무료)' : ''}</small></div>`}
+      ${bought ? '' : `<button type="button" class="ps-now" data-act="pass-theme">${decoBadge(PASS_INSTANT.reward.deco[0], 4)}<span><b>사면 바로 받아요</b><small>${esc(PASS_INSTANT.label)} · 계속 소장</small></span><em>미리보기</em></button><div class="ps-pitch">${uiIcon('piece', 1)} 매일 달력조각 +1 · 골드 · 보석 · 레이드 입장권 · 개근 한정 글꼴<br><small>지금 사도 지난 출석의 패스 보상을 모두 받아요.${TEST_PERIOD ? ' (테스트 기간: 무료)' : ''}</small></div>`}
     </div>`;
 }
 
@@ -169,12 +170,14 @@ export const passView = {
     return `<div class="pass-view">${banner(ctx, ps, day)}${rail(ps, day)}${todayCard(ps, day)}${board(ps, day)}${oddsHtml(ctx)}${footer(ctx, ps)}</div>`;
   },
   actions: {
+    // 꾸미기 화면에서 한정 테마를 입혀 본다 (사기 전 미리보기)
+    'pass-theme': (_el, ctx) => { previewDeco(ctx, 'theme', PASS_INSTANT.reward.deco[0].split(':')[1]); ctx.switchTab('deco'); },
     'pass-checkin': async (_el, ctx) => { await ctx.act('pass/checkin', {}); },
     'pass-buy': async (_el, ctx) => {
       const left = PASS.days - passDay(ctx.state.pass, ctx.today) + 1;
       const prod = await passProduct();
       if (prod) {
-        const go = await confirmDialog(`캘린더 패스 <b>${esc(prod.price)}</b><br><small>이번 시즌이 끝날 때까지 <b>${left}일</b> 동안 써요. 지금까지 출석한 날의 패스 보상도 한꺼번에 받아요. 자동으로 다시 결제되지 않아요.<br><br><b>상자 확률</b><br>${oddsLine()}<br>룬 확률은 패스 화면 아래에 있어요.</small>`, { ok: '결제하기' });
+        const go = await confirmDialog(`캘린더 패스 <b>${esc(prod.price)}</b><br><small>이번 시즌이 끝날 때까지 <b>${left}일</b> 동안 써요. ${esc(PASS_INSTANT.label)}은 바로 받고 계속 가져요. 지금까지 출석한 날의 패스 보상도 한꺼번에 받아요. 자동으로 다시 결제되지 않아요.<br><br><b>상자 확률</b><br>${oddsLine()}<br>룬 확률은 패스 화면 아래에 있어요.</small>`, { ok: '결제하기' });
         if (go) await buyPass(ctx);
         return;
       }

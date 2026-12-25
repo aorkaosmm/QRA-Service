@@ -72,14 +72,16 @@ test('결석-출석권: 지난 빈 날만 메우고, 메우면 개근 보상이 
   assert.equal(s.pass.tickets, 1);
 });
 
-test('30일 개근: 한정 테마 · 글꼴은 계속 갖고, 새 시즌에 또 받으면 달력조각으로', () => {
+test('패스: 한정 테마는 사면 바로, 30일 개근은 한정 글꼴 · 새 시즌에 또 받으면 달력조각으로', () => {
   let s = fresh();
+  assert.ok(!decoOwns(s, 'theme', 'passwinter'));
   s = act(s, 'pass/buy', {}).state;
+  assert.ok(decoOwns(s, 'theme', 'passwinter') && !decoOwns(s, 'font', 'passdohyeon'));
   for (let d = 1; d <= 30; d++) s = act(s, 'pass/checkin', {}, at(d)).state;
   assert.deepEqual(Object.keys(s.pass.ms).map(Number).sort((a, b) => a - b), [7, 14, 21, 30]);
   assert.ok(decoOwns(s, 'theme', 'passwinter'));
   assert.equal(s.deco.use.theme, 'passwinter');
-  assert.throws(() => { const f = fresh(); f.deco.pieces = 999; act(f, 'deco/buy', { cat: 'theme', id: 'passwinter' }); }, /개근 보상으로만/);
+  assert.throws(() => { const f = fresh(); f.deco.pieces = 999; act(f, 'deco/buy', { cat: 'theme', id: 'passwinter' }); }, /패스로만/);
   // 31일째: 새 시즌, 출석권은 남는다
   const tickets = s.pass.tickets;
   s = act(s, 'pass/checkin', {}, at(31)).state;
@@ -95,9 +97,11 @@ test('30일 개근: 한정 테마 · 글꼴은 계속 갖고, 새 시즌에 또 
   const old = JSON.parse(JSON.stringify(s));
   old.deco.limited['theme:passwinter'] = '2026-01-01';
   assert.ok(decoOwns(migrate(old, at(200)), 'theme', 'passwinter'));
-  // 다음 시즌에 또 개근하면 같은 꾸미기 대신 달력조각 (테마 10 + 글꼴 5)
+  // 다음 시즌에 또 개근하면 같은 꾸미기 대신 달력조각 (테마 10은 살 때, 글꼴 5 + 원래 조각 10은 30일째)
   const start = 61;
-  s = act(s, 'pass/buy', {}, at(start)).state;
+  const again = act(s, 'pass/buy', {}, at(start));
+  assert.equal(again.events.find((e) => e.type === 'reward' && /바로 받는/.test(e.title)).pieces, 10);
+  s = again.state;
   let ev = [];
   for (let d = start + 1; d < start + 30; d++) { const r = act(s, 'pass/checkin', {}, at(d)); s = r.state; if (d === start + 29) ev = r.events; }
   const ms = ev.find((e) => e.type === 'reward' && /30일 개근/.test(e.title));

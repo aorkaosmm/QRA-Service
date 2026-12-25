@@ -45,7 +45,7 @@ import {
   DECO_CATS, DECO_ITEMS, DECO_DEFAULT_USE, DECO_EXCHANGE, PERFECT_DAY_PIECES, decoItem, decoOwns, exchangeLeft, exchangeCost,
 } from './deco.js';
 import { CAL_IMPORT } from './cal-import.js';
-import { PASS, LIMITED_FOREVER, LIMITED_DUP_PIECES, PASS_MILESTONES, passFree, passPaid, passDay, passStreakTo, passRewardText, emptyPass } from './pass.js';
+import { PASS, LIMITED_FOREVER, LIMITED_DUP_PIECES, PASS_INSTANT, PASS_MILESTONES, passFree, passPaid, passDay, passStreakTo, passRewardText, emptyPass } from './pass.js';
 
 export class ActionError extends Error {
   constructor(message) {
@@ -806,6 +806,7 @@ const HANDLERS = {
     ps.boughtAt = c.now;
     if (token) ps.tokens = [...(ps.tokens || []), token].slice(-20);
     s.stats.passBought = (s.stats.passBought || 0) + 1;
+    grantPassReward(s, c, PASS_INSTANT.reward, '캘린더 패스 바로 받는 보상', 'instant');
     const days = Object.keys(ps.att).map(Number).filter((d) => ps.att[d] === 'a').sort((a, b) => a - b);
     for (const d of days) claimPaid(s, c, d);
     const ms = claimMilestones(s, c);
@@ -947,7 +948,7 @@ const HANDLERS = {
     const it = decoItem(p.cat, p.id);
     if (!it) throw new ActionError('없는 꾸미기예요.');
     if (decoOwns(s, p.cat, p.id)) throw new ActionError('이미 가지고 있어요.');
-    if (it.limited) throw new ActionError('캘린더 패스 개근 보상으로만 받을 수 있어요.');
+    if (it.limited) throw new ActionError('캘린더 패스로만 받을 수 있어요.');
     if (s.deco.pieces < it.price) throw new ActionError(`달력조각이 부족해요. (${it.price - s.deco.pieces}개 더 필요)`);
     s.deco.pieces -= it.price;
     s.deco.owned.push(`${p.cat}:${p.id}`);

@@ -2,7 +2,7 @@
 // - 누구나: 매일 출석하면 무료 보상 (골드 · 보석 조각 · 10일마다 달력조각)
 // - 패스(3,900원): 매일 달력조각 1개 + 그날 보상, 그리고 개근 단계(7 · 14 · 21 · 30일) 보상
 // - 개근 = 1일부터 그날까지 빠진 날이 없음. 빠진 날은 결석-출석권으로 메운다 (패스 15일 보상 · 레이드 3%)
-// - 30일 개근의 한정 테마 · 글꼴(14일은 한정 싸인펜 색)은 받으면 계속 가진다. 이미 가진 것은 달력조각으로 바꿔 준다
+// - 한정 테마는 패스를 사면 바로 받는다. 14일 개근 한정 싸인펜 색 · 30일 개근 한정 글꼴도 한 번 받으면 계속 가진다. 이미 가진 것은 달력조각으로 바꿔 준다
 import { addDays } from './dates.js';
 
 export const PASS = { price: 3900, priceLabel: '3,900원', days: 30, productId: 'calendar_pass_30', raidTicketChance: 0.03 };
@@ -23,12 +23,14 @@ export function passPaid(d) {
   const extra = d === 15 ? { ticket: 1 } : d === 10 || d === 20 ? { rune: 1 } : d === 30 ? { chest: 'gold' } : PAID_CYCLE[(d - 1) % 7];
   return { pieces: 1, ...extra };
 }
+/** 패스를 사면 바로 받는 것 (개근 조건 없음) */
+export const PASS_INSTANT = { label: '한정 테마 「겨울 별자리」', reward: { deco: ['theme:passwinter'] } };
 /** 개근 단계 보상 (패스 전용) */
 export const PASS_MILESTONES = [
   { d: 7, label: '황금 보물 상자 + 달력조각 3', reward: { chest: 'gold', pieces: 3 } },
   { d: 14, label: '한정 싸인펜 색 + 보석 조각 각 10', reward: { deco: ['markerColor:passmint'], gemsEach: 10 } },
   { d: 21, label: '레이드 입장권 3 + 룬 2', reward: { raid: 3, rune: 2 } },
-  { d: 30, label: '한정 테마 + 한정 글꼴', reward: { deco: ['theme:passwinter', 'font:passdohyeon'] } },
+  { d: 30, label: '한정 글꼴 + 달력조각 10', reward: { deco: ['font:passdohyeon'], pieces: 10 } },
 ];
 
 export const emptyPass = (today) => ({ start: today, bought: false, att: {}, paid: {}, ms: {}, tickets: 0, season: 1 });
@@ -65,6 +67,6 @@ export function passRewardText(r) {
   if (r.raid) out.push(`레이드 입장권 ${r.raid}`);
   if (r.rune) out.push(`룬 ${r.rune}`);
   if (r.ticket) out.push(`결석-출석권 ${r.ticket}`);
-  if (r.deco) out.push(r.deco.length > 1 ? '한정 테마 · 글꼴' : '한정 싸인펜 색');
+  if (r.deco) out.push(r.deco.map((k) => ({ theme: '한정 테마', font: '한정 글꼴' }[k.split(':')[0]] || '한정 싸인펜 색')).join(' · '));
   return out.join(' · ');
 }

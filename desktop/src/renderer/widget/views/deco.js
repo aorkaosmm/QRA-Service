@@ -18,6 +18,13 @@ function dv(ctx) {
   return ctx.ui.deco;
 }
 
+/** 다른 화면에서 꾸미기 하나를 입혀 보게 한다 (꾸미기 화면이 열릴 때 미리보기) */
+export function previewDeco(ctx, cat, id) {
+  const v = dv(ctx);
+  v.cat = cat;
+  v.try = ctx.state.deco.use[cat] === id ? null : { cat, id };
+}
+
 function wallet(ctx) {
   const d = ctx.state.deco;
   const got = d.owned.reduce((n, k) => {

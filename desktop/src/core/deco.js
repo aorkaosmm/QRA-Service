@@ -129,7 +129,7 @@ export const DECO_THEMES = [
     c: { panel: '#2a152f', panel2: '#351c3c', line: '#8a6a2a', soft: '#4a2f45', text: '#fbefd5', muted: '#d6bf8f', faint: '#9e8866', accent: '#ffcf4a', accentInk: '#2a1a00', sun: '#ff8a80', sat: '#9ec0ff', select: '#4a2a50', ink: '#0d050e' },
   },
   {
-    id: 'passwinter', name: '겨울 별자리', price: 0, limited: true, light: false, desc: '캘린더 패스 30일 개근 한정 · 오로라와 별자리가 흐르는 겨울밤',
+    id: 'passwinter', name: '겨울 별자리', price: 0, limited: true, light: false, desc: '캘린더 패스를 사면 바로 · 오로라와 별자리가 흐르는 겨울밤',
     bg: '#0b1630',
     pattern: [
       'radial-gradient(circle at 50% 50%, rgba(255,255,255,.95) 0.9px, transparent 1.5px) 0 0 / 29px 29px',
