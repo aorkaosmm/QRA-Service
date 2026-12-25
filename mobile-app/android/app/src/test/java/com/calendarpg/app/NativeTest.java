@@ -399,6 +399,38 @@ public class NativeTest {
         assertTrue("사냥터로 달려 돌아온다 (구름먼지)", f.seq == null || "dash".equals(f.seq.kind));
     }
 
+    /** 레이드: 앱이 보낸 시각표대로 진짜로 맞고, 쓰러지면 전투가 끝날 때까지 누워 있다가 걸어서 돌아온다 */
+    @Test
+    public void raidHeroTakesRealDamageAndFalls() throws Exception {
+        Field f = field();
+        run(f, 500);
+        long startAt = Field.wall() + 3000;
+        int max = f.maxHp;
+        JSONObject a = raid(startAt, 10_000_000, 10);
+        a.put("wounds", new JSONArray()
+                .put(new JSONArray().put(3).put(4).put(Math.round(max * 0.4f)).put(Math.round(max * 0.6f)))
+                .put(new JSONArray().put(7).put(9).put(Math.round(max * 0.7f)).put(0)));
+        a.put("fall", 9);
+        f.setActivity(a);
+        assertTrue(runUntil(f, 4000, () -> "dungeon".equals(f.scene)));
+        assertEquals("가득 찬 체력으로 들어간다", max, f.hero.hp, 1);
+        assertTrue(runUntil(f, 9000, () -> Field.wall() >= startAt + 4500));
+        assertEquals("첫 공격 뒤 남은 체력", max * 0.6f, f.hero.hp, max * 0.08f);
+        assertTrue(runUntil(f, 9000, () -> Field.wall() >= startAt + 9200));
+        assertEquals("9초에 쓰러진다", "faint", f.hero.state);
+        assertEquals(0, f.hero.hp, 0.01);
+        assertEquals("레이드에서 쓰러졌다!", f.describe());
+        save(render(f, FieldRenderer.STRIP, 1080, 294), "field-raid-fall.png");
+        run(f, 5000);
+        assertEquals("여관으로 가지 않고 끝까지 누워 있다", "dungeon", f.scene);
+        assertEquals("faint", f.hero.state);
+        f.event(new JSONObject().put("type", "result").put("kind", "raid").put("win", false));
+        f.setActivity(null);
+        assertTrue(runUntil(f, 3000, () -> f.seq != null && "return".equals(f.seq.kind)));
+        assertTrue("일어나서 돌아간다", f.hero.hp > 0 && !"faint".equals(f.hero.state));
+        assertTrue(runUntil(f, 8000, () -> "field".equals(f.scene)));
+    }
+
     @Test
     public void bossAttacksAndUsesTwoSkillsOnSchedule() throws Exception {
         Field f = field();

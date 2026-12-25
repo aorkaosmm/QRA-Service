@@ -872,7 +872,8 @@ function updateHero(dt) {
     return;
   }
   // 쓰러지면 잠시 뒤 여관으로
-  if (h.state === 'faint' && !game.seq) { if (h.t > 2.2) startInn(); return; }
+  // 쓰러지면 잠시 뒤 여관으로 (레이드에서는 전투가 끝날 때까지 누워 있는다)
+  if (h.state === 'faint' && !game.seq && !isBossFight()) { if (h.t > 2.2) startInn(); return; }
   if (game.seq) { stepSeq(dt); return; }
   if (game.scene === 'dungeon' && game.place && game.place.boss) { bossStep(dt); return; }
   if (h.state === 'hurt') { if (h.t > 0.4 && h.y === 0) setState(h, 'idle'); return; }
@@ -3215,6 +3216,7 @@ function enterDungeon(skipFade) {
     p.hurt = 0;
     // 지난 자동 시전은 건너뛴다
     const nowSec = (Date.now() - p.startAt) / 1000;
+    raidEnter(p, nowSec);
     p.castIdx = 0;
     while (p.casts && p.castIdx < p.casts.length && p.casts[p.castIdx].sec < nowSec - 0.5) p.castIdx += 1;
     // 이미 싸우는 중(늦게 들어옴)이면 보스 앞에서, 아니면 무대 왼쪽에서 달려간다
@@ -3359,9 +3361,12 @@ function bossStep(dt) {
   }
   bossMoves(p, t);
   if (t >= 0) bossCasts(p, t);
+  raidFall(p, t);
   // 용사 (스킬로 움직이는 중이면 스킬에 맡긴다)
   const atk = game.stats.attack;
-  if (h.mvLock > 0) {
+  if (h.state === 'faint') {
+    h.run = false; // 쓰러졌다: 파티원이 이어서 싸운다
+  } else if (h.mvLock > 0) {
     // 스킬 움직임
   } else if (h.state === 'attack') {
     const dur = h.atkDur || 0.36;
@@ -3420,6 +3425,31 @@ function bossStep(dt) {
   }
 }
 
+/** 레이드: 가득 찬 체력으로 들어간다. 늦게 화면을 열었으면 지금까지 맞은 만큼 깎고 시작 */
+function raidEnter(p, t) {
+  const h = game.hero;
+  if (!p.wounds || !p.wounds.hits.length) return;
+  p.hpBefore = h.hp;
+  const past = p.wounds.hits.filter((x) => x.at <= t).pop();
+  h.hp = past ? past.left : game.stats.maxHp;
+  h.lagHp = h.hp;
+}
+/** 레이드: 결과 계산과 같은 때에 쓰러진다 */
+function raidFall(p, t) {
+  const h = game.hero;
+  const w = p.wounds;
+  if (!w || !w.hits.length || h.state === 'faint') return;
+  if (w.fall === null || p.dead || t < w.fall) { h.hp = Math.max(1, h.hp); return; }
+  h.hp = 0;
+  h.mvLock = 0;
+  h.y = 0;
+  setState(h, 'faint');
+  game.shake = Math.max(game.shake, 6);
+  burst(h.x, 8, '#ff4d6d', 16, { speed: 70, up: 90, life: 0.7 });
+  addLabel(game.allies.length ? '쓰러졌다! 파티가 이어서 싸운다' : '쓰러졌다…', h.x, 30, '#ff8fa3', { life: 2.4 });
+  sfx('hurt');
+}
+
 /** 보스 공격 · 고유 스킬: 전투 시간표(bossMoveAt)대로, 용사가 보스 앞에 온 뒤부터 */
 function bossMoves(p, t) {
   if (p.dead || t < (p.fromSec || 0) || t >= p.T) {
@@ -3465,7 +3495,10 @@ function startMove(p, m, sec) {
   if (def.name) addLabel(`「${def.name}」`, p.bossX - 6, 46, def.color === 'rainbow' ? '#ffffff' : def.color, { life: 1.8 });
 }
 
-/** 보스 공격이 닿는다: 용사 체력이 조금 깎이고(최대의 30% 아래로는 막아 냄) 파티원도 번쩍 */
+/**
+ * 보스 공격이 닿는다. 레이드: 결과 계산과 같은 진짜 피해(wounds) — 0이 되면 쓰러진다.
+ * 필드 보스: 체력이 조금 깎이는 연출만 (최대의 30% 아래로는 막아 냄). 파티원도 번쩍
+ */
 function partyHit(m, pct, [x0, x1]) {
   const h = game.hero;
   const color = m.def ? fxColor(m.def) : '#ffffff';
@@ -3473,8 +3506,20 @@ function partyHit(m, pct, [x0, x1]) {
   game.shake = Math.max(game.shake, skill ? 4 : 2);
   burst(h.x, 10, color, skill ? 8 : 4, { speed: 50, up: 60, life: 0.4 });
   const max = game.stats.maxHp;
-  const dmg = Math.max(1, Math.round(max * pct));
-  if (h.hp - dmg < max * BOSS_MOVE.floor) addText('GUARD', h.x, h.y + 28, '#9fd8ff', 1, { life: 0.8 });
+  const wounds = game.place && game.place.wounds;
+  const row = wounds && wounds.hits.length ? wounds.hits.find((x) => x.sec === m.sec) : null;
+  const dmg = row ? Math.round(row.dmg / m.onHero.length) : Math.max(1, Math.round(max * pct));
+  if (h.state === 'faint') { /* 이미 쓰러졌다 */ } else if (row) {
+    m.landed = (m.landed || 0) + 1;
+    if (!row.dmg) { if (m.landed === 1) addText('MISS', h.x, h.y + 28, '#9fd8ff', 1, { life: 0.8 }); } else {
+      lagHit(h, h.hp);
+      h.hp = m.landed >= m.onHero.length ? row.left : Math.max(1, h.hp - dmg);
+      h.lastHit = game.time;
+      const big = row.dmg >= max * 0.2;
+      addText(`-${dmg}`, h.x, h.y + 28, '#ff4d6d', big && m.onHero.length < 3 ? 2 : 1, { life: 0.9, stack: true });
+      if (big) hitStop(0.07);
+    }
+  } else if (wounds && wounds.hits.length) { /* 시각표에 없는 마지막 공격: 연출만 */ } else if (h.hp - dmg < max * BOSS_MOVE.floor) addText('GUARD', h.x, h.y + 28, '#9fd8ff', 1, { life: 0.8 });
   else {
     lagHit(h, h.hp);
     h.hp -= dmg;
@@ -3546,6 +3591,8 @@ function startReturn(prev) {
     burst(bx, 18, '#ffd447', 26, { speed: 110, up: 140, life: 0.9, size: 2 });
   }
   game.slimes = [];
+  // 레이드에서 맞은 체력은 두고 온다 (쓰러졌어도 사냥터로는 걸어서 돌아간다)
+  if (prev.kind === 'raid' && p && p.hpBefore) h.hp = Math.max(1, Math.min(game.stats.maxHp, p.hpBefore));
   setState(h, win || prev.kind === 'day' ? 'cheer' : 'idle');
   if (h.state === 'cheer') h.vy = 130;
   addLabel(text, h.x, 38, win ? '#ffd447' : '#ffe9a8', { life: 2.2, size: 1.2 });

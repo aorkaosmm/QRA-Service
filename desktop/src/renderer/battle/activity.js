@@ -1,7 +1,7 @@
 // 지금 용사가 하는 일(레이드 · 필드 보스 · 요일 던전)과 그 장소 정보, 용사가 하는 말.
 // Windows 작업표시줄 사냥 화면(battle.js)과 안드로이드의 하나뿐인 필드(field-sync.js)가 같이 쓴다.
 import { RAID, GEMS, DAY_DUNGEON, fieldBossOn, bossLook } from '../../core/constants.js';
-import { fieldBossWindow, memberFight, fightCasts, raidBoss, dayDungeonFor, dungeonDrops } from '../../core/adventure.js';
+import { fieldBossWindow, memberFight, fightCasts, raidWounds, raidBoss, dayDungeonFor, dungeonDrops } from '../../core/adventure.js';
 import { botKit } from '../../core/skills.js';
 import { combatPower, powerBand } from '../../core/progression.js';
 import { bossPatterns } from '../../core/boss-moves.js';
@@ -53,7 +53,9 @@ export function buildPlace(s, a) {
     const party = partyMembers(s, ses.party, s.raid.day);
     const members = [{ id: 'me', cp: ses.cp, isMe: true, bossBonus: ses.bossBonus || 0, kit: ses.kit || null }, ...party.map((m) => ({ ...m, kit: botKit(m.jobPath) }))];
     const seed = `${s.profile.seed}|raid|${ses.startedAt}`;
-    const fights = members.map((m) => memberFight(`${seed}|${m.id}`, m, RAID.durationSec));
+    // 보스에게 맞는 시각표 · 쓰러지면 그 뒤로 내 공격 없음 (엔진 계산과 같은 표)
+    const wounds = raidWounds(ses.tier, ses.vit, seed);
+    const fights = members.map((m) => memberFight(`${seed}|${m.id}`, m, RAID.durationSec, 0, m.isMe && wounds.fall !== null ? wounds.fall : RAID.durationSec));
     return {
       kind: 'raid', key: a.key, name: `레이드 ${ses.tier}단계`, gate: 'fort', theme: { ...(RAID_THEMES[boss.color] || RAID_THEMES.green), accent: '#ff9f43' },
       boss: { name: boss.name, ...bossLook(boss), skills: bossPatterns(boss.tier) }, hp: boss.hp, T: RAID.durationSec,
@@ -61,6 +63,7 @@ export function buildPlace(s, a) {
       series: fights.map((f) => f.series),
       casts: fightCasts(fights),
       allies: party.slice(0, 3),
+      wounds,
     };
   }
   const fb = s.fieldBoss;

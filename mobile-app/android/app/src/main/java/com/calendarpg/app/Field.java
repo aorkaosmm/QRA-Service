@@ -428,6 +428,8 @@ final class Field {
     static final class Move {
         boolean skill;
         int idx, sec, landN, onCount;
+        /** 레이드: 이 동작에서 용사에게 닿은 횟수 */
+        int landed;
         Skill def;
         /** 용사까지 다가갈 거리 · 용사가 선 곳 · 무대 왼쪽 끝 ~ 보스 앞 (시작할 때 정한다) */
         float reach, heroX, lo, hi;
@@ -494,6 +496,14 @@ final class Field {
         Cast[] casts = new Cast[0];
         int castIdx;
         final java.util.Map<String, SkillFx.Auto> castSkills = new java.util.HashMap<>();
+        /** 레이드: 용사가 맞는 시각표 {동작 초, 맞는 초, 피해(0 = 회피), 남은 체력} · 쓰러지는 초(-1 = 안 쓰러짐) · 들어오기 전 체력 */
+        float[][] wounds = new float[0][];
+        float fall = -1, hpBefore = -1;
+
+        float[] woundAt(int sec) {
+            for (float[] w : wounds) if ((int) w[0] == sec) return w;
+            return null;
+        }
     }
 
     private static Field instance;
@@ -1313,7 +1323,8 @@ final class Field {
             if (bossScene() && seq == null) bossStep(dt);
             return;
         }
-        if ("faint".equals(h.state) && seq == null) { if (h.t > 2.2f) startInn(); return; }
+        // 레이드에서 쓰러지면 전투가 끝날 때까지 누워 있는다
+        if ("faint".equals(h.state) && seq == null && !bossScene()) { if (h.t > 2.2f) startInn(); return; }
         if (seq != null) { stepSeq(dt); return; }
         if (bossScene()) { bossStep(dt); return; }
         if ("hurt".equals(h.state)) { if (h.t > 0.4f && h.y == 0) setState("idle"); return; }
@@ -3224,6 +3235,15 @@ final class Field {
                 p.topMine = new int[tm.length()];
                 for (int i = 0; i < tm.length(); i++) p.topMine[i] = tm.optInt(i, -1);
             }
+            JSONArray wo = a.optJSONArray("wounds");
+            if (wo != null) {
+                p.wounds = new float[wo.length()][4];
+                for (int i = 0; i < wo.length(); i++) {
+                    JSONArray row = wo.optJSONArray(i);
+                    if (row != null) for (int k = 0; k < 4; k++) p.wounds[i][k] = (float) row.optDouble(k, 0);
+                }
+            }
+            p.fall = (float) a.optDouble("fall", -1);
             JSONArray al = a.optJSONArray("allies");
             if (al != null) for (int i = 0; i < al.length() && i < 3; i++) p.allies.add(al.optJSONObject(i));
             JSONObject cs = a.optJSONObject("castSkills");
@@ -3412,6 +3432,7 @@ final class Field {
             p.dead = false;
             // 지난 자동 시전은 건너뛴다
             float nowSec = (wall() - p.startAt) / 1000f;
+            raidEnter(p, nowSec);
             p.castIdx = 0;
             while (p.castIdx < p.casts.length && p.casts[p.castIdx].sec < nowSec - 0.5f) p.castIdx++;
             // 이미 싸우는 중(늦게 들어옴)이면 보스 앞에서, 아니면 무대 왼쪽에서 달려간다
@@ -3542,9 +3563,12 @@ final class Field {
         }
         bossMoves(p, t);
         if (t >= 0) bossCasts(p, t);
+        raidFall(p, t);
         Hero h = hero;
         // 용사 (스킬로 움직이는 중이면 스킬에 맡긴다)
-        if (h.mvLock > 0) {
+        if ("faint".equals(h.state)) {
+            h.run = false; // 쓰러졌다: 파티원이 이어서 싸운다
+        } else if (h.mvLock > 0) {
             // 스킬 움직임
         } else if ("attack".equals(h.state)) {
             float dur = h.atkDur > 0 ? h.atkDur : 0.36f;
@@ -3604,6 +3628,29 @@ final class Field {
         }
     }
 
+    /** 레이드: 가득 찬 체력으로 들어간다. 늦게 화면을 열었으면 지금까지 맞은 만큼 깎고 시작 */
+    private void raidEnter(Place p, float t) {
+        if (p.wounds.length == 0) return;
+        p.hpBefore = hero.hp;
+        hero.hp = maxHp;
+        for (float[] w : p.wounds) if (w[1] <= t) hero.hp = w[3];
+        hero.lagHp = hero.hp;
+    }
+
+    /** 레이드: 결과 계산과 같은 때에 쓰러진다 */
+    private void raidFall(Place p, float t) {
+        Hero h = hero;
+        if (p.wounds.length == 0 || "faint".equals(h.state)) return;
+        if (p.fall < 0 || p.dead || t < p.fall) { h.hp = Math.max(1, h.hp); return; }
+        h.hp = 0;
+        h.mvLock = 0;
+        h.y = 0;
+        setState("faint");
+        shake = Math.max(shake, 6);
+        burst(h.x, 8, 0xffff4d6d, 16, 70, 90, 0.7f, 1);
+        addLabel(allies.isEmpty() ? "쓰러졌다…" : "쓰러졌다! 파티가 이어서 싸운다", h.x, 30, 0xffff8fa3, 2.4f, 1);
+    }
+
     /** 보스 공격 · 고유 스킬: 전투 시간표(moveAt)대로, 용사가 보스 앞에 온 뒤부터 */
     private void bossMoves(Place p, float t) {
         if (p.dead || t < p.fromSec || t >= p.T) {
@@ -3659,14 +3706,32 @@ final class Field {
         if (!def.name.isEmpty()) addLabel("「" + def.name + "」", p.bossX - 6, 46, def.rainbow ? Color.WHITE : def.color, 1.8f, 1);
     }
 
-    /** 보스 공격이 닿는다: 용사 체력이 조금 깎이고(최대의 30% 아래로는 막아 냄) 파티원도 번쩍 */
+    /** 보스 공격이 닿는다. 레이드는 결과 계산과 같은 진짜 피해(wounds), 필드 보스는 연출만 (최대의 30% 아래로는 막아 냄). 파티원도 번쩍 */
     private void partyHit(Move m, float pct, float x0, float x1) {
         Hero h = hero;
         int color = m.def != null ? fxColor(m.def, 0) : Color.WHITE;
         shake = Math.max(shake, m.skill ? 4 : 2);
         burst(h.x, 10, color, m.skill ? 8 : 4, 50, 60, 0.4f, 1);
-        int dmg = Math.max(1, Math.round(maxHp * pct));
-        if (h.hp - dmg < maxHp * HP_FLOOR) {
+        boolean real = place != null && place.wounds.length > 0;
+        float[] row = real ? place.woundAt(m.sec) : null;
+        int dmg = row != null ? Math.round(row[2] / Math.max(1, m.onCount)) : Math.max(1, Math.round(maxHp * pct));
+        if ("faint".equals(h.state)) {
+            // 이미 쓰러졌다
+        } else if (row != null) {
+            m.landed++;
+            if (row[2] <= 0) {
+                if (m.landed == 1) addText("MISS", h.x, h.y + 28, 0xff9fd8ff, 1, 22, 0.8f, 0);
+            } else {
+                lagHit(h);
+                h.hp = m.landed >= m.onCount ? row[3] : Math.max(1, h.hp - dmg);
+                h.lastHit = time;
+                boolean big = row[2] >= maxHp * 0.2f;
+                addText("-" + dmg, h.x, h.y + 28, 0xffff4d6d, big && m.onCount < 3 ? 2 : 1, 22, 0.9f, 0);
+                if (big) hitStop(0.07f, false);
+            }
+        } else if (real) {
+            // 시각표에 없는 마지막 공격: 연출만
+        } else if (h.hp - dmg < maxHp * HP_FLOOR) {
             addText("GUARD", h.x, h.y + 28, 0xff9fd8ff, 1, 22, 0.8f, 0);
         } else {
             lagHit(h);
@@ -3870,6 +3935,8 @@ final class Field {
             burst(bx, 18, 0xffffd447, 26, 110, 140, 0.9f, 2);
         }
         slimes.clear();
+        // 레이드에서 맞은 체력은 두고 온다 (쓰러졌어도 사냥터로는 걸어서 돌아간다)
+        if (p != null && p.hpBefore >= 0) hero.hp = Math.max(1, Math.min(maxHp, p.hpBefore));
         setState(win || "day".equals(prev.kind) ? "cheer" : "idle");
         if ("cheer".equals(hero.state)) hero.vy = 130;
         addLabel(text, hero.x, 38, win ? 0xffffd447 : 0xffffe9a8, 2.2f, 1.2f);
@@ -4007,7 +4074,7 @@ final class Field {
     /** 위젯 아래 한 줄: 지금 용사가 어디서 무엇을 하는지 */
     synchronized String describe() {
         int pct = Math.round(100f * Math.max(0, hero.hp) / Math.max(1, maxHp));
-        if ("faint".equals(hero.state)) return "쓰러졌다! 여관으로 옮겨지는 중…";
+        if ("faint".equals(hero.state)) return bossScene() ? "레이드에서 쓰러졌다!" : "쓰러졌다! 여관으로 옮겨지는 중…";
         if ("inn".equals(scene) || (seq != null && "inn".equals(seq.kind))) {
             if (food != null) return "여관 식당에서 밥 먹는 중";
             return "여관에서 회복 중 · HP " + pct + "%";

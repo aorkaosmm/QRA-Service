@@ -1179,6 +1179,7 @@ const HANDLERS = {
     const st = heroStats(s);
     s.raid.session = {
       tier, startedAt: c.now, fightAt: c.now + RAID.travelSec * 1000, cp, skillMult: jobSkill(s.job.path).mult,
+      vit: { hp: st.maxHp, def: st.def, dodge: st.dodge || 0, regen: st.regen || 0, leech: st.leech || 0 },
       bossBonus: st.bossBonus, kit: st.kit, party: [...s.social.party],
     };
     c.events.push({ type: 'raid', action: 'start', tier });
@@ -1196,7 +1197,7 @@ const HANDLERS = {
     const members = raidMembers(s, ses);
     const res = simulateRaid(boss, members, { seed: `${s.profile.seed}|raid|${ses.startedAt}`, reportSec, taps: p.taps, skills: p.skills });
     if (!res.win) {
-      c.events.push({ type: 'raidResult', win: false, tier: ses.tier, boss: boss.name, hp: boss.hp, total: res.total, damage: res.damage, sec: res.sec });
+      c.events.push({ type: 'raidResult', win: false, tier: ses.tier, boss: boss.name, hp: boss.hp, total: res.total, damage: res.damage, sec: res.sec, fall: res.fall });
       return;
     }
     s.raid.tickets -= 1;
@@ -2328,7 +2329,7 @@ function settleFieldBoss(s, c, p) {
 function raidMembers(s, ses) {
   const day = s.raid.day;
   return [
-    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0, kit: ses.kit || null },
+    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0, kit: ses.kit || null, vit: ses.vit || null },
     ...partyMembers(s, ses.party, day).map((p) => ({ id: p.id, name: p.name, cp: p.cp, kit: botKit(p.jobPath) })),
   ];
 }

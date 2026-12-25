@@ -357,3 +357,40 @@ test('예전 저장 파일도 새 항목이 채워진다', () => {
   assert.equal(m.social.guild, null);
   assert.equal(m.dungeon.usedSec, 0);
 });
+
+/* ───── 레이드 보스의 진짜 피해 ───── */
+import { raidWounds, RAID_FURY } from '../src/core/adventure.js';
+import { bossMoveAt as raidMoveAt } from '../src/core/boss-moves.js';
+
+test('레이드 보스 공격: 같은 전투는 늘 같은 표, 방어력이 높을수록 덜 아프다', () => {
+  const vit = { hp: 3400, def: 350, dodge: 0, regen: 0, leech: 0 };
+  const a = raidWounds(10, vit, 's');
+  assert.deepEqual(a, raidWounds(10, vit, 's'));
+  for (const h of a.hits) assert.ok(raidMoveAt(h.sec) && h.at > h.sec);
+  assert.ok(a.fall !== null && a.hits.at(-1).left === 0 && a.hits.at(-1).at === a.fall);
+  const tank = raidWounds(10, { ...vit, hp: 5000, def: 1200 }, 's');
+  assert.equal(tank.fall, null);
+  assert.ok(tank.hits[0].dmg < a.hits[0].dmg);
+  // 안 쓰러지면 60초 동안 맞는 합이 단계별 세기와 같다 (±15%)
+  const raw = raidWounds(7, { hp: 1e9, def: 0 }, 'x').hits.reduce((n, h) => n + h.dmg, 0);
+  assert.ok(Math.abs(raw / RAID_FURY[6] - 1) < 0.15);
+  for (let i = 1; i < 10; i++) assert.ok(RAID_FURY[i] > RAID_FURY[i - 1]);
+  assert.deepEqual(raidWounds(10, null, 's'), { hits: [], fall: null, left: 0 });
+  assert.equal(raidWounds(10, { ...vit, dodge: 1 }, 's').fall, null);
+});
+
+test('레이드: 화력이 충분해도 못 버티면 실패, 파티가 있으면 이어서 싸운다', () => {
+  const boss = raidBoss(10);
+  const weak = { id: 'me', isMe: true, cp: 9000, vit: { hp: 800, def: 20 } };
+  const strong = { ...weak, vit: { hp: 8000, def: 1500 } };
+  const lose = simulateRaid(boss, [weak], { seed: 'q', taps: 300, skills: 5 });
+  assert.equal(lose.win, false);
+  assert.equal(lose.sec, lose.fall);
+  assert.equal(simulateRaid(boss, [strong], { seed: 'q', taps: 300, skills: 5 }).win, true);
+  const pals = [1, 2, 3].map((i) => ({ id: `p${i}`, cp: 9000 }));
+  const team = simulateRaid(boss, [weak, ...pals], { seed: 'q' });
+  assert.equal(team.win, true);
+  assert.equal(team.fall, lose.fall);
+  const mine = simulateRaid(boss, [strong, ...pals], { seed: 'q' }).damage[0].damage;
+  assert.ok(team.damage[0].damage < mine, '쓰러진 뒤에는 피해가 없다');
+});

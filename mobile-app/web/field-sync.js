@@ -184,6 +184,9 @@ export function placeForField(p) {
   }
   return {
     ...out, boss: p.boss, hp: p.hp, T: p.T, startAt: p.startAt, fromSec: p.fromSec, perSec, top2, topMine, allies, casts, castSkills,
+    // 레이드: 용사가 맞는 시각표 [[동작 초, 맞는 초, 피해(0 = 회피), 남은 체력], …] · 쓰러지는 초 (-1 = 안 쓰러짐)
+    wounds: p.wounds ? p.wounds.hits.map((x) => [x.sec, x.at, x.dmg, x.left]) : [],
+    fall: p.wounds && p.wounds.fall !== null ? p.wounds.fall : -1,
   };
 }
 

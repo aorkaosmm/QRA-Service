@@ -2111,3 +2111,10 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .ps-now small { font-size: 11px; line-height: 1.5; }
 .ps-now em { font-style: normal; font-size: 11px; padding: 5px 8px; background: #5ef2c6; color: #06261d; white-space: nowrap; }
 .ps-now .ps-deco.th { flex: none; background-color: #0b1630 !important; border: 1px solid #5ef2c6; }
+
+/* 레이드: 내 체력 · 맞은 기록 */
+.boss-hp.me-hp { margin-top: 5px; }
+.boss-hp.me-hp .bar { background: #16301f; }
+.boss-hp.me-hp .bar i { background: linear-gradient(90deg, #2fa860, #6fdc8c); }
+.dg-log .hurt b { color: #e0435f; }
+.dg-log .fall { color: #e0435f; font-weight: 700; }

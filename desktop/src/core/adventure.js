@@ -1,6 +1,7 @@
 // 던전 규칙: 필드 보스(매일 21:00, 20명, 5분 딜 순위), 요일 던전(하루 1시간, 요일별 보석), 레이드(전투력 단계별 보스).
 // 화면의 실시간 연출과 엔진의 최종 정산이 같은 함수를 쓰도록 순수 함수로 둔다.
 
+import { bossMoveAt } from './boss-moves.js';
 import {
   FIELD_BOSS, RAID, RAID_BOSSES, POWER_BANDS, DAY_DUNGEON, DAY_DUNGEONS, GEM_ORDER,
 } from './constants.js';
@@ -177,6 +178,45 @@ export function simulateFieldBoss(room, { enteredSec = 0, reportSec = room.durat
 /* ── 레이드 ─────────────────────────────── */
 
 /** 단계별 보스: 권장 파티 전투력(4명 × 단계 시작 전투력)이면 자동 공격만으로 40초에 쓰러진다 */
+/**
+ * 레이드 보스의 공격: 60초 동안 모두 맞으면 받는 피해 합 (방어력을 빼기 전), 단계 1~10.
+ * 그 단계 전투력을 갓 채운 용사가 장비를 조금 더 갖춰야 버티는 세기. 화력만 높고 방어구가 약하면 쓰러진다.
+ */
+export const RAID_FURY = [200, 480, 850, 1600, 4300, 9500, 22000, 48000, 90000, 150000];
+const WOUND = { attack: { weight: 1, land: 1 }, skill: { weight: 2.2, land: 2 } };
+
+/**
+ * 내가 맞는 시각표 (보스 동작 시각 = bossMoveAt). vit = { hp, def, dodge, regen, leech }
+ * → { hits: [{ sec(동작 시작), at(맞는 초), dmg(0 = 회피), left(맞은 뒤 체력) }], fall: 쓰러진 초 | null, left }
+ * 같은 seed 면 늘 같다: 결과 계산 · 던전 탭 · 필드 그림이 같은 표를 쓴다. vit 가 없으면(예전 저장의 전투) 피해 없음.
+ */
+export function raidWounds(tier, vit, seed, seconds = RAID.durationSec) {
+  if (!vit || !(vit.hp > 0)) return { hits: [], fall: null, left: 0 };
+  const moves = [];
+  for (let sec = 0; sec < seconds; sec++) {
+    const m = bossMoveAt(sec);
+    if (m && sec + WOUND[m.kind].land < seconds) moves.push({ sec, w: WOUND[m.kind] });
+  }
+  const unit = RAID_FURY[Math.max(1, Math.min(10, tier)) - 1] / moves.reduce((n, m) => n + m.w.weight, 0);
+  const rng = createRng(`${seed}|wound`);
+  const soak = 100 / (100 + (vit.def || 0) * 4); // 사냥터와 같은 방어 계산
+  const heal = vit.hp * ((vit.regen || 0) + Math.min(0.02, (vit.leech || 0) * 0.1));
+  const hits = [];
+  let hp = vit.hp;
+  let last = 0;
+  for (const m of moves) {
+    const at = m.sec + m.w.land;
+    const roll = rng.range(0.85, 1.15);
+    const dodged = rng.chance(vit.dodge || 0);
+    const dmg = dodged ? 0 : Math.max(1, Math.round(unit * m.w.weight * roll * soak));
+    hp = Math.min(vit.hp, hp + heal * (at - last)) - dmg;
+    last = at;
+    hits.push({ sec: m.sec, at, dmg, left: Math.max(0, Math.round(hp)) });
+    if (hp <= 0) return { hits, fall: at, left: 0 };
+  }
+  return { hits, fall: null, left: Math.max(1, Math.round(hp)) };
+}
+
 export function raidBoss(tier) {
   const t = Math.max(1, Math.min(RAID_BOSSES.length, Math.floor(tier)));
   const recommended = 4 * Math.max(200, POWER_BANDS[t - 1]);
@@ -191,8 +231,10 @@ export function simulateRaid(boss, members, { seed, reportSec = RAID.durationSec
   const T = RAID.durationSec;
   const until = Math.max(1, Math.min(T, Math.ceil(reportSec)));
   const inputs = capInputs({ taps, skills }, until, RAID);
-  const series = members.map((m) => memberSeries(`${seed}|${m.id}`, m, T));
   const meIdx = members.findIndex((m) => m.isMe);
+  // 쓰러지면 그 뒤로는 내 피해가 없다. 파티원은 끝까지 싸운다
+  const { fall, left } = raidWounds(boss.tier, members[meIdx].vit, seed);
+  const series = members.map((m) => memberSeries(`${seed}|${m.id}`, m, T, 0, m.isMe && fall !== null ? fall : T));
   const myDps = dpsOf(members[meIdx].cp);
   const skillMult = members[meIdx].skillMult || SKILL_MULT;
   const bossMult = 1 + (members[meIdx].bossBonus || 0);
@@ -201,8 +243,9 @@ export function simulateRaid(boss, members, { seed, reportSec = RAID.durationSec
   let total = 0;
   let killSec = null;
   for (let t = 0; t < T; t++) {
+    if (fall !== null && t >= fall && members.length === 1) break; // 혼자 싸우다 쓰러지면 끝
     for (let i = 0; i < series.length; i++) {
-      const d = series[i][t] + (i === meIdx && t < until ? extraPerSec : 0);
+      const d = series[i][t] + (i === meIdx && t < until && (fall === null || t < fall) ? extraPerSec : 0);
       damage[i] += d;
       total += d;
     }
@@ -213,7 +256,10 @@ export function simulateRaid(boss, members, { seed, reportSec = RAID.durationSec
   }
   return {
     win: killSec !== null,
-    sec: killSec ?? T,
+    sec: killSec ?? (fall !== null && members.length === 1 ? fall : T),
+    // 보스를 먼저 잡았으면 쓰러지지 않은 것
+    fall: fall !== null && (killSec === null || killSec > fall) ? fall : null,
+    hpLeft: left,
     total: Math.round(total),
     damage: members.map((m, i) => ({ id: m.id, name: m.name, isMe: Boolean(m.isMe), damage: Math.round(damage[i]) })),
     inputs,

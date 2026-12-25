@@ -5,7 +5,7 @@ import {
 } from '../../../core/constants.js';
 import { combatPower, powerBand, bandProgress, heroStats } from '../../../core/progression.js';
 import {
-  fieldBossWindow, fieldBossRoom, memberFight, fightCasts, dpsOf, TAP_MULT, SKILL_MULT, raidBoss, simulateRaid,
+  fieldBossWindow, fieldBossRoom, memberFight, fightCasts, raidWounds, dpsOf, TAP_MULT, SKILL_MULT, raidBoss, simulateRaid,
   simulateFieldBoss, dayDungeonFor, gemRate, dungeonDrops,
 } from '../../../core/adventure.js';
 import { autoSkillOf, autoDesc, botKit, AUTO_FIRST } from '../../../core/skills.js';
@@ -182,11 +182,16 @@ function raidPreview(ctx, tier) {
   const boss = raidBoss(tier);
   const st = heroStats(s);
   const members = [
-    { id: 'me', name: '나', cp: combatPower(s), isMe: true, bossBonus: st.bossBonus || 0, kit: st.kit },
+    { id: 'me', name: '나', cp: combatPower(s), isMe: true, bossBonus: st.bossBonus || 0, kit: st.kit, vit: { hp: st.maxHp, def: st.def, dodge: st.dodge || 0, regen: st.regen || 0, leech: st.leech || 0 } },
     ...partyMembers(s, s.social.party, ctx.today).map((p) => ({ ...p, kit: botKit(p.jobPath) })),
   ];
   const idle = simulateRaid(boss, members, { seed: 'preview' });
-  if (idle.win) return { cls: 'ok', text: `예상: 자동 공격만으로 약 ${idle.sec}초에 토벌` };
+  if (idle.win) {
+    if (idle.fall !== null) return { cls: 'warn', text: `예상: 약 ${idle.fall}초에 쓰러지지만 파티가 ${idle.sec}초에 토벌` };
+    const hpPct = Math.round((idle.hpLeft / st.maxHp) * 100);
+    return { cls: 'ok', text: `예상: 약 ${idle.sec}초에 토벌${hpPct < 40 ? ' · 체력이 아슬아슬해요' : ''}` };
+  }
+  if (idle.fall !== null) return { cls: 'bad', text: `예상: 보스 공격에 약 ${idle.fall}초 만에 쓰러져요 — 방어구 · 투구 · 망토를 바꾸거나 강화하세요` };
   const max = simulateRaid(boss, members, { seed: 'preview', taps: RAID.tapsPerSecMax * RAID.durationSec, skills: 5 });
   if (max.win) return { cls: 'warn', text: '예상: 조금 부족해요 — 파티원을 모으거나 장비를 강화하세요' };
   return { cls: 'bad', text: '예상: 실패 — 파티원을 모으거나 전투력을 올리세요' };
@@ -384,7 +389,7 @@ function raidPage(ctx) {
       </div>
       ${partyLine(ctx)}
       ${infoList([
-        ['수행 방법', `파티(최대 ${RAID.partyMax}명)가 ${RAID.durationSec}초 안에 레이드 보스를 쓰러뜨리면 성공이에요. 용사와 파티원이 자동으로 공격하고, 전직 스킬이 쿨다운마다 저절로 나가요.`],
+        ['수행 방법', `파티(최대 ${RAID.partyMax}명)가 ${RAID.durationSec}초 안에 레이드 보스를 쓰러뜨리면 성공이에요. 보스 공격에 체력이 0이 되면 쓰러지니 방어력과 체력도 챙기세요. 용사와 파티원이 자동으로 공격하고, 전직 스킬이 쿨다운마다 저절로 나가요.`],
         ['요구 사항', `입장권 1장 (성공할 때만 써요, 매일 1장 · 최대 ${RAID.ticketMax}장) · 전투력 ${band}단계라 ${band}단계까지 도전할 수 있어요`],
         ['보상', '레이드 보물상자: 레이드 전용 장비(일반 장비보다 35% 강함) · 골드 · 경험치 · 보석 조각 · 룬'],
       ])}
@@ -395,7 +400,7 @@ function raidPage(ctx) {
 
 /* ── 전투 화면 공통 ─────────────────────────────── */
 
-function battleShell({ title, timerId, sub = '', board = true, back = '← 던전', giveUp = false, where = '필드' }) {
+function battleShell({ title, timerId, sub = '', board = true, back = '← 던전', giveUp = false, where = '필드', vit = false }) {
   return `
     <div class="dg-battle">
       <div class="dg-bar">
@@ -404,6 +409,7 @@ function battleShell({ title, timerId, sub = '', board = true, back = '← 던�
         <span class="timer" id="${timerId}">-:--</span>
       </div>
       <div class="boss-hp"><span class="nm" id="dg-boss-name"></span><div class="bar"><i id="dg-hp"></i></div><span class="pct" id="dg-hp-pct"></span></div>
+      ${vit ? '<div class="boss-hp me-hp" id="dg-me-hp"><span class="nm">내 체력</span><div class="bar"><i></i></div><span class="pct"></span></div>' : ''}
       <div class="dg-skillbar" id="dg-skillbar"></div>
       <div class="dg-me">
         <div class="mine">내 피해 <b id="dg-mydmg">0</b>${sub}</div>
@@ -430,13 +436,13 @@ function prefixOf(arr) {
  * kit = 자동 시전 스킬 묶음 (자동 공격 피해에 더해지고, 내 시전은 기록에 한 줄씩 남는다)
  * bossId: 레이드 단계(1~10) 또는 필드 보스 id — 보스의 고유 스킬 2개 (필드와 같은 시각에 쓴다)
  */
-function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, hp, boss, bossId, theme, rules, onEnd, rankLabel, skillName = '필살기', travel = true, practice = false }) {
+function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, hp, boss, bossId, theme, rules, onEnd, wounds = null, rankLabel, skillName = '필살기', travel = true, practice = false }) {
   const inp = inputFor(ctx, key);
   const meIdx = members.findIndex((m) => m.isMe);
   // 보스 피해 옵션은 내 자동 공격과 터치 · 필살기에 모두 곱한다 (전투 결과 계산과 같게)
   const bossMult = 1 + (members[meIdx].bossBonus || 0);
   // 초당 피해 = 자동 공격 + 자동 시전 (전투 결과 계산과 같은 값 · 보스 피해 옵션은 나에게만)
-  const fights = members.map((m) => memberFight(`${seriesSeed}|${m.id}`, m, T, m.isMe ? fromSec : 0));
+  const fights = members.map((m) => memberFight(`${seriesSeed}|${m.id}`, m, T, m.isMe ? fromSec : 0, m.isMe && wounds && wounds.fall !== null ? wounds.fall : T));
   const series = fights.map((f) => f.series);
   const casts = fightCasts(fights);
   const myCasts = fights[meIdx].casts.map((c) => ({ ...c, name: (autoSkillOf(c.job) || { name: '자동 시전' }).name }));
@@ -474,6 +480,8 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
     return v;
   };
   let ended = false;
+  const vitHp = Math.max(1, (members[meIdx].vit && members[meIdx].vit.hp) || 1);
+  const meHp = el.querySelector('#dg-me-hp');
   const nowSec = () => (Date.now() - startAt) / 1000;
   // 스킬 3칸 (조작 없이 자동 시전 · 쿨다운만 보여 준다)
   const myAutos = (members[meIdx].kit && members[meIdx].kit.autos) || [];
@@ -537,6 +545,12 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
         const col = x.skill.color === 'rainbow' ? 'linear-gradient(90deg,#ff4d6d,#ffd447,#4aa8ff)' : x.skill.color;
         rows.push({ t: x.sec, cls: 'boss', html: `<i class="dot" style="background:${col}"></i>보스의 「${esc(x.skill.name)}」!` });
       }
+      // 레이드: 맞은 피해 · 쓰러짐 (보스를 먼저 잡으면 그 뒤는 없다)
+      for (const w of wounds ? wounds.hits : []) {
+        if (w.at > (killedSec != null ? killedSec - 1 : t)) break;
+        rows.push({ t: w.at, cls: 'hurt', html: w.dmg ? `용사가 맞았어요 <b>-${fmt(w.dmg)}</b> · 체력 ${Math.round((w.left / vitHp) * 100)}%` : '보스 공격을 피했어요!' });
+        if (wounds.fall === w.at) rows.push({ t: w.at, cls: 'fall', html: members.length > 1 ? '용사가 쓰러졌어요! 파티가 이어서 싸워요' : '용사가 쓰러졌어요!' });
+      }
       for (const u of inp.skillLog) rows.push({ t: u.sec, cls: 'me', html: `${esc(skillName)}! <b>+${fmt(u.dmg)}</b>` });
       const castUntil = killedSec != null ? killedSec : now;
       for (const c of myCasts) {
@@ -545,7 +559,7 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
       }
       if (killedSec != null) rows.push({ t: killedSec, cls: 'win', html: '보스 토벌!' });
       else if (t >= T) rows.push({ t: T, cls: 'end', html: '시간 종료' });
-      const rank = { win: 0, end: 0, me: 1, auto: 2, boss: 3, hp: 4, start: 9 };
+      const rank = { win: 0, end: 0, fall: 0, me: 1, auto: 2, boss: 3, hp: 4, start: 9 };
       rows.sort((a, b) => b.t - a.t || (rank[a.cls] ?? 5) - (rank[b.cls] ?? 5));
     }
     const html = logRows(rows);
@@ -573,6 +587,13 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
     const order = members.map((m, i) => ({ m, d: dmg[i] })).sort((a, b) => b.d - a.d);
     const myRank = order.findIndex((x) => x.m.isMe) + 1;
     el.querySelector('#dg-mydmg').textContent = fmt(dmg[meIdx]);
+    const fell = Boolean(wounds && wounds.fall !== null && t >= wounds.fall && left > 0);
+    if (meHp && wounds) {
+      const last = wounds.hits.filter((w) => w.at <= t).pop();
+      const v = last ? last.left : vitHp;
+      meHp.querySelector('i').style.width = `${((v / vitHp) * 100).toFixed(1)}%`;
+      meHp.querySelector('.pct').textContent = fell ? '쓰러짐' : `${fmt(v)}`;
+    }
     const rankEl = el.querySelector('#dg-myrank');
     if (rankEl) rankEl.textContent = myRank;
     drawSlots(t);
@@ -586,7 +607,8 @@ function runBossFight(el, ctx, { key, members, seriesSeed, fromSec, T, startAt, 
       }).join('');
     }
     renderLog(t, left);
-    if (!ended && (left <= 0 || t >= T)) {
+    // 혼자 싸우다 쓰러지면 거기서 끝
+    if (!ended && (left <= 0 || t >= T || (fell && members.length === 1))) {
       ended = true;
       fight.ended = true;
       pushFight();
@@ -716,13 +738,15 @@ function raidBattle(el, ctx) {
   const ses = s.raid.session;
   const boss = raidBoss(ses.tier);
   const members = [
-    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, party: true, gear: myGear(s), skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0, kit: ses.kit || null },
+    { id: 'me', name: s.profile.name, cp: ses.cp, isMe: true, party: true, gear: myGear(s), skillMult: ses.skillMult, bossBonus: ses.bossBonus || 0, kit: ses.kit || null, vit: ses.vit || null },
     ...partyMembers(s, ses.party, s.raid.day).map((p) => ({ ...p, party: true, kit: botKit(p.jobPath) })),
   ];
+  const seriesSeed = `${s.profile.seed}|raid|${ses.startedAt}`;
   runBossFight(el, ctx, {
     key: `raid:${ses.startedAt}`,
     members,
-    seriesSeed: `${s.profile.seed}|raid|${ses.startedAt}`,
+    seriesSeed,
+    wounds: ses.vit ? raidWounds(ses.tier, ses.vit, seriesSeed) : null,
     fromSec: 0,
     T: RAID.durationSec,
     startAt: ses.fightAt || ses.startedAt,
@@ -758,8 +782,8 @@ function showRaidResult(ctx, ev) {
       <div class="dg-result fail">
         <div class="muted">${ev.tier}단계 · ${esc(ev.boss)}</div>
         <div class="rank-big">토벌 실패</div>
-        <div class="muted">보스 체력의 ${pct.toFixed(1)}%를 깎았어요. 입장권은 그대로예요.</div>
-        <ul class="tips"><li>파티원을 초대하면 함께 싸워요 (최대 4명)</li><li>전직하면 직업 스킬이 저절로 나가서 피해가 커져요</li><li>장비를 바꾸거나 레벨을 올려 전투력을 높여 보세요</li></ul>
+        <div class="muted">${ev.fall != null ? `보스 공격에 ${ev.fall}초 만에 쓰러졌어요. ` : ''}보스 체력의 ${pct.toFixed(1)}%를 깎았어요. 입장권은 그대로예요.</div>
+        <ul class="tips">${ev.fall != null ? '<li><b>갑옷 · 투구 · 망토</b>의 방어력과 체력을 올리면 더 오래 버텨요</li>' : ''}<li>파티원을 초대하면 함께 싸워요 (최대 4명)</li><li>전직하면 직업 스킬이 저절로 나가서 피해가 커져요</li><li>장비를 바꾸거나 레벨을 올려 전투력을 높여 보세요</li></ul>
         <div class="modal-actions"><span class="spacer"></span><button class="btn primary" data-a="ok" autofocus>확인</button></div>
       </div>`, (el, close) => el.querySelector('[data-a=ok]').addEventListener('click', close));
     sfx('hurt');
@@ -933,7 +957,7 @@ export const dungeonView = {
     if (d.mode === 'fieldBoss' || d.mode === 'practice') {
       return battleShell({ title: d.mode === 'practice' ? '필드 보스 연습' : '필드 보스', timerId: 'dg-timer', sub: ' · <b id="dg-myrank">-</b>위 / 20', where, back });
     }
-    if (d.mode === 'raid') return battleShell({ title: `레이드 ${s.raid.session.tier}단계`, timerId: 'dg-timer', giveUp: true, where, back });
+    if (d.mode === 'raid') return battleShell({ title: `레이드 ${s.raid.session.tier}단계`, timerId: 'dg-timer', giveUp: true, where, back, vit: Boolean(s.raid.session.vit) });
     if (d.mode === 'day') return dayShell(ctx);
     if (d.page === 'fb') return fbPage(ctx);
     if (d.page === 'day') return dayPage(ctx);
