@@ -939,13 +939,38 @@ public class NativeTest {
 
     @Test
     public void widgetsWorkBeforeFirstAppLaunch() {
-        Store.prefs(ctx).edit().clear().commit();
-        Field.reset();
-        FrameLayout parent = new FrameLayout(ctx);
-        View v = QuestWidgetProvider.build(ctx, 1).apply(ctx, parent);
-        assertEquals(View.VISIBLE, v.findViewById(R.id.wq_empty).getVisibility());
-        View h = HeroWidgetProvider.build(ctx, 1).apply(ctx, parent);
-        assertEquals("앱을 열어 모험을 시작하세요", ((TextView) h.findViewById(R.id.wh_gold)).getText().toString());
+        // 아직 언어를 고른 적이 없으면 기기 언어를 따른다
+        java.util.Locale before = java.util.Locale.getDefault();
+        try {
+            for (boolean ko : new boolean[]{true, false}) {
+                java.util.Locale.setDefault(ko ? java.util.Locale.KOREA : java.util.Locale.US);
+                Store.prefs(ctx).edit().clear().commit();
+                Field.reset();
+                FrameLayout parent = new FrameLayout(ctx);
+                View v = QuestWidgetProvider.build(ctx, 1).apply(ctx, parent);
+                assertEquals(View.VISIBLE, v.findViewById(R.id.wq_empty).getVisibility());
+                View h = HeroWidgetProvider.build(ctx, 1).apply(ctx, parent);
+                assertEquals(ko ? "앱을 열어 모험을 시작하세요" : "Open the app to start your adventure", ((TextView) h.findViewById(R.id.wh_gold)).getText().toString());
+            }
+        } finally {
+            java.util.Locale.setDefault(before);
+        }
+    }
+
+    @Test
+    public void nativeTextFollowsTheChosenLanguage() {
+        Store.prefs(ctx).edit().putString(Lang.PREF, "en").commit();
+        Lang.load(ctx);
+        try {
+            assertEquals("Sun", Lang.wd(0));
+            assertEquals("Hunting slimes", Lang.t("사냥터에서 슬라임 사냥 중"));
+            assertEquals("", Field.josaRo("던전"));
+        } finally {
+            Store.prefs(ctx).edit().putString(Lang.PREF, "ko").commit();
+            Lang.load(ctx);
+        }
+        assertEquals("일", Lang.wd(0));
+        assertEquals("으로", Field.josaRo("던전"));
     }
 
     @Test
