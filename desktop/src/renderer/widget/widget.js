@@ -768,7 +768,7 @@ async function main() {
     }).finally(() => { ctx.tutorialOn = false; });
   }
   ctx.startTutorial = startTutorial;
-  bindClickFx(() => ctx.state.deco && ctx.state.deco.use.click);
+  bindClickFx(() => ctx.state.deco && ctx.state.deco.use.click, () => ctx.state.settings.reduceFx);
   window.addEventListener('calenda-resume', () => { syncCalendar(ctx); });
   /** 탭을 처음 눌렀을 때 짧은 설명 (튜토리얼을 끝낸 뒤, 한 탭에 한 번) */
   function maybeTip() {
