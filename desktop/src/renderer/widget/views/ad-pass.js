@@ -2,7 +2,7 @@
 import { AD_PASS, adPassLeft } from '../../../core/pass.js';
 import { AD_REWARD, AD_EXTRA, GEAR_SHOP, RARITIES, RARITY_ORDER, adChestFor, adBoostPct, adIdleMult } from '../../../core/constants.js';
 import { watchAd, claimAllAds, adExtraState } from '../ads.js';
-import { shopProduct, buyProduct } from '../billing.js';
+import { shopProduct, buyProduct, priceOf } from '../billing.js';
 import { uiIcon, chestIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast } from '../ui.js';
 
@@ -48,7 +48,7 @@ export function adPassRender(ctx) {
   return `
     <div class="ap-banner ${left ? 'on' : ''}">
       <div class="ap-top">${uiIcon('pass', 3)}<div><b>광고 패스</b><small>${left ? `${left}일 남음 · ${md(s.adPass.until)}까지` : '광고를 안 보고 보상을 바로 · 한 번에'}</small></div>
-        <button class="btn small gold" data-act="ap-buy">${left ? '30일 더하기' : `30일 ${AD_PASS.priceLabel}`}</button></div>
+        <button class="btn small gold" data-act="ap-buy">${left ? '30일 더하기' : `30일 ${priceOf(AD_PASS)}`}</button></div>
       <button class="btn primary ap-all" data-act="ap-all" ${left && !total ? 'disabled' : ''}>${left ? (total ? `한 번에 모두 받기 (${total}개)` : '지금 받을 수 있는 것을 모두 받았어요') : `${uiIcon('lock', 1)} 한 번에 모두 받기 (${total}개)`}</button>
     </div>
     <div class="section-title">${chestIcon('gold', 1)} 오늘의 광고 보상 <small class="muted">날마다 다시 채워져요</small></div>

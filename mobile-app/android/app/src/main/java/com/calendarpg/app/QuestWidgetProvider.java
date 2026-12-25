@@ -42,7 +42,7 @@ public class QuestWidgetProvider extends AppWidgetProvider {
             v.setProgressBar(R.id.wq_bar, 1, 0, false);
             for (int i = 0; i < ROWS; i++) v.setViewVisibility(ROW[i], View.GONE);
             v.setViewVisibility(R.id.wq_empty, View.VISIBLE);
-            v.setTextViewText(R.id.wq_empty, "앱을 한 번 열면 오늘의 임무가 여기에 보여요");
+            v.setTextViewText(R.id.wq_empty, Lang.t("앱을 한 번 열면 오늘의 임무가 여기에 보여요"));
             v.setOnClickPendingIntent(R.id.wq_empty, WidgetUpdater.openApp(c, 2000 + widgetId));
             v.setViewVisibility(R.id.wq_pending, View.GONE);
             return v;
@@ -74,14 +74,14 @@ public class QuestWidgetProvider extends AppWidgetProvider {
         }
         v.setViewVisibility(R.id.wq_empty, n == 0 ? View.VISIBLE : View.GONE);
         if (n == 0) {
-            v.setTextViewText(R.id.wq_empty, "오늘 임무가 없어요 · 앱에서 추가해 보세요");
+            v.setTextViewText(R.id.wq_empty, Lang.t("오늘 임무가 없어요 · 앱에서 추가해 보세요"));
             v.setOnClickPendingIntent(R.id.wq_empty, WidgetUpdater.openApp(c, 2000 + widgetId));
         }
 
         int pending = Store.pending(c).length();
         v.setViewVisibility(R.id.wq_pending, pending > 0 ? View.VISIBLE : View.GONE);
         if (pending > 0) {
-            v.setTextViewText(R.id.wq_pending, "보상 대기 " + pending + "개 · 앱을 열면 받아요");
+            v.setTextViewText(R.id.wq_pending, Lang.t("보상 대기 ") + pending + Lang.t("개 · 앱을 열면 받아요"));
             v.setOnClickPendingIntent(R.id.wq_pending, WidgetUpdater.openApp(c, 3000 + widgetId));
         }
         return v;

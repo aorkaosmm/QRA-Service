@@ -22,6 +22,20 @@ export async function shopProduct(id = PASS.productId) {
   try { return await b.product(id); } catch { return null; }
 }
 
+/** 화면에 적는 가격: Play 가 알려 준 그 나라 가격, 아직 모르면 기본 (한국 가격) */
+const prices = new Map();
+export const priceOf = (def) => prices.get(def.productId) || def.priceLabel;
+let asked = false;
+export function loadPrices(ctx) {
+  if (asked || !billing()) return;
+  asked = true;
+  Promise.all([PASS, AD_PASS].map(async (d) => {
+    const p = await shopProduct(d.productId);
+    if (p && p.price) prices.set(d.productId, p.price);
+    return Boolean(p && p.price);
+  })).then((ok) => { if (ok.some(Boolean)) ctx.rerender(true); if (!ok.every(Boolean)) asked = false; }).catch(() => { asked = false; });
+}
+
 export async function buyProduct(ctx, id = PASS.productId) {
   let r = { status: 'error' };
   try { r = await billing().buy(id); } catch { /* 아래에서 안내 */ }

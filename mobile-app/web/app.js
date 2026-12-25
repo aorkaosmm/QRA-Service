@@ -18,6 +18,7 @@ import { WEEKDAYS_KO, fieldBossOn } from '../../desktop/src/core/constants.js';
 import { toast } from '../../desktop/src/renderer/widget/ui.js';
 import { widgetDeco } from '../../desktop/src/renderer/widget/deco-look.js';
 import { startFieldSync, gearForField } from './field-sync.js';
+import { watchNames, searchKo } from './item-names-en.js';
 import { calendarShot, shotSignature } from './calendar-shot.js';
 
 const SAVE_KEY = 'calendar_rpg_save';
@@ -28,6 +29,23 @@ const WidgetBridge = registerPlugin('WidgetBridge');
 const AdsNative = registerPlugin('CalendaAds');
 const BillingNative = registerPlugin('CalendaBilling');
 const CalendarNative = registerPlugin('CalendaCalendar');
+
+/* ── 언어 ─────────────────── */
+/* global __EN */
+document.documentElement.lang = __EN ? 'en' : 'ko';
+if (__EN) {
+  const set = (id, attr, v) => { const e = document.querySelector(id); if (e) { if (attr) e.setAttribute(attr, v); else e.textContent = v; } };
+  set('#hero-portrait', 'title', 'Open bag');
+  set('#hero-name', '', 'Hero');
+  set('.bar.xp', 'title', 'EXP');
+  set('.bar.hp', 'title', 'Hero HP');
+  const today = document.getElementById('today-icon');
+  if (today && today.nextSibling) today.nextSibling.data = 'Today ';
+  window.CalendaSearchKo = searchKo;
+  watchNames(document.body);
+}
+// 네이티브(필드 · 위젯)도 같은 언어로 (Lang.java)
+if (Capacitor.isNativePlatform()) Preferences.set({ key: 'calendar_rpg_lang', value: __EN ? 'en' : 'ko' }).catch(() => {});
 
 const local = {
   get(k) { try { return window.localStorage.getItem(k); } catch { return null; } },

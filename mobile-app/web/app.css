@@ -86,3 +86,8 @@ html.native-field #battle-strip #stage { display: none; }
 #app .btn { min-height: 32px; }
 #app .icon-btn { width: 32px; height: 32px; }
 input, select, textarea { font-size: 16px !important; } /* 입력할 때 화면이 확대되지 않도록 */
+
+/* 영어: 글이 길어서 단추 줄은 접히고, 이름표는 조금 작게 */
+:lang(en) .modal-actions, :lang(en) .modal .actions, :lang(en) .card-actions, :lang(en) .btn-row { flex-wrap: wrap; row-gap: 6px; }
+:lang(en) .sk-txt b { white-space: normal; line-height: 1.15; font-size: 11px; }
+:lang(en) .cr-rar b, :lang(en) .craft-rar b, :lang(en) .fg-rar b { font-size: 10px; letter-spacing: -0.5px; }

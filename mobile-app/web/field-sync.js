@@ -1,6 +1,7 @@
 // 안드로이드: 하나뿐인 필드(네이티브 Field)와 앱을 잇는다.
 // 앱 아래 필드화면 · 라이브 배경화면 · 화면 위 용사 · 홈 위젯은 모두 네이티브가 움직이는 같은 필드를 그린다.
 // 앱은 용사 능력치 · 지금 활동(던전 · 레이드 · 필드 보스) · 보상 같은 일을 알려 주고, 사냥 기록과 체력을 받아 온다.
+import { textEn as nameEn } from './item-names-en.js';
 import { heroStats, fieldBossLocked, killXp } from '../../desktop/src/core/progression.js';
 import { BATTLE, DAY_DUNGEON } from '../../desktop/src/core/constants.js';
 import { dayKey } from '../../desktop/src/core/dates.js';
@@ -206,7 +207,7 @@ const itemOf = (it) => {
   const a = itemArt(it);
   const used = Object.entries(a.palette).filter(([k]) => a.rows.some((r) => r.includes(k)));
   return {
-    slot: it.slot, rarity: it.rarity, weaponType: it.weaponType || '', name: it.name || '',
+    slot: it.slot, rarity: it.rarity, weaponType: it.weaponType || '', name: __EN ? nameEn(it.name || '') : it.name || '',
     artKey: itemArtKey(it), art: { rows: a.rows, palette: Object.fromEntries(used.map(([k, v]) => [k, argb(v)])) },
   };
 };

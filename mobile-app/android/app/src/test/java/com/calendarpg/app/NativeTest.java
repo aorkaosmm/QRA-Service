@@ -81,6 +81,8 @@ public class NativeTest {
     public void setUp() throws Exception {
         ctx = ApplicationProvider.getApplicationContext();
         Store.prefs(ctx).edit().clear().commit();
+        Store.prefs(ctx).edit().putString(Lang.PREF, "ko").commit();
+        Lang.load(ctx);
         Store.saveSnapshot(ctx, new JSONObject(SNAP));
         Field.reset();
         Field.wallOffset = 0;

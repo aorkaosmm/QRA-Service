@@ -519,6 +519,7 @@ final class Field {
     }
 
     static synchronized Field get(Context c) {
+        if (instance == null) Lang.load(c.getApplicationContext());
         if (instance == null) instance = new Field(c.getApplicationContext());
         return instance;
     }
@@ -534,7 +535,7 @@ final class Field {
     // 앱이 보내는 용사 정보
     int maxHp = 100, atk = 8, def = 2, level = 1, coinsLeft = 60, spawnMaxAlive = 2, kingEvery = 20;
     float crit = 0.05f, critMult = 1.8f, spawnMin = 6, spawnMax = 12;
-    String name = "용사", chatter = "오늘도 힘내요!";
+    String name = Lang.t("용사"), chatter = Lang.t("오늘도 힘내요!");
     JSONObject gear = new JSONObject();
     // 풀세트 이펙트 (set-fx.js setFxOf → gear.setFx): 무늬 · 세트 장식 색 · 보석 색. 풀세트가 아니면 null
     String setFxKind;
@@ -813,6 +814,7 @@ final class Field {
     }
 
     static String josaRo(String w) {
+        if (Lang.en) return "";
         if (w == null || w.isEmpty()) return "로";
         char c = w.charAt(w.length() - 1);
         if (c < 0xac00 || c > 0xd7a3) return "로";
@@ -994,7 +996,7 @@ final class Field {
     /** 격분을 막 시작했다: 한 번 알린다 (세기는 그대로) */
     private void rageStart(float x, float y) {
         float d = Math.signum(hero.x - x);
-        addLabel("격분!", x + (d != 0 ? d : 1) * 28, 24, 0xffff6d6d, 1.4f, 1.1f, 4, true);
+        addLabel(Lang.t("격분!"), x + (d != 0 ? d : 1) * 28, 24, 0xffff6d6d, 1.4f, 1.1f, 4, true);
         burst(x, y - 8, 0xffff4d6d, 12, 80, 80, 0.5f, 1);
     }
 
@@ -1285,7 +1287,7 @@ final class Field {
             setState("faint");
             h.vx = dir * 60;
             rFaints += 1;
-            addLabel("쓰러졌다…", h.x, 26, 0xffff8fa3, 2.2f, 1);
+            addLabel(Lang.t("쓰러졌다…"), h.x, 26, 0xffff8fa3, 2.2f, 1);
         }
     }
 
@@ -1540,7 +1542,7 @@ final class Field {
         if (ex != null && !"boss".equals(s.kind) && !"metal".equals(s.kind) && s.hp / s.maxHp <= ex.v) {
             // 처형: 체력이 적게 남은 적은 한 번에
             roll = new float[]{s.hp + s.def * 0.5f + 1, 1};
-            addLabel("처형!", s.x, s.y + 14 * s.size + 6, fx.c, 0.9f, 0.8f);
+            addLabel(Lang.t("처형!"), s.x, s.y + 14 * s.size + 6, fx.c, 0.9f, 0.8f);
         }
         float ox = origin != null ? origin.x : fx.ox;
         int d = (int) Math.signum(s.x - ox);
@@ -2331,7 +2333,7 @@ final class Field {
             bossX = bossLanding();
             bubble = null;
             addText("WARNING!", h.x, h.y + 36, 0xffff4d6d, 2, 3, 2.2f, 0);
-            addLabel(stage.boss.name + " 등장!", h.x, h.y + 30, 0xffffb0c0, 2.6f, 1.2f, 2, false);
+            addLabel(stage.boss.name + Lang.t(" 등장!"), h.x, h.y + 30, 0xffffb0c0, 2.6f, 1.2f, 2, false);
             shake = Math.max(shake, 3);
             flash = 0.2f;
             flashColor = 0xffff4d6d;
@@ -2927,7 +2929,7 @@ final class Field {
         seq.phase = "fadeOut";
         seq.cx = hero.x;
         fadeCx = hero.x;
-        addLabel("여관으로 옮겨지는 중…", hero.x, 34, 0xffff8fa3, 1.6f, 1);
+        addLabel(Lang.t("여관으로 옮겨지는 중…"), hero.x, 34, 0xffff8fa3, 1.6f, 1);
     }
 
     private void enterInnRoom() {
@@ -3008,7 +3010,7 @@ final class Field {
                 fade = Math.max(0, 1 - q.t / 0.8f);
                 int z = (int) Math.floor(q.t / 0.7f);
                 if (z != q.z && q.t < 2.4f) { q.z = z; addText("Z", h.x + 8 + (z % 2) * 3, 16 + (z % 3), 0xffc8d4ff, 1, 9, 1.3f, 0); }
-                if (q.t >= 1.7f && !q.said) { q.said = true; addLabel("여관에서 깨어났다…", h.x, 36, 0xffffe9a8, 2.4f, 1); }
+                if (q.t >= 1.7f && !q.said) { q.said = true; addLabel(Lang.t("여관에서 깨어났다…"), h.x, 36, 0xffffe9a8, 2.4f, 1); }
                 regen(dt);
                 if (q.t >= 3.2f) { setState("idle"); h.x += 6; h.vy = 60; q.wx = -1; q.wt = 1.4f; next("rest"); }
                 return;
@@ -3019,9 +3021,9 @@ final class Field {
                 q.wt -= dt;
                 if (q.wt <= 0) { q.wx = q.wx < 0 || rnd.nextBoolean() ? rand(L[3], L[4]) : -1; q.wt = rand(2.4f, 4.6f); }
                 if (q.wx >= 0) walkTo(q.wx, 10, dt);
-                if (q.t > 2.5f && !q.b1) { q.b1 = true; say("아야야… 조금만 쉬자", 3); }
-                if (q.t > 11 && !q.b2) { q.b2 = true; say("붕대 감으니 좀 낫네", 3); }
-                if (h.hp >= maxHp) { h.hp = maxHp; say("다 나았다! 배고파~ 밥 먹으러 가자", 2.6f); next("toStairs"); }
+                if (q.t > 2.5f && !q.b1) { q.b1 = true; say(Lang.t("아야야… 조금만 쉬자"), 3); }
+                if (q.t > 11 && !q.b2) { q.b2 = true; say(Lang.t("붕대 감으니 좀 낫네"), 3); }
+                if (h.hp >= maxHp) { h.hp = maxHp; say(Lang.t("다 나았다! 배고파~ 밥 먹으러 가자"), 2.6f); next("toStairs"); }
                 return;
             }
             case "toStairs":
@@ -3047,7 +3049,7 @@ final class Field {
                 return;
             case "toTable": {
                 float[] L = hallLayout(panel);
-                if (walkTo(L[2] + 19, 20, dt)) { h.face = -1; h.sit = true; say("수프랑 고기 주세요!", 2.2f); next("order"); }
+                if (walkTo(L[2] + 19, 20, dt)) { h.face = -1; h.sit = true; say(Lang.t("수프랑 고기 주세요!"), 2.2f); next("order"); }
                 return;
             }
             case "order": {
@@ -3059,7 +3061,7 @@ final class Field {
                         q.served = true;
                         npc.carry = false;
                         food = new float[]{1, 1};
-                        addLabel("맛있게 드세요~", npc.x, 32, 0xffffe9a8, 1.6f, 1);
+                        addLabel(Lang.t("맛있게 드세요~"), npc.x, 32, 0xffffe9a8, 1.6f, 1);
                     }
                 } else if (npcWalk(npc.home, dt)) {
                     npc.face = 1;
@@ -3075,7 +3077,7 @@ final class Field {
                     q.bite = bite;
                     h.chew = 0.2f;
                     burst(h.x - 5, 13, 0xffe07a40, 2, 20, 30, 0.3f, 1);
-                    if (bite % 3 == 0) addLabel("냠냠", h.x - 4, 30, 0xffffd447, 0.9f, 1);
+                    if (bite % 3 == 0) addLabel(Lang.t("냠냠"), h.x - 4, 30, 0xffffd447, 0.9f, 1);
                 }
                 if (q.t >= 4.3f) { food = null; powerUp(); next("power"); }
                 return;
@@ -3088,7 +3090,7 @@ final class Field {
                 return;
             case "outFade":
                 fade = Math.min(1, q.t / 0.35f);
-                if (q.t >= 0.4f) leaveToField("다시 사냥터로!");
+                if (q.t >= 0.4f) leaveToField(Lang.t("다시 사냥터로!"));
                 return;
             default:
         }
@@ -3103,7 +3105,7 @@ final class Field {
         burst(hero.x, 18, Color.WHITE, 10, 60, 90, 0.8f, 1);
         sparkle(hero.x, 6, 0xffffd447, 20);
         sparkle(hero.x, 6, 0xff7fe3ff, 10);
-        addLabel("튼튼해졌다!", hero.x, 38, 0xffffd447, 2.2f, 1.3f);
+        addLabel(Lang.t("튼튼해졌다!"), hero.x, 38, 0xffffd447, 2.2f, 1.3f);
         addText("HP MAX", hero.x, 30, 0xff6fdc8c, 1, 10, 1.6f, 0.3f);
         flash = 0.35f;
         flashColor = 0xfffff3b0;
@@ -3181,7 +3183,7 @@ final class Field {
         Place p = new Place();
         p.kind = a.optString("kind", "day");
         p.key = a.optString("key", p.kind);
-        p.name = a.optString("name", "던전");
+        p.name = a.optString("name", Lang.t("던전"));
         p.gate = a.optString("gate", "cave");
         JSONObject th = a.optJSONObject("theme");
         JSONArray sky = th == null ? null : th.optJSONArray("sky");
@@ -3213,7 +3215,7 @@ final class Field {
         JSONObject boss = a.optJSONObject("boss");
         p.boss = boss != null;
         if (boss != null) {
-            p.bossName = boss.optString("name", "보스");
+            p.bossName = boss.optString("name", Lang.t("보스"));
             p.bossColor = boss.optString("color", "gold");
             p.bossArt = boss.optString("art", "");
             p.bossMotion = boss.optString("motion", "");
@@ -3392,7 +3394,7 @@ final class Field {
         seq.off = off;
         seq.signX = off + 40 + left * ROAD_SPEED * 0.3f;
         seq.gateX = off + 12 + left * ROAD_SPEED;
-        say(p.name + josaRo(p.name) + " 출발!", 2.4f);
+        say(p.name + josaRo(p.name) + Lang.t(" 출발!"), 2.4f);
     }
 
     /**
@@ -3479,7 +3481,7 @@ final class Field {
             long now = wall();
             while (p.dropIdx < p.dropAt.length && p.dropAt[p.dropIdx] <= now - 2000) p.dropIdx++;
         }
-        addLabel(p.boss ? p.name + " 도착! " + p.bossName : p.name + " 도착!", panel.x0 + panel.w / 2, 40, 0xffffe9a8, 2.2f, 1);
+        addLabel(p.boss ? p.name + Lang.t(" 도착! ") + p.bossName : p.name + Lang.t(" 도착!"), panel.x0 + panel.w / 2, 40, 0xffffe9a8, 2.2f, 1);
     }
 
     /** 보스 앞 서는 자리: 근접은 바로 앞, 원거리는 사거리만큼 뒤 */
@@ -3663,7 +3665,7 @@ final class Field {
         setState("faint");
         shake = Math.max(shake, 6);
         burst(h.x, 8, 0xffff4d6d, 16, 70, 90, 0.7f, 1);
-        addLabel(allies.isEmpty() ? "쓰러졌다…" : "쓰러졌다! 파티가 이어서 싸운다", h.x, 30, 0xffff8fa3, 2.4f, 1);
+        addLabel(allies.isEmpty() ? Lang.t("쓰러졌다…") : Lang.t("쓰러졌다! 파티가 이어서 싸운다"), h.x, 30, 0xffff8fa3, 2.4f, 1);
     }
 
     /** 보스 공격 · 고유 스킬: 전투 시간표(moveAt)대로, 용사가 보스 앞에 온 뒤부터 */
@@ -3718,7 +3720,7 @@ final class Field {
         mv.lo = Math.min(mv.hi - 60, Math.max(panel != null ? panel.x0 + 4 : 4, left - 60));
         mv.aim();
         p.move = mv;
-        if (!def.name.isEmpty()) addLabel("「" + def.name + "」", p.bossX - 6, 46, def.rainbow ? Color.WHITE : def.color, 1.8f, 1);
+        if (!def.name.isEmpty()) addLabel(Lang.t("「") + def.name + Lang.t("」"), p.bossX - 6, 46, def.rainbow ? Color.WHITE : def.color, 1.8f, 1);
     }
 
     /** 보스 공격이 닿는다. 레이드는 결과 계산과 같은 진짜 피해(wounds), 필드 보스는 연출만 (최대의 30% 아래로는 막아 냄). 파티원도 번쩍 */
@@ -3931,16 +3933,16 @@ final class Field {
         if (!"dungeon".equals(scene) && !"travel".equals(scene)) { place = null; return; }
         JSONObject res = lastResult != null && prev.kind != null && prev.kind.equals(lastResult.optString("kind"))
                 && wall() - lastResultAt < 8000 ? lastResult : null;
-        String text = "돌아가자!";
+        String text = Lang.t("돌아가자!");
         boolean win = false;
         if ("raid".equals(prev.kind)) {
             win = res != null && res.optBoolean("win");
-            text = res == null ? "레이드 끝!" : win ? "토벌 성공!" : res.optBoolean("giveUp") ? "후퇴…" : "토벌 실패…";
+            text = res == null ? Lang.t("레이드 끝!") : win ? Lang.t("토벌 성공!") : res.optBoolean("giveUp") ? Lang.t("후퇴…") : Lang.t("토벌 실패…");
         } else if ("fieldBoss".equals(prev.kind)) {
             win = res != null && res.optBoolean("killed");
-            text = res != null ? "딜 " + res.optInt("rank") + "위!" : "필드 보스 끝!";
+            text = res != null ? Lang.t("딜 ") + res.optInt("rank") + Lang.t("위!") : Lang.t("필드 보스 끝!");
         } else if ("day".equals(prev.kind)) {
-            text = res != null && res.optInt("count") > 0 ? "보석 " + res.optInt("count") + "개 획득!" : "사냥 끝!";
+            text = res != null && res.optInt("count") > 0 ? Lang.t("보석 ") + res.optInt("count") + Lang.t("개 획득!") : Lang.t("사냥 끝!");
         }
         Place p = place;
         if (win && p != null && p.boss && !p.dead) {
@@ -3983,7 +3985,7 @@ final class Field {
         int puff = (int) Math.floor(seq.t / 0.08f);
         if (puff != seq.puff) { seq.puff = puff; dustCloud(hero.x, -1); }
         if (seq.t >= 2.2f) fade = Math.min(1, (seq.t - 2.2f) / 0.35f);
-        if (seq.t >= 2.6f) { hero.run = false; leaveToField("사냥터 도착!"); }
+        if (seq.t >= 2.6f) { hero.run = false; leaveToField(Lang.t("사냥터 도착!")); }
     }
 
     /* ── 앱에서 오는 일 ─────────────────────────────── */
@@ -4089,31 +4091,31 @@ final class Field {
     /** 위젯 아래 한 줄: 지금 용사가 어디서 무엇을 하는지 */
     synchronized String describe() {
         int pct = Math.round(100f * Math.max(0, hero.hp) / Math.max(1, maxHp));
-        if ("faint".equals(hero.state)) return bossScene() ? "레이드에서 쓰러졌다!" : "쓰러졌다! 여관으로 옮겨지는 중…";
+        if ("faint".equals(hero.state)) return bossScene() ? Lang.t("레이드에서 쓰러졌다!") : Lang.t("쓰러졌다! 여관으로 옮겨지는 중…");
         if ("inn".equals(scene) || (seq != null && "inn".equals(seq.kind))) {
-            if (food != null) return "여관 식당에서 밥 먹는 중";
-            return "여관에서 회복 중 · HP " + pct + "%";
+            if (food != null) return Lang.t("여관 식당에서 밥 먹는 중");
+            return Lang.t("여관에서 회복 중 · HP ") + pct + "%";
         }
         if ("travel".equals(scene)) {
-            if (place != null) return place.name + josaRo(place.name) + " 가는 중";
-            return "사냥터로 돌아가는 중";
+            if (place != null) return place.name + josaRo(place.name) + Lang.t(" 가는 중");
+            return Lang.t("사냥터로 돌아가는 중");
         }
         if ("dungeon".equals(scene) && place != null) {
             if (place.boss) {
                 int left = Math.round(100f * Math.max(0, place.left) / Math.max(1, place.hp));
-                return place.dead ? place.bossName + " 토벌!" : place.bossName + " 전투 중 · 보스 " + left + "%";
+                return place.dead ? place.bossName + Lang.t(" 토벌!") : place.bossName + Lang.t(" 전투 중 · 보스 ") + left + "%";
             }
-            return place.name + "에서 보석 사냥 중";
+            return place.name + Lang.t("에서 보석 사냥 중");
         }
         if (stage != null) {
             if (boss != null && !boss.dead) {
                 int left = Math.round(100f * Math.max(0, boss.hp) / Math.max(1, boss.maxHp));
-                return boss.name + " 전투 중 · 보스 " + left + "%";
+                return boss.name + Lang.t(" 전투 중 · 보스 ") + left + "%";
             }
-            if (bossCall > 0 && stage.boss != null) return stage.boss.name + " 등장!";
-            return stage.n + "단계 " + stage.name + "에서 사냥 중";
+            if (bossCall > 0 && stage.boss != null) return stage.boss.name + Lang.t(" 등장!");
+            return stage.n + Lang.t("단계 ") + stage.name + Lang.t("에서 사냥 중");
         }
-        return "사냥터에서 슬라임 사냥 중";
+        return Lang.t("사냥터에서 슬라임 사냥 중");
     }
 
     private void loadActivity() {
@@ -4188,7 +4190,7 @@ final class Field {
                 bubble = null;
                 boolean fin = ev.optBoolean("final");
                 addText("STAGE CLEAR!", h.x, h.y + 36, 0xffffd447, 2, 3, 2.6f, 0);
-                addLabel(fin ? "마지막 사냥터의 보스를 쓰러뜨렸다!" : ev.optInt("to", stageN) + "단계 「" + ev.optString("name", "") + "」", h.x, h.y + 30, 0xff7fe3ff, 3.4f, 1.2f, 2, false);
+                addLabel(fin ? Lang.t("마지막 사냥터의 보스를 쓰러뜨렸다!") : ev.optInt("to", stageN) + Lang.t("단계 「") + ev.optString("name", "") + Lang.t("」"), h.x, h.y + 30, 0xff7fe3ff, 3.4f, 1.2f, 2, false);
                 labels.get(labels.size() - 1).t = -0.3f;
                 flash = 0.45f;
                 flashColor = 0xfffff3b0;

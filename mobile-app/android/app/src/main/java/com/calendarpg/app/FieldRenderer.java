@@ -1372,7 +1372,7 @@ final class FieldRenderer {
         if ("inn".equals(f.scene)) {
             if ("room".equals(f.room)) {
                 drawInnRoom(c, r, t, isNight());
-                sign("2층 객실", r.x1() - 44, r.h - 10, 0xffffe9a8, 9);
+                sign(Lang.t("2층 객실"), r.x1() - 44, r.h - 10, 0xffffe9a8, 9);
             } else {
                 drawInnHall(c, r, t);
                 Field.Npc n = f.npc;
@@ -1384,7 +1384,7 @@ final class FieldRenderer {
                         c.drawBitmap(sprite("soup"), Math.round(n.x) - 5 + n.face * 6, H - 3 - 19, bp);
                     }
                 }
-                sign("여관 식당", r.x0 + r.w * 0.45f, 27, 0xffffe9a8, 9);
+                sign(Lang.t("여관 식당"), r.x0 + r.w * 0.45f, 27, 0xffffe9a8, 9);
             }
             return;
         }
@@ -1400,7 +1400,7 @@ final class FieldRenderer {
             float sx = drawRoad(c, r, e, t, scroll, night ? 0xff151a3a : 0xff7fc6ff, night ? 0xff3b3a6b : 0xffd8f1ff, 0xff4f8a3f,
                     signX, gateX, pl != null ? pl.gate : "cave", pl != null ? pl.accent : 0xffffd447);
             if (!Float.isNaN(sx) && pl != null) sign("→ " + pl.name, sx, 14, Color.WHITE, 8);
-            if (q != null && "return".equals(q.kind)) sign("← 사냥터", r.x0 + r.w * 0.5f, r.h - 10, Color.WHITE, 9);
+            if (q != null && "return".equals(q.kind)) sign(Lang.t("← 사냥터"), r.x0 + r.w * 0.5f, r.h - 10, Color.WHITE, 9);
             return;
         }
         if ("dungeon".equals(f.scene)) {

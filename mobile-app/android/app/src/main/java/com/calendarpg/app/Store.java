@@ -24,6 +24,7 @@ final class Store {
 
     /** 앱이 남긴 위젯용 요약 (앱을 한 번도 안 열었으면 null) */
     static JSONObject snapshot(Context c) {
+        Lang.load(c);
         String s = prefs(c).getString(SNAPSHOT, null);
         if (s == null) return null;
         try {

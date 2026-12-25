@@ -8,6 +8,7 @@ Play Console › 스토어 등록정보 › 기본 스토어 등록정보에 그
 | 앱 아이콘 (512×512, PNG) | `icon-512.png` |
 | 그래픽 이미지 (1024×500) | `feature-graphic-1024x500.png` |
 | 휴대전화 스크린샷 (1080×1920, 7장) | `screenshot-1.png` ~ `screenshot-7.png` |
+| 휴대전화 스크린샷 (영어) | `en/screenshot-1.png` ~ `en/screenshot-7.png` |
 | 앱 이름 | CalendaRPG |
 | 카테고리 | 게임 › 롤플레잉 (또는 앱 › 생산성) |
 | 태그 | 캘린더, 할 일, 습관, 도트, RPG |

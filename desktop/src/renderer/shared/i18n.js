@@ -28,6 +28,8 @@ export function setLang(lang) {
   if (lang !== 'ko' && lang !== 'en') return;
   try { storage() && storage().setItem(LANG_KEY, lang); } catch { /* 무시 */ }
   try { document.documentElement.lang = lang; } catch { /* 무시 */ }
+  // 휴대폰 · 웹 빌드는 켤 때 한 번 언어를 정한다 (__EN) → 화면을 다시 연다
+  if (typeof __EN !== 'undefined' && __EN !== (lang === 'en')) setTimeout(() => window.location.reload(), 60); // eslint-disable-line no-undef
 }
 
 const DICT = {
@@ -98,7 +100,7 @@ const DICT = {
     en: 'A guest cannot sign back in after signing out. Link email, Kakao or Google first.',
   },
   'acct.language': { ko: '언어', en: 'Language' },
-  'acct.languageDesc': { ko: '로그인 화면 · 아래 메뉴 · 계정 설정 문구', en: 'Login screen, bottom menu and account settings' },
+  'acct.languageDesc': { ko: '휴대폰 앱은 모든 화면, Windows 앱은 로그인 · 메뉴 · 계정 설정', en: 'All screens in the phone app' },
   'acct.deviceNote': {
     ko: '계정과 모험 기록은 이 기기에 저장돼요. 다른 기기로 옮길 때는 아래 데이터 › 내보내기를 써 주세요.',
     en: 'Account and progress are stored on this device. Use Data › Export to move to another device.',

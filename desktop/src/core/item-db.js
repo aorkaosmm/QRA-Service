@@ -565,6 +565,8 @@ const FOCUS_MOD = { atk: 'atkPct', def: 'defPct', crit: 'crit', balance: 'atkPct
 /** 전직 무기 등급 (차수 → 등급) */
 export const JOB_WEAPON_RARITY = [null, 'common', 'uncommon', 'rare', 'epic'];
 /** 전직하면 받는 그 직업만의 무기 */
+// 영어 화면에서는 직업 이름이 영어지만, 저장되는 무기 이름은 늘 한국어로 (화면에서만 영어로 바꾼다)
+const koName = (s) => (typeof __KO !== 'undefined' && __KO[s]) || s; // eslint-disable-line no-undef
 export const JOB_WEAPONS = Object.values(JOBS).map((j) => {
   // 전직 무기: 1차 일반 · 2차 고급 · 3차 희귀 (4차가 생기면 영웅). 옵션은 등급에 맞게 무난한 수준
   const lv = [0, 10, 30, 90][j.tier];
@@ -573,7 +575,7 @@ export const JOB_WEAPONS = Object.values(JOBS).map((j) => {
   if (j.tier >= 2) mods.push(fk === 'skillDmg' ? { k: 'cdr', lo: 1 + j.tier * 0.5, hi: 2 + j.tier * 0.5 } : uniqueMod(fk, lv, 0.6));
   if (j.tier >= 3) mods.push(uniqueMod(j.weapon === 'sword' ? 'atkLocal' : j.weapon === 'staff' ? 'cdr' : 'aspd', lv, 0.6));
   return {
-    id: `J-${j.id}`, job: j.id, tier: j.tier, cat: j.weapon, name: `${j.name}의 ${JOB_WEAPON_NOUN[j.classId][j.tier]}`, lv,
+    id: `J-${j.id}`, job: j.id, tier: j.tier, cat: j.weapon, name: `${koName(j.name)}의 ${JOB_WEAPON_NOUN[j.classId][j.tier]}`, lv,
     rarity: JOB_WEAPON_RARITY[j.tier], mods,
   };
 });

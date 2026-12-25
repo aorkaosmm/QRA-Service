@@ -53,3 +53,10 @@ npm run apk
 ## 데이터
 
 앱 기록은 기기 안(SharedPreferences)에만 저장됩니다. 설정 › 계정의 **가져오기**로 Windows 판에서 내보낸 JSON을 불러올 수 있어요.
+
+## 영어 화면
+
+- 언어는 기기 언어를 따르고, 설정 › User(계정) › 언어에서 바꾼다. 앱을 켤 때 한 번 정해지고(`__EN`) 바꾸면 화면을 다시 연다.
+- 코드는 한국어 그대로 쓰고, `build-web.mjs` 가 빌드할 때 `i18n/en.json` 의 영어를 끼워 넣는다 (`scripts/i18n.mjs`). 새 문구를 넣으면 `node scripts/i18n.mjs` 로 빠진 영어를 찾는다.
+- 장비 이름은 저장과 경매장에 한국어로 남고, 영어 화면에서만 바꿔 보여 준다 (`web/item-names-en.js`). `node scripts/i18n-check.mjs` 가 확인한다.
+- 네이티브(필드 · 위젯) 문구는 `Lang.java`.

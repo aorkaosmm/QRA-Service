@@ -35,7 +35,28 @@ const ONE_OFF = {
 const cache = new Map();
 
 /** 해당 연도의 { 'YYYY-MM-DD': '이름' } 맵 */
+/** 영어 화면: 미국 연방 공휴일 (n번째 요일은 계산) */
+const US = [[1, 1, 'New Year\'s Day'], [6, 19, 'Juneteenth'], [7, 4, 'Independence Day'], [11, 11, 'Veterans Day'], [12, 25, 'Christmas Day']];
+/** [달, 몇 번째(-1 = 마지막), 요일, 이름] */
+const US_NTH = [[1, 3, 1, 'MLK Day'], [2, 3, 1, 'Presidents\' Day'], [5, -1, 1, 'Memorial Day'], [9, 1, 1, 'Labor Day'], [10, 2, 1, 'Columbus Day'], [11, 4, 4, 'Thanksgiving']];
+export function usHolidays(year) {
+  const map = {};
+  const put = (m, d, name) => { map[`${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`] = name; };
+  for (const [m, d, name] of US) put(m, d, name);
+  for (const [m, n, wd, name] of US_NTH) {
+    const first = new Date(year, m - 1, 1).getDay();
+    let d = 1 + ((wd - first + 7) % 7) + 7 * ((n > 0 ? n : 1) - 1);
+    if (n < 0) { const last = new Date(year, m, 0).getDate(); while (d + 7 <= last) d += 7; }
+    put(m, d, name);
+  }
+  return map;
+}
+
 export function holidaysOfYear(year) {
+  if (typeof __EN !== 'undefined' && __EN) { // eslint-disable-line no-undef
+    if (!cache.has(year)) cache.set(year, usHolidays(year));
+    return cache.get(year);
+  }
   if (cache.has(year)) return cache.get(year);
   const map = {};
   const add = (key, name) => {

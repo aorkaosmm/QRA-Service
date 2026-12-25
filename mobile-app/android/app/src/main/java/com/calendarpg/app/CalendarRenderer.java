@@ -19,7 +19,6 @@ final class CalendarRenderer {
     static final int SUN = Color.parseColor("#ff6b81");
     static final int SAT = Color.parseColor("#6bb8ff");
     static final int GOLD = Color.parseColor("#ffd447");
-    static final String[] WD = {"일", "월", "화", "수", "목", "금", "토"};
 
     private CalendarRenderer() {}
 
@@ -47,7 +46,7 @@ final class CalendarRenderer {
         tp.setTextSize(15 * dp);
         if (month == null) {
             tp.setTextAlign(Paint.Align.CENTER);
-            cv.drawText("앱을 한 번 열면 달력이 보여요", w / 2f, h / 2f, tp);
+            cv.drawText(Lang.t("앱을 한 번 열면 달력이 보여요"), w / 2f, h / 2f, tp);
             return bmp;
         }
         // 머리말: 2026년 12월 · 오늘 임무 n/m
@@ -57,7 +56,7 @@ final class CalendarRenderer {
         tp.setTypeface(Typeface.DEFAULT);
         tp.setColor(MUTED);
         tp.setTextAlign(Paint.Align.RIGHT);
-        cv.drawText("오늘 임무 " + snap.optInt("done") + " / " + snap.optInt("total"), w - pad, pad + 15 * dp, tp);
+        cv.drawText(Lang.t("오늘 임무 ") + snap.optInt("done") + " / " + snap.optInt("total"), w - pad, pad + 15 * dp, tp);
         tp.setTextAlign(Paint.Align.LEFT);
 
         float top = pad + headH;
@@ -67,7 +66,7 @@ final class CalendarRenderer {
         tp.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; i < 7; i++) {
             tp.setColor(i == 0 ? SUN : i == 6 ? SAT : MUTED);
-            cv.drawText(WD[i], pad + cellW * i + cellW / 2, top + 11 * dp, tp);
+            cv.drawText(Lang.wd(i), pad + cellW * i + cellW / 2, top + 11 * dp, tp);
         }
         top += wdH;
         JSONArray days = month.optJSONArray("days");

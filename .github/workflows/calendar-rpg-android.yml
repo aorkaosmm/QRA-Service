@@ -54,6 +54,7 @@ jobs:
       - name: Build web + sync to Android project
         run: |
           set -o pipefail
+          node scripts/i18n-check.mjs 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
           node build-web.mjs 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
           npx cap sync android 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 

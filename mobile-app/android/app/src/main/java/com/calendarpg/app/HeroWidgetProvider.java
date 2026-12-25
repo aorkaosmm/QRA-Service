@@ -43,17 +43,17 @@ public class HeroWidgetProvider extends AppWidgetProvider {
         JSONObject snap = Store.snapshot(c);
         JSONObject hero = snap == null ? null : snap.optJSONObject("hero");
         if (hero == null) {
-            v.setTextViewText(R.id.wh_name, "용사 Lv.1");
+            v.setTextViewText(R.id.wh_name, Lang.t("용사 Lv.1"));
             v.setProgressBar(R.id.wh_xp, 1, 0, false);
-            v.setTextViewText(R.id.wh_gold, "앱을 열어 모험을 시작하세요");
+            v.setTextViewText(R.id.wh_gold, Lang.t("앱을 열어 모험을 시작하세요"));
             return v;
         }
-        v.setTextViewText(R.id.wh_name, hero.optString("name", "용사") + "  Lv." + hero.optInt("level", 1));
+        v.setTextViewText(R.id.wh_name, hero.optString("name", Lang.t("용사")) + "  Lv." + hero.optInt("level", 1));
         v.setProgressBar(R.id.wh_xp, Math.max(1, hero.optInt("xpNext", 1)), hero.optInt("xp"), false);
         // 오늘 광고 보상이 남았으면 함께 보여 준다 (스냅샷이 오늘 것일 때만)
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
         int ads = today.equals(snap.optString("today")) ? hero.optInt("ads", 0) : 0;
-        v.setTextViewText(R.id.wh_gold, field.describe() + (ads < 7 ? "  ·  광고 " + ads + "/7" : ""));
+        v.setTextViewText(R.id.wh_gold, field.describe() + (ads < 7 ? Lang.t("  ·  광고 ") + ads + "/7" : ""));
         return v;
     }
 }

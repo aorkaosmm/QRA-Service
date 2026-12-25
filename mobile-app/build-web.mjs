@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { i18nPlugin, loadDict, LANG_BANNER } from './scripts/i18n.mjs';
 import {
   composeHero, heroPalette, HERO_BASE_PALETTE, GEAR_COLORS, SLIME_FRAMES, SLIME_COLORS,
   FONT_3X5, COIN_FRAMES, COIN_PALETTE, CROWN, CROWN_PALETTE, INK,
@@ -27,7 +28,8 @@ const assets = path.join(here, 'android', 'app', 'src', 'main', 'assets');
 fs.rmSync(www, { recursive: true, force: true });
 fs.mkdirSync(path.join(www, 'fonts'), { recursive: true });
 
-// JS
+// JS (영어 화면 문구는 i18n/en.json 에서 끼워 넣는다)
+const missing = new Set();
 await esbuild.build({
   entryPoints: [path.join(here, 'web', 'app.js')],
   bundle: true,
@@ -37,7 +39,10 @@ await esbuild.build({
   outfile: path.join(www, 'app.js'),
   legalComments: 'none',
   logLevel: 'warning',
+  banner: { js: LANG_BANNER },
+  plugins: [i18nPlugin(loadDict(), (k) => missing.add(k))],
 });
+if (missing.size) console.warn(`영어가 없는 문구 ${missing.size}개 (node scripts/i18n.mjs): ${[...missing].slice(0, 5).join(' / ')}`);
 
 // CSS + 글꼴
 let css = [

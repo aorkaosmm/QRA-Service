@@ -56,15 +56,16 @@ final class CrashLog {
         //noinspection ResultOfMethodCallIgnored
         f.delete();
         final String body = text;
+        Lang.load(a);
         a.runOnUiThread(() -> new AlertDialog.Builder(a)
-            .setTitle("지난번에 앱이 오류로 꺼졌어요")
+            .setTitle(Lang.t("지난번에 앱이 오류로 꺼졌어요"))
             .setMessage(body.length() > 1500 ? body.substring(0, 1500) + "…" : body)
-            .setPositiveButton("오류 내용 복사", (d, w) -> {
+            .setPositiveButton(Lang.t("오류 내용 복사"), (d, w) -> {
                 ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("CalendaRPG crash", body));
-                Toast.makeText(a, "복사했어요", Toast.LENGTH_SHORT).show();
+                Toast.makeText(a, Lang.t("복사했어요"), Toast.LENGTH_SHORT).show();
             })
-            .setNegativeButton("닫기", null)
+            .setNegativeButton(Lang.t("닫기"), null)
             .show());
     }
 

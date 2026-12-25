@@ -19,7 +19,8 @@ export function marketQuery(f = {}) {
     if (f.min) q.push(`level=gte.${Math.floor(f.min)}`);
     if (f.max) q.push(`level=lte.${Math.floor(f.max)}`);
     if (W.includes(f.job)) and.push(`or(slot.is.null,slot.neq.weapon,${weapon(f.job)})`);
-    const name = String(f.q || '').replace(/["\\()*%,_]/g, '').trim();
+    let name = String(f.q || '').replace(/["\\()*%,_]/g, '').trim();
+    if (name && typeof window !== 'undefined' && window.CalendaSearchKo) name = window.CalendaSearchKo(name); // 영어로 친 이름 → 서버에 있는 한국어 이름
     if (name) and.push(`or(kind.eq.gem,name.ilike."*${name}*")`);
   }
   if (and.length) q.push(`and=${encodeURIComponent(`(${and.join(',')})`)}`);

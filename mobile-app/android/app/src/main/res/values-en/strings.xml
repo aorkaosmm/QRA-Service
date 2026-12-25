@@ -13,4 +13,6 @@
     <string name="overlay_title">Your hero is fighting at the bottom of the screen</string>
     <string name="overlay_text">Tap to open the app · [Hide] to turn off</string>
     <string name="overlay_hide">Hide</string>
+    <string name="widget_calendar_name">Calendar</string>
+    <string name="widget_calendar_desc">This month\'s calendar and plans (can fill the whole screen)</string>
 </resources>

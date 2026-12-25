@@ -84,6 +84,7 @@ public class WidgetBridgePlugin extends Plugin {
         JSObject o = call.getObject("setup", null);
         if (o != null) {
             Field.get(getContext()).setup(o);
+            Lang.load(getContext());
             Store.prefs(getContext()).edit().putString(Field.PREF_SETUP, o.toString()).apply();
         }
         call.resolve();
