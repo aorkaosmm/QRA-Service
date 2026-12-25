@@ -192,15 +192,15 @@ test('화면에 보이는 동안: 실제로 잡은 수가 계산값보다 많으
   assert.ok(s.field.kills === FIELD_KILL_TARGET || s.field.stage === 2);
 });
 
-test('처치 경험치: 100마리당 단계 값, 소수는 모아서 (1단계 20마리 = 1)', () => {
+test('처치 경험치: 100마리당 단계 값, 소수는 모아서', () => {
   let s = fresh();
   const xp0 = s.hero.xp;
   const per = xpPerKill(fieldStage(1));
-  const n = Math.round(0.5 / per);
+  const n = Math.round(50 / per);
   let r = shown(s, n);
   s = r.state;
   const got = s.hero.xp - xp0 + s.field.xpAcc;
-  assert.ok(Math.abs(got - (n - fieldRate(fresh()).kpm / 60) * per) < 0.05, `${got}`);
+  assert.ok(Math.abs(got - (n - fieldRate(fresh()).kpm / 60) * per) < per, `${got}`);
   assert.ok(s.field.xpAcc < 1);
 });
 

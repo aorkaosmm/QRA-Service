@@ -15,16 +15,16 @@ export const CATEGORY_ORDER = ['meal', 'study', 'work', 'todo', 'exercise', 'lif
 
 /** 난이도별 기본 보상 */
 export const DIFFICULTIES = {
-  easy:   { key: 'easy',   label: '쉬움',   stars: 1, xp: 10, gold: [2, 5],   drop: 0.08, heal: 0.10 },
-  normal: { key: 'normal', label: '보통',   stars: 2, xp: 20, gold: [5, 10],  drop: 0.12, heal: 0.15 },
-  hard:   { key: 'hard',   label: '어려움', stars: 3, xp: 35, gold: [10, 18], drop: 0.18, heal: 0.25 },
+  easy:   { key: 'easy',   label: '쉬움',   stars: 1, xp: 1100, gold: [2, 5],   drop: 0.08, heal: 0.10 },
+  normal: { key: 'normal', label: '보통',   stars: 2, xp: 2200, gold: [5, 10],  drop: 0.12, heal: 0.15 },
+  hard:   { key: 'hard',   label: '어려움', stars: 3, xp: 3800, gold: [10, 18], drop: 0.18, heal: 0.25 },
 };
 /** 일정 완료 장비 상자 확률: 난이도 확률 + 행운·드롭률 보너스의 절반, 최대 30% */
 /**
  * 오늘의 집중: 하루에 처음 끝낸 perDay 개는 경험치를 크게 더 준다 (할 일이 가장 빠른 성장 방법이 되도록).
  * 하루 횟수가 정해져 있어 할 일을 수십 개 만들어 체크해도 더 받지 못한다.
  */
-export const FOCUS = { perDay: 5, base: 50, perLevel: 2, cap: 110 };
+export const FOCUS = { perDay: 5, base: 5000, perLevel: 200, cap: 11000 };
 export const focusXp = (level) => Math.min(FOCUS.cap, FOCUS.base + FOCUS.perLevel * Math.max(1, level));
 export const QUEST_DROP = { bonusMul: 0.5, cap: 0.3 };
 export const questDropChance = (difficulty, dropBonus = 0) => {
@@ -57,12 +57,12 @@ export const SLOT_ORDER = ['weapon', 'helmet', 'armor', 'cape'];
 /**
  * 떠돌이 장비 상인: 무작위 장비 5개를 골드로. 낮 12시 · 밤 12시에 새 물건으로 바뀌고, 광고를 보면 바로 바뀐다 (하루 10번).
  * 희귀까지는 흔하고, 영웅은 희귀의 1/20, 전설은 영웅의 1/20. 천장(PITY)은 쓰지 않는다.
- * priceMul: 경매장 시세의 몇 배에 파는지
+ * priceMul: 경매장 시세의 몇 배에 파는지 (희귀 하나 = 광고까지 다 본 하루 골드의 2~3배, 등급마다 약 6~8배 차이)
  */
 export const GEAR_SHOP = {
   size: 5, hours: 12, rerolls: 10,
   weights: { common: 38.95, uncommon: 36, rare: 23.8, epic: 1.19, legendary: 0.06 },
-  priceMul: { common: 1.5, uncommon: 2, rare: 4, epic: 8, legendary: 12 },
+  priceMul: { common: 4, uncommon: 12, rare: 48, epic: 80, legendary: 150 },
 };
 /** 레벨업 상자 (5레벨마다) · 레이드 덤 장비 */
 export const GOLD_CHEST_WEIGHTS = { common: 45, uncommon: 40, rare: 13, epic: 1.8, legendary: 0.2 };
@@ -160,9 +160,11 @@ export const DEFAULT_SETTINGS = {
   reduceFx: false,          // 흔들림 · 번쩍임 · 순간 멈춤 줄이기
 };
 
+/** 경험치 숫자 크기: 예전의 100배 (몬스터 한 마리마다 오르는 것이 보이게). 예전 저장은 engine.js scaleXp 가 옮긴다 */
+export const XP_SCALE = 100;
 /** 레벨 n → n+1에 필요한 경험치 */
 export function xpToNext(level) {
-  return 60 + (level - 1) * 40;
+  return (60 + (level - 1) * 40) * XP_SCALE;
 }
 
 /* ── 던전 · 레이드 · 랭킹 ─────────────────────────────── */

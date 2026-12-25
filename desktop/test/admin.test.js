@@ -66,7 +66,7 @@ test('관리자가 아니면 편집 동작은 모두 거절', () => {
 
 test('용사: 이름 · 레벨 · 경험치 · 골드를 그대로 정한다 (레벨 보상 없이, 다음 레벨부터 보상)', () => {
   const s = admin();
-  const r = act(s, 'admin/hero', { name: '  테스터  ', level: 60, xp: 99999, gold: 1234567 });
+  const r = act(s, 'admin/hero', { name: '  테스터  ', level: 60, xp: 9999999, gold: 1234567 });
   const h = r.state.hero;
   assert.equal(r.state.profile.name, '테스터');
   assert.equal(h.level, 60);

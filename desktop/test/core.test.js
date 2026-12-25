@@ -231,7 +231,7 @@ test('레벨업·레벨다운', () => {
   removeXp(hero, 10);
   assert.equal(hero.level, 2);
   assert.equal(hero.xp, xpToNext(2) - 5);
-  removeXp(hero, 10000);
+  removeXp(hero, 1e6);
   assert.equal(hero.level, 1);
   assert.equal(hero.xp, 0);
 });

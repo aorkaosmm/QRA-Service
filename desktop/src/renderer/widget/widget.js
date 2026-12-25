@@ -290,7 +290,7 @@ async function main() {
     look = null;
     $('hero-lv').textContent = st.level;
     $('xp-fill').style.width = `${Math.min(100, (st.xp / st.xpNext) * 100)}%`;
-    $('xp-text').textContent = `${st.xp} / ${st.xpNext} EXP`;
+    $('xp-text').textContent = `${st.xp.toLocaleString('ko-KR')} / ${st.xpNext.toLocaleString('ko-KR')} EXP`;
     rollNumber($('gold'), s.hero.gold);
     // 달력조각 (누르면 일정 › 꾸미기)
     let pieces = document.getElementById('pieces-wrap');
@@ -518,7 +518,7 @@ async function main() {
         case 'reward': {
           const anchor = ev.source === 'daily' || ev.source === 'task' ? anchorEl() : null;
           const chk = anchor ? anchor.querySelector('.chk') : $('xp-fill');
-          if (ev.xp) floatText(chk, `+${ev.xp} EXP`, { cls: 'xp-text' });
+          if (ev.xp) floatText(chk, `+${ev.xp.toLocaleString('ko-KR')} EXP`, { cls: 'xp-text' });
           if (ev.gold) floatText(chk, `+${ev.gold} G`, { cls: 'gold-text', dx: 54, delay: 120 });
           if (ev.xp || ev.gold) {
             sfx('check');
@@ -526,7 +526,7 @@ async function main() {
             void $('gold-wrap').offsetWidth;
             $('gold-wrap').classList.add('pulse');
           }
-          if (ev.focus) toast(`${uiIcon('sword', 1)} 오늘의 집중 ${ev.focus.n}/${ev.focus.of} · 경험치 +${ev.focus.xp}`, { life: 1800 });
+          if (ev.focus) toast(`${uiIcon('sword', 1)} 오늘의 집중 ${ev.focus.n}/${ev.focus.of} · 경험치 +${ev.focus.xp.toLocaleString('ko-KR')}`, { life: 1800 });
           if (ev.streak >= 3) toast(`${uiIcon('flame', 1)} ${ev.streak}일 연속 달성! 보너스 경험치`, { life: 1800 });
           if (ev.source === 'perfect') toast(`${uiIcon('crown', 1)} 퍼펙트 데이! 오늘의 일일임무를 모두 끝냈어요${ev.pieces ? ` · ${uiIcon('piece', 1)} 달력조각 +${ev.pieces}` : ''}`, { kind: 'level', life: 3600 });
           if (ev.pieces) pulse('pieces-wrap');
@@ -539,7 +539,7 @@ async function main() {
         }
         case 'revert': {
           const anchor = anchorEl();
-          floatText(anchor ? anchor.querySelector('.chk') : null, `-${ev.xp} EXP`, { cls: '' });
+          floatText(anchor ? anchor.querySelector('.chk') : null, `-${ev.xp.toLocaleString('ko-KR')} EXP`, { cls: '' });
           sfx('uncheck');
           break;
         }

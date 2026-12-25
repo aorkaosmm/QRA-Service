@@ -209,6 +209,14 @@ DRAW.boom = (e, fx, g) => {
  * 원거리 기본 공격 한 발. atk = heroStats().attack, o = { x, y, dir, color(광원색) }
  * 다 날아가면(사거리 × 1.3) 사라진다. 밀쳐내기 없음
  */
+/** 원거리 평타가 나가는 자리 (쏘는 자세 atk1): 총구 · 활에 메긴 화살촉 · 지팡이 끝 */
+export const SHOT_FROM = { bullet: [12, 5], arrow: [15, 5], magic: [13, 3] };
+/** 쏘는 자리. 적이 총구보다 가까이 붙어 있으면 적 앞에서 (gap = 적까지 거리) */
+export function shotFrom(proj, x, y, dir, gap = Infinity) {
+  const [o, up] = SHOT_FROM[proj] || SHOT_FROM.arrow;
+  return { x: x + dir * Math.max(3, Math.min(o, gap)), y: y + up };
+}
+
 export function makeShot(atk, o) {
   // 목표 높이(ty)가 있으면 그 거리에서 목표 높이에 닿도록 조금씩 내려간다
   const dist = o.tx !== undefined ? Math.max(4, Math.abs(o.tx - o.x)) : atk.range;
@@ -311,7 +319,7 @@ CAST.legend = (fx, w) => {
   const stub = skillWeaponStub(a);
   const x1 = fx.boss ? tx : inside(w, along(fx, tx, 16, fx.reach));
   ent(fx, 'lg', a.lg || '', 0, {
-    x0: fx.x, x1, S: a.scale || 1, vol: a.vol || 1, T: a.seq.T, seq: a.seq, hi: 0, b: w.bounds(), pil: [],
+    x0: fx.x, x1, S: a.scale || 1, vol: a.vol || 1, T: a.seq.T, seq: a.seq, hi: 0, b: w.bounds(), pil: [], tip: a.tip || null,
     art: stub ? itemArt(stub) : null, artKey: stub ? itemArtKey(stub) : '', cat: stub ? stub.weaponType : 'sword',
   });
 };
@@ -597,8 +605,8 @@ const LG_DRAW = {
   },
   shoth(e, fx, g, q, t) {
     const o = lgHero(e, fx, q[2]);
-    const x0 = o.x + o.face * 5;
-    const y0 = o.y + 9;
+    const x0 = o.x + o.face * (e.tip ? e.tip[0] : 5);
+    const y0 = o.y + (e.tip ? e.tip[1] : 9);
     const x1 = lgX(e, fx, q[4], q[5]);
     const y1 = q[6] * e.S;
     const u = (t - q[2]) / (q[3] - q[2]);
@@ -678,10 +686,12 @@ const LG_DRAW = {
     const u = clamp((t - q[2]) / (q[3] - q[2]), 0, 1);
     const x = lerp(lgX(e, fx, q[4], q[5]), lgX(e, fx, q[6], q[7]), u);
     const n = Math.ceil(1.5 * e.S);
-    for (let k = -n; k <= n; k++) g.line(p.x + p.face * 5, p.y + 9, x + k, 0, k ? fx.c : '#ffffff', a * (k ? 0.55 : 1));
+    const hx = p.x + p.face * (e.tip ? e.tip[0] : 5);
+    const hy = p.y + (e.tip ? e.tip[1] : 9);
+    for (let k = -n; k <= n; k++) g.line(hx, hy, x + k, 0, k ? fx.c : '#ffffff', a * (k ? 0.55 : 1));
     g.disc(x, 1, 3 * e.S, fx.c2, a);
     g.glow(x, 2, 13 * e.S, fx.c, a);
-    g.glow(p.x + p.face * 5, p.y + 9, 7 * e.S, fx.c2, 0.8 * a);
+    g.glow(hx, hy, 7 * e.S, fx.c2, 0.8 * a);
   },
   breath(e, fx, g, q, t, p, a) {
     const x0 = p.x + fx.dir * 14 * e.S;
@@ -751,8 +761,8 @@ const LG_DRAW = {
   },
   /* 손에서 곧게 뻗는 굵은 광선 */
   laser(e, fx, g, q, t, p, a) {
-    const x0 = p.x + p.face * 6;
-    const y0 = p.y + 9;
+    const x0 = p.x + p.face * (e.tip ? e.tip[0] : 6);
+    const y0 = p.y + (e.tip ? e.tip[1] : 9);
     const x1 = lerp(x0, lgX(e, fx, q[4], q[5]), clamp((t - q[2]) / 0.08, 0, 1));
     const y1 = q[6] * e.S;
     const n = Math.ceil(2 * e.S);

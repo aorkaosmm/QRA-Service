@@ -3,7 +3,7 @@
 //
 // 줄의 뜻은 legend-moves.js 와 같다. 자리 (u, o, y): u = 시전한 자리 0 → 목표 1, o = 앞으로 몇 도트, y = 높이
 
-import { S, buildSeq, fin, hits, rain, ride, shot, trail, wpnRain } from './legend-moves.js';
+import { S, WEAPON_TIP, buildSeq, fin, hits, rain, ride, shot, trail, wpnRain } from './legend-moves.js';
 
 /* ── 자주 쓰는 줄 (자리는 모두 목표 기준) ── */
 /** 날아가는 그림: 'wolf:run0,run1' = 그림 이름 : 번갈아 그릴 장면 */
@@ -541,7 +541,10 @@ const flipRow = (q) => {
   return r;
 };
 
-function stillPhase(p0, melee, keepClone) {
+/** 총구 · 화살촉에서 나가는 것 */
+const FROM_TIP = new Set(['shot', 'bigarrow', 'meteor']);
+
+function stillPhase(p0, melee, keepClone, tip = null) {
   let p = p0;
   // 적 너머에서 쏘던 것은 앞뒤를 뒤집어 용사 쪽에서
   if (p.m[0][1] === 1 && p.m[0][2] >= 18) {
@@ -569,16 +572,21 @@ function stillPhase(p0, melee, keepClone) {
       continue;
     }
     if (q[0] === 'laser') q[5] = Math.abs(q[5]);
+    if (tip && q[0] === 'orbh') { q[4] = tip[0]; q[5] = WEAPON_TIP.gun[1]; } // 모으는 빛도 총구 · 화살촉에
     const e = TWO[q[0]];
     if (e) {
       const hand = mine(H) || (!melee && !summoned && H[2] >= 8);
-      if (hand && q[4] === H[0] && near(H, q[5], q[6])) move(q, 4, H);
+      if (hand && q[4] === H[0] && near(H, q[5], q[6])) {
+        move(q, 4, H);
+        if (tip && FROM_TIP.has(q[0])) [q[5], q[6]] = tip;
+      }
       if (mine(E) && q[e] === E[0] && near(E, q[e + 1], q[e + 2]) && Math.abs(q[e + 1] - E[1]) <= 8) move(q, e, E);
     } else if (ONE.has(q[0]) && mine(H) && q[4] === H[0] && Math.abs(q[5] - H[1]) <= (q[0] === 'muzzle' ? 14 : 6)) {
       const y = q[6];
       q[4] = 0;
       q[5] = q[0] === 'muzzle' ? Math.min(12, Math.max(5, Math.abs(q[5] - H[1]))) : 0;
-      if (q[0] === 'muzzle' || q[0] === 'portal') q[6] = Math.min(24, Math.max(4, y - H[2]));
+      if (tip && q[0] === 'muzzle') [q[5], q[6]] = tip;
+      else if (q[0] === 'muzzle' || q[0] === 'portal') q[6] = Math.min(24, Math.max(4, y - H[2]));
     }
     d.push(q);
   }
@@ -604,9 +612,13 @@ export function jobMoveOf(id, tier, weapon) {
   const d = JOB_MOVES[id];
   if (!d) return null;
   const melee = weapon === 'sword';
-  if (!SEQS.has(id)) SEQS.set(id, buildSeq({ T: 0, m: [], d: [] }, stillPhase(d.b, melee, CLONES.has(id)), stillPhase(d.c, melee, CLONES.has(id))));
   const z = JOB_SIZE[tier];
-  return { mech: 'legend', still: true, lg: `job-${id}`, scale: z.scale, vol: z.vol, reach: d.reach || (melee ? z.melee : z.reach), seq: SEQS.get(id), look: d.look, fx: d.fx[0], heal: d.heal || 0, pil: PILLAR.has(d.look) };
+  const at = WEAPON_TIP[weapon] || null;
+  if (!SEQS.has(id)) {
+    const tip = at && at.map((v) => v / z.scale); // 동작표의 자리는 그릴 때 크기만큼 커진다
+    SEQS.set(id, buildSeq({ T: 0, m: [], d: [] }, stillPhase(d.b, melee, CLONES.has(id), tip), stillPhase(d.c, melee, CLONES.has(id), tip)));
+  }
+  return { mech: 'legend', still: true, tip: at, lg: `job-${id}`, scale: z.scale, vol: z.vol, reach: d.reach || (melee ? z.melee : z.reach), seq: SEQS.get(id), look: d.look, fx: d.fx[0], heal: d.heal || 0, pil: PILLAR.has(d.look) };
 }
 /** 설명: 움직임 + 피해 + 마지막 효과 */
 export function jobMoveDesc(id, pct) {

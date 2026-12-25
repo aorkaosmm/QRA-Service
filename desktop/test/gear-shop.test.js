@@ -74,3 +74,15 @@ test('모험 기록 초기화: 산 패스는 남고, 안 샀으면 새로 시작
   assert.equal(r.pass.bought, true);
   assert.deepEqual(r.pass.tokens, s.pass.tokens);
 });
+
+test('장비 상인 가격: 첫날 버는 골드(광고 7번 포함)로는 희귀를 못 사고, 등급마다 차이가 크다', () => {
+  const avg = {};
+  for (let i = 0; i < 40; i++) {
+    let s = createInitialState(NOW, { seed: `pr${i}` });
+    s = applyAction(s, { type: 'gearShop/reroll', payload: {} }, { now: NOW }).state;
+    for (const g of s.gearShop.items) (avg[g.item.rarity] ||= []).push(g.price);
+  }
+  const m = (k) => avg[k].reduce((a, b) => a + b, 0) / avg[k].length;
+  assert.ok(Math.min(...avg.rare) > 2300, `희귀 최저 ${Math.min(...avg.rare)}`);
+  assert.ok(m('uncommon') > m('common') * 4 && m('rare') > m('uncommon') * 6);
+});

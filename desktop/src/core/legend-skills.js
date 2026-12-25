@@ -8,7 +8,7 @@
 //   d 그림     [종류, 그림 이름, t0, t1, ...] (skillfx.js 의 LG_DRAW)
 //   h 피해     [터지는 모양(theme = 무기 테마), '', t, u, o, 반지름, 몫]. 몫의 합 = 1
 
-import { APPROACH, ATTACK, FINISH, buildSeq } from './legend-moves.js';
+import { APPROACH, ATTACK, FINISH, WEAPON_TIP, buildSeq } from './legend-moves.js';
 import { UNIQUES, SETS, RAID_SETS, BASES, uniqueById, setById, WEAPON_CATS } from './item-db.js';
 import { JOBS } from './jobs.js';
 import { hashString } from './rng.js';
@@ -92,7 +92,7 @@ export function legendAutoByKey(key) {
   const lv = Math.max(1, Math.min(200, Number(l) || d.lv));
   const th = LEGEND_THEMES[d.theme];
   return {
-    job: `lg:${id}:${lv}`, legend: id, tier: 4, name: d.name, mech: 'legend', lg: d.mech, label: '고유 스킬', color: d.color, color2: d.color2,
+    job: `lg:${id}:${lv}`, legend: id, tier: 4, name: d.name, mech: 'legend', tip: WEAPON_TIP[d.cat] || null, lg: d.mech, label: '고유 스킬', color: d.color, color2: d.color2,
     cd: LEGEND_CD, mult: multAt(lv), reach: LEGEND_REACH, scale: legendScale(lv), vol: legendVolume(lv),
     seq: seqOf(d), look: th.look, fx: th.fx, heal: th.heal || 0,
   };

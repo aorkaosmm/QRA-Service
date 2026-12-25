@@ -240,6 +240,8 @@ final class Field {
         int n = 1, level = 1, kills, target = 67200, coin = 1, coinCap = 60;
         /** 장비 성장 점수가 모자라 보스가 잠겨 있나 */
         boolean locked;
+        /** 한 마리 처치 경험치 (소수) */
+        double xp;
         String name = "";
         MonDef[] monsters = new MonDef[0];
         MonDef boss;
@@ -257,6 +259,7 @@ final class Field {
             st.target = Math.max(1, o.optInt("target", st.target));
             st.locked = o.optBoolean("locked", false);
             st.coin = Math.max(1, o.optInt("coin", 1));
+            st.xp = Math.max(0, o.optDouble("xp", 0));
             st.coinCap = Math.max(0, o.optInt("coinCap", st.coinCap));
             JSONArray ms = o.optJSONArray("monsters");
             List<MonDef> list = new ArrayList<>();
@@ -1098,6 +1101,8 @@ final class Field {
         }
     }
 
+    private double xpFloat, xpFloatAt = -9;
+
     private void killSlime(Slime s) {
         s.dead = true;
         s.deadT = 0;
@@ -1146,6 +1151,14 @@ final class Field {
         }
         rKills += 1;
         rFieldKills += 1;
+        // 처치 경험치 숫자: 1이 안 되는 몫은 모아서, 한꺼번에 잡으면 합쳐서
+        if (stage != null) xpFloat += stage.xp;
+        if (xpFloat >= 1 && time - xpFloatAt > 0.35) {
+            int whole = (int) xpFloat;
+            addText("+" + whole + " EXP", s.x, s.y + 20, 0xff7fe3ff, 1, 22, 0.9f, 0);
+            xpFloat -= whole;
+            xpFloatAt = time;
+        }
         if ("king".equals(s.kind)) {
             rKings += 1;
             shake = Math.max(shake, 5);
@@ -1457,8 +1470,10 @@ final class Field {
     /** 원거리 기본 공격 한 발 (밀쳐내기 없음). boss = 보스에게 (피해는 전투 시간표가 정한다) */
     private void fireShot(Slime target, boolean boss) {
         Hero h = hero;
-        float hx = h.x + h.face * 7;
-        float hy = h.y + 11;
+        // 총구 · 화살촉에서. 적이 그보다 가까이 붙어 있으면 적 앞에서
+        float gap = !boss && target != null ? Math.abs(target.x - h.x) : Float.MAX_VALUE;
+        float hx = h.x + h.face * Math.max(3, Math.min(SkillFx.shotFwd(attack.proj), gap));
+        float hy = h.y + SkillFx.shotUp(attack.proj);
         float tx;
         float ty;
         if (boss && place != null) { Pose b = bossNow(place); tx = place.bossX + b.dx - 8; ty = 10 + b.dy; }
@@ -1469,7 +1484,7 @@ final class Field {
         s.boss = boss;
         s.fire = h.fireT > 0;
         shots.add(s);
-        if ("bullet".equals(attack.proj)) addHitFx("muzzle", hx + h.face, hy, 0xfffff3a8, 0.08f);
+        if ("bullet".equals(attack.proj)) addHitFx("muzzle", hx, hy, 0xfffff3a8, 0.08f);
     }
 
     void addHitFx(String kind, float x, float y, int color, float life) {
@@ -3620,7 +3635,7 @@ final class Field {
                 SkillFx.Attack aa = attackFor(a.wt);
                 if (!aa.melee()) {
                     Pose b = bossNow(p);
-                    SkillFx.Shot shot = SkillFx.makeShot(aa, a.x + 7, 11, 1, p.bossX + b.dx - 8, 10 + b.dy, projColor(aa.proj), 0);
+                    SkillFx.Shot shot = SkillFx.makeShot(aa, a.x + SkillFx.shotFwd(aa.proj), SkillFx.shotUp(aa.proj), 1, p.bossX + b.dx - 8, 10 + b.dy, projColor(aa.proj), 0);
                     shot.boss = true;
                     shots.add(shot);
                 }

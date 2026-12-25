@@ -8,6 +8,8 @@
 /* ── 자주 쓰는 줄 ── */
 export const S = (dt, u, o, y, ...r) => [dt, u, o, y, ...r];
 export const trail = (a, b) => ['trail', '', a, b];
+/** 스킬을 쓰는 자세(idle0)에서 총구 · 화살촉 자리: 발 가운데에서 앞으로 · 위로 몇 도트 (sprites.js 의 무기 그림과 맞춘 값) */
+export const WEAPON_TIP = { gun: [10, 5], bow: [10, 5] };
 export const shot = (look, a, b, o, y = 5) => ['shoth', look, a, b, 1, o, y];
 /** 하늘에서 떨어지는 것들 */
 export const rain = (look, t0, os, gap = 0.08) => os.map((o, i) => ['shot', look, t0 + i * gap, t0 + i * gap + 0.22, 1, o - 7, 44, 1, o, 2]);

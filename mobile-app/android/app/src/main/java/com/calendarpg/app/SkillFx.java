@@ -642,6 +642,15 @@ final class SkillFx {
      * 원거리 기본 공격 한 발 (밀쳐내기 없음). 목표 높이(ty)가 있으면 그 거리에서 목표 높이에 닿도록 조금씩 내려간다.
      * 다 날아가면(사거리 × 1.3) 사라진다. glow = 원소 빛깔 (0 이면 없음)
      */
+    /** 원거리 평타가 나가는 자리 (skillfx.js SHOT_FROM): 총구 · 활에 메긴 화살촉 · 지팡이 끝 */
+    static float shotFwd(String proj) {
+        return "bullet".equals(proj) ? 12 : "magic".equals(proj) ? 13 : 15;
+    }
+
+    static float shotUp(String proj) {
+        return "magic".equals(proj) ? 3 : 5;
+    }
+
     static Shot makeShot(Attack atk, float x, float y, int dir, float tx, float ty, int color, int glow) {
         Shot s = new Shot();
         float speed = Math.max(1, atk.speed);

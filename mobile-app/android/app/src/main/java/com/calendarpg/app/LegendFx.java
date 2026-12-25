@@ -49,6 +49,12 @@ final class LegendFx {
         boolean pil = true;
         /** 직업 스킬: 용사는 제자리, 공격만 나간다 */
         boolean still;
+        /** 총구 · 화살촉 자리 (앞으로 · 위로). 없으면 NaN = 손 */
+        float tipX = Float.NaN, tipY;
+
+        float tipX(float hand) { return Float.isNaN(tipX) ? hand : tipX; }
+        float tipY(float hand) { return Float.isNaN(tipX) ? hand : tipY; }
+
         Row[] m, d, h;
         String look = "arcane", artKey = "", fxKind = "slow";
         float fxT, fxV, fxM;
@@ -70,6 +76,8 @@ final class LegendFx {
             q.look = o.optString("look", q.look);
             q.pil = o.optBoolean("pil", true);
             q.still = o.optBoolean("still", false);
+            JSONArray tip = o.optJSONArray("tip");
+            if (tip != null && tip.length() == 2) { q.tipX = (float) tip.optDouble(0, 5); q.tipY = (float) tip.optDouble(1, 9); }
             JSONArray f = o.optJSONArray("fx");
             if (f != null) {
                 q.fxKind = f.optString(0, q.fxKind);
@@ -371,8 +379,8 @@ final class LegendFx {
             }
             case "shoth": {
                 Pos o = hero(e, fx, q.n(2));
-                float x0 = o.x + o.face * 5;
-                float y0 = o.y + 9;
+                float x0 = o.x + o.face * e.q.tipX(5);
+                float y0 = o.y + e.q.tipY(9);
                 float x1 = X(e, fx, q.n(4), q.n(5));
                 float y1 = q.n(6) * S;
                 if (span < 0.35f) g.glow(x0, y0, 6 * S, 0xfffff3a8, 0.8f * (1 - span / 0.35f));
@@ -430,8 +438,8 @@ final class LegendFx {
             case "beamh": {
                 float x = SkillFx.lerp(X(e, fx, q.n(4), q.n(5)), X(e, fx, q.n(6), q.n(7)), span);
                 int n = (int) Math.ceil(1.5f * S);
-                float hx = p.x + p.face * 5;
-                float hy = p.y + 9;
+                float hx = p.x + p.face * e.q.tipX(5);
+                float hy = p.y + e.q.tipY(9);
                 for (int k = -n; k <= n; k++) g.line(hx, hy, x + k, 0, k != 0 ? fx.c : SkillFx.WHITE, a * (k != 0 ? 0.55f : 1));
                 g.disc(x, 1, 3 * S, fx.c2, a);
                 g.glow(x, 2, 13 * S, fx.c, a);
@@ -487,8 +495,8 @@ final class LegendFx {
                 break;
             }
             case "laser": {
-                float x0 = p.x + p.face * 6;
-                float y0 = p.y + 9;
+                float x0 = p.x + p.face * e.q.tipX(6);
+                float y0 = p.y + e.q.tipY(9);
                 float x1 = SkillFx.lerp(x0, X(e, fx, q.n(4), q.n(5)), SkillFx.clamp((t - q.n(2)) / 0.08f, 0, 1));
                 float y1 = q.n(6) * S;
                 int n = (int) Math.ceil(2 * S);

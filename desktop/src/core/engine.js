@@ -6,7 +6,7 @@ import { SHARD_MERGE, bandByN, cleanShards, craftCost, emptyShards, nextShard } 
 import {
   SAVE_VERSION, CATEGORIES, DIFFICULTIES, RARITIES, SLOTS, BATTLE,
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
-  GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
+  GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext, XP_SCALE,
   GEM_DROP_RATE,
   GEAR_SHOP, questDropChance, FOCUS, focusXp, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA, adExtraScale, guildAdTier,
 } from './constants.js';
@@ -20,12 +20,12 @@ import {
   SOCKET_MAX, socketsOf, socketCost, socketClearCost, cantAddSocket, RUNES, RUNE_IDS, runeUpgradeCost, nextRune,
   stageRuneMax, RUNE_DROP_CHANCE, rollRune, GEM_TIERS, gemName, emptyGemStones, matchRuneword,
 } from './sockets.js';
-import { FIELD_TUNING, FIELD_MAX_STAGE, ELITE_WORTH, fieldStage, xpPerKill } from './field-stages.js';
+import { FIELD_TUNING, FIELD_MAX_STAGE, fieldStage, xpPerKill } from './field-stages.js';
 import { killsPerMinuteByDamage } from './idle-hunt.js';
 import {
   JOBS, JOB_LEVELS, JOB_RESET_GOLD, WEAPON_LABELS, WEAPON_TYPES, currentJob, classWeapon, jobCost, jobSkill, jobPathName,
 } from './jobs.js';
-import { heroStats, addXp, removeXp, combatPower, powerBand, fieldBossLocked } from './progression.js';
+import { heroStats, addXp, removeXp, combatPower, powerBand, fieldBossLocked, waitingXp } from './progression.js';
 import {
   fieldBossWindow, fieldBossRoom, simulateFieldBoss, raidBoss, simulateRaid, raidWeights,
   dayDungeonFor, dungeonGems, randomGems,
@@ -85,6 +85,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
   const starter = makeItem({ slot: 'weapon', rarity: 'common', name: '견습 용사의 목검', level: 1, atk: 2, source: 'starter', now });
   return {
     version: SAVE_VERSION,
+    xpScale: XP_SCALE,
     profile: { id: newId('u_'), name: '용사', seed: seed || newId('seed_'), createdAt: now },
     hero: {
       level: 1, xp: 0, gold: 30, maxLevelReached: 1,
@@ -181,6 +182,22 @@ const SOCIAL_SOON = '다른 용사와 함께하는 기능(길드 · 파티 · �
 export const TEST_PERIOD = false;
 export const TEST_GRANT = { level: 99, gold: 999999999, gems: 999999, pieces: 999999, raidTickets: 99 };
 
+/** 경험치 숫자를 100배로 키우기 전 저장: 레벨 · 진행률이 그대로이게 옮긴다 (체크를 풀 때 돌려놓을 경험치 기록도) */
+function scaleXp(raw) {
+  const s = structuredClone(raw);
+  const up = (o, k) => { if (o && Number(o[k]) > 0) o[k] = Math.round(Number(o[k]) * XP_SCALE); };
+  up(s.hero, 'xp');
+  up(s.adx && s.adx.idle, 'xp');
+  if (s.field) s.field.xpAcc = 0;
+  for (const [list, key] of [[s.dailies, 'history'], [s.tasks, 'completions']]) {
+    for (const q of Array.isArray(list) ? list : []) {
+      for (const rec of Object.values((q && q[key]) || {})) if (rec && rec.reward) { up(rec.reward, 'xp'); up(rec.reward, 'focus'); }
+    }
+  }
+  s.xpScale = XP_SCALE;
+  return s;
+}
+
 /** 테스트 지급을 받은 저장인가: 출시 표시가 없거나, 표시가 있어도 옛 테스트 앱으로 다시 열어 재화가 가득 채워진 것 */
 function isTestSave(raw) {
   if (!raw.meta || raw.meta.launch !== LAUNCH) return true;
@@ -209,6 +226,7 @@ export function migrate(raw, now = Date.now()) {
   if (!raw || typeof raw !== 'object' || !raw.hero || !raw.profile) {
     throw new ActionError('CalendaRPG 저장 데이터 형식이 아니에요.');
   }
+  if (raw.xpScale !== XP_SCALE) raw = scaleXp(raw);
   if (isTestSave(raw)) raw = launchReset(raw, now);
   const base = createInitialState(now, { seed: raw.profile.seed });
   const arr = (v, fallback) => (Array.isArray(v) ? v : fallback);
@@ -1910,7 +1928,7 @@ function checkPerfectDay(s, c, day) {
   // 퍼펙트 데이에는 장비 상자가 없다 (경험치 · 골드 · 체력 · 달력조각만)
   s.perfectDays[day] = { at: c.now };
   pushLog(s, c.now, { kind: 'perfect', text: `퍼펙트 데이! 일일임무를 모두 완료했어요 (달력조각 +${PERFECT_DAY_PIECES})` });
-  grant(s, c, { xp: 30, gold: 20, heal: 1, pieces: PERFECT_DAY_PIECES, source: 'perfect', title: '퍼펙트 데이 보너스' });
+  grant(s, c, { xp: 3300, gold: 20, heal: 1, pieces: PERFECT_DAY_PIECES, source: 'perfect', title: '퍼펙트 데이 보너스' });
 }
 
 /** 가방에 넣는다. 가방이 가득 차면 자동 판매하고 판매 금액을 돌려준다 */
@@ -2043,8 +2061,6 @@ export const ACCRUE_MAX_MIN = 30 * 24 * 60;
 export const FIELD_BOSS_AUTO_MIN = 5;
 /** 자동 처치는 계산한 시간보다 넉넉하게: 화면에 보이는 보스전이 먼저 끝나도록 */
 const BOSS_AUTO_SLACK = 1.5;
-/** 단계 보스가 기다리는 동안(처치 목표를 채운 뒤) 처치 경험치 배율 */
-export const WAITING_XP = 0.1;
 /** 처치 한 마리 동전 수 (화면 필드의 평균: 1~2닢 + 가끔 왕 · 금빛) */
 export const COINS_PER_KILL = 1.5;
 
@@ -2108,8 +2124,7 @@ function creditFieldKills(s, c, k, acc) {
   acc.kills += k;
   // 처치 목표를 넘긴 몫(단계 보스가 기다리는 동안)은 경험치를 10%만, 다음 단계 권장 레벨에 닿으면 0:
   // 장비를 키우지 않고 낮은 단계에 머물며 레벨만 올리는 것을 막는다
-  const capLv = st.n < FIELD_MAX_STAGE ? fieldStage(st.n + 1).level : st.level + 20;
-  const waitXp = s.hero.level < capLv ? WAITING_XP : 0;
+  const waitXp = waitingXp(s, st);
   const over = Math.max(0, f.kills + k - st.target) - Math.max(0, f.kills - st.target);
   f.kills = Math.min(st.target, f.kills + k);
   const totalBefore = f.total || 0;
@@ -2409,7 +2424,7 @@ function grantRaidChest(s, c, tier, salt = '', noXp = false) {
   const gold = Math.round(150 * tier * rng.range(0.8, 1.2));
   const colors = [rng.pick(GEM_ORDER), rng.pick(GEM_ORDER)];
   const gems = randomGems(rng, Math.max(1, Math.round((3 + 2 * tier) * 2 * GEM_DROP_RATE)), colors);
-  const xp = noXp ? 0 : 30 * tier;
+  const xp = noXp ? 0 : 3300 * tier;
   for (const it of items) addItem(s, c, it);
   addGems(s, gems);
   // 룬: 40% + 단계마다 5% (사냥터 최고 단계보다 한 단계 높은 룬까지)

@@ -52,7 +52,7 @@ function rewardPreview(ctx, difficulty) {
   const d = DIFFICULTIES[difficulty] || DIFFICULTIES.normal;
   const st = heroStats(ctx.state);
   const drop = Math.round(questDropChance(difficulty, st.dropBonus) * 100);
-  return `예상 보상 · <b>${d.xp} EXP</b> · <b>${d.gold[0]}~${d.gold[1]}G</b> · 장비 드롭 <b>${drop}%</b>`;
+  return `예상 보상 · <b>${d.xp.toLocaleString('ko-KR')} EXP</b> · <b>${d.gold[0]}~${d.gold[1]}G</b> · 장비 드롭 <b>${drop}%</b>`;
 }
 
 const catOptions = () => CATEGORY_ORDER.map((k) => ({ v: k, html: `${catIcon(k, 1)} ${CATEGORIES[k].label}` }));

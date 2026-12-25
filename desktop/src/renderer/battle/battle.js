@@ -1,7 +1,7 @@
 // 작업표시줄 전투: 용사가 작업표시줄 위를 걸으며 슬라임과 싸운다.
 // 피격 시 뒤로 튕겨 나가고(넉백) 머리 위로 데미지 숫자가 떠오른다. 임무 보상은 하늘에서 상자로 떨어진다.
 import { resolveApi } from '../shared/api.js';
-import { heroStats, fieldBossLocked } from '../../core/progression.js';
+import { heroStats, fieldBossLocked, killXp } from '../../core/progression.js';
 import { BATTLE, GEMS, STAGE_AURAS } from '../../core/constants.js';
 import { dayKey } from '../../core/dates.js';
 import {
@@ -606,8 +606,6 @@ function heroStrike() {
   if (hit) sfx('hit');
 }
 
-/** 손 위치 (투사체 · 스킬이 나가는 곳) */
-const handOf = (h) => ({ x: h.x + h.face * 7, y: h.y + 11 });
 /** 이동 속도 (이동 속도 옵션) */
 const heroSpeed = () => HERO_SPEED * (1 + (game.stats.move || 0));
 /** 기본 공격 간격 (공격 속도 옵션) */
@@ -619,7 +617,7 @@ const shotGlow = () => elemGlow(game.stats);
 function fireShot(target, boss = false) {
   const h = game.hero;
   const atk = game.stats.attack;
-  const hd = handOf(h);
+  const hd = FX.shotFrom(atk.proj, h.x, h.y, h.face, !boss && target ? Math.abs(target.x - h.x) : Infinity);
   const bn = boss ? bossNow(game.place) : null;
   const tx = boss ? bn.x - 8 : target ? target.x : hd.x + h.face * atk.range;
   const ty = boss ? 10 + bn.dy : target ? target.y + 5 * target.size : hd.y;
@@ -628,7 +626,7 @@ function fireShot(target, boss = false) {
   shot.boss = boss;
   shot.fire = (h.fireT || 0) > 0;
   game.shots.push(shot);
-  if (atk.proj === 'bullet') game.hitFx.push({ kind: 'muzzle', x: hd.x + h.face, y: hd.y, color: '#fff3a8', t: 0, life: 0.08 });
+  if (atk.proj === 'bullet') game.hitFx.push({ kind: 'muzzle', x: hd.x, y: hd.y, color: '#fff3a8', t: 0, life: 0.08 });
   sfx('hit');
 }
 
@@ -726,6 +724,13 @@ function killSlime(s) {
   game.kills += 1;
   game.pending.kills += 1;
   game.pending.fieldKills += 1;
+  // 처치 경험치 숫자: 1이 안 되는 몫은 모아서, 한꺼번에 잡으면 합쳐서
+  game.xpFloat = (game.xpFloat || 0) + (game.killXp || 0);
+  if (game.xpFloat >= 1 && game.time - (game.xpFloatAt ?? -9) > 0.35) {
+    addText(`+${Math.floor(game.xpFloat)} EXP`, s.x, s.y + 20, '#7fe3ff', 1, { life: 0.9 });
+    game.xpFloat -= Math.floor(game.xpFloat);
+    game.xpFloatAt = game.time;
+  }
   if (s.kind === 'king') {
     game.pending.kings += 1;
     game.shake = Math.max(game.shake, 5);
@@ -2723,6 +2728,7 @@ function applyState(s) {
   const prog = fieldProgress(s);
   // 장비 성장 점수가 모자라면 처치 수를 채워도 단계 보스가 나오지 않는다 (엔진 · 안드로이드 필드와 같은 규칙)
   game.bossLocked = fieldBossLocked(s);
+  game.killXp = killXp(s);
   if (!game.stage || prog.stage.n !== game.stageN) {
     const changed = Boolean(game.stage);
     game.stage = prog.stage;
@@ -3417,7 +3423,7 @@ function bossStep(dt) {
       const aa = attackOf(a.wt);
       if (aa.kind !== 'melee') {
         const b = bossNow(p);
-        const shot = FX.makeShot(aa, { x: a.x + 7, y: 11, dir: 1, tx: b.x - 8, ty: 10 + b.dy, color: PROJ_COLORS[aa.proj] || '#ffffff' });
+        const shot = FX.makeShot(aa, { ...FX.shotFrom(aa.proj, a.x, 0, 1), dir: 1, tx: b.x - 8, ty: 10 + b.dy, color: PROJ_COLORS[aa.proj] || '#ffffff' });
         shot.boss = true;
         game.shots.push(shot);
       }

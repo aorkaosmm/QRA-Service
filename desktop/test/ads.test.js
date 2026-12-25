@@ -38,6 +38,7 @@ test('밤사이 사냥 보상 +50%: 4시간 넘게 비운 뒤 한 번, 경험치
   s = act(s, 'ad/reward', {}, NOW + 9 * HOUR).state;
   const it = s.adx.idle;
   assert.ok(it && it.min >= AD_EXTRA.idle.minMin && it.xp > 0);
+  s.hero.xp = 0; // 레벨업 골드가 섞이지 않게
   const gold0 = s.hero.gold;
   const r = act(s, 'ad/idle', {}, NOW + 9 * HOUR);
   assert.equal(r.state.hero.gold, gold0 + Math.round(it.coins * AD_EXTRA.idle.mult * (s.hero.level < AD_EXTRA.earlyLv ? AD_EXTRA.earlyScale : 1)));

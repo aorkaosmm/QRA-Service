@@ -1,13 +1,13 @@
 // 레벨·경험치·능력치 계산.
 // 최종 능력치 = 레벨 기본값 + 장비(강화 · 잠재 포함) → 직업 보너스 · 퍼센트 옵션(잠재 · 장비 옵션 · 세트 · 패시브)을 곱한다.
 
-import { xpToNext, SLOT_ORDER, POWER_BANDS } from './constants.js';
+import { xpToNext, SLOT_ORDER, POWER_BANDS, AD_EXTRA, adExtraScale } from './constants.js';
 import { jobBonus, currentJob, jobSkill, classWeapon } from './jobs.js';
 import { effectiveStats, potPercents, enhOf } from './forge.js';
 import { gearMods, activeSets, weaponTypeOf, itemScore } from './items.js';
 import { jobKit, attackOf, tunedAutos, fightKit, legendSkillOf } from './skills.js';
 import { sumMods, capped } from './mods.js';
-import { fieldStage } from './field-stages.js';
+import { FIELD_MAX_STAGE, fieldStage, xpPerKill } from './field-stages.js';
 
 export function equippedItems(state) {
   const byId = new Map(state.inventory.map((it) => [it.id, it]));
@@ -174,4 +174,20 @@ export function bandProgress(cp) {
   const lo = POWER_BANDS[b - 1];
   const hi = POWER_BANDS[b];
   return { band: b, next: hi, ratio: Math.max(0, Math.min(1, (cp - lo) / (hi - lo))) };
+}
+
+/** 단계 보스가 기다리는 동안(처치 목표를 채운 뒤) 처치 경험치 배율 */
+export const WAITING_XP = 0.1;
+/** 지금 한 마리를 잡으면 오르는 경험치 (필드에 뜨는 숫자): 보스가 기다리면 10%, 다음 사냥터 권장 레벨부터 0, 부스터 */
+export function killXp(s, now = Date.now()) {
+  const f = s.field;
+  const st = fieldStage(f.stage);
+  const wait = f.kills >= st.target ? waitingXp(s, st) : 1;
+  const boost = now < ((s.adx && s.adx.boostUntil) || 0) ? 1 + AD_EXTRA.boost.xp * adExtraScale(s.hero.level) : 1;
+  return Math.round(xpPerKill(st) * wait * boost * 1000) / 1000;
+}
+/** 단계 보스가 기다리는 동안의 경험치 비율 */
+export function waitingXp(s, st) {
+  const capLv = st.n < FIELD_MAX_STAGE ? fieldStage(st.n + 1).level : st.level + 20;
+  return s.hero.level < capLv ? WAITING_XP : 0;
 }
