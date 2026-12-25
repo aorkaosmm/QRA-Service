@@ -284,7 +284,7 @@ test('나만의 보상: 단계마다 1개 · 하루 한 번 · 확률로 그 단
   s.hero.gold = 20000;
   const r = s.rewards.find((x) => x.tier === 'best');
   const out = act(s, 'reward/buy', { id: r.id });
-  assert.equal(out.state.hero.gold, 15000);
+  assert.equal(out.state.hero.gold, 19000); // 매우 좋음 1,000골드
   assert.equal(out.state.daily.myReward, 'best');
   const cr = out.events.find((e) => e.type === 'customReward');
   assert.ok(cr);

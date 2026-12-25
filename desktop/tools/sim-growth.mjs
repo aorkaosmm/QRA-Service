@@ -43,7 +43,7 @@ const CLASS = process.env.CLASS || CLASS_IDS[0];
 const QUIET = process.env.QUIET === '1';
 /** 나만의 보상: none · good · great · best (매일 그 단계) · auto (골드의 10% 안에서 가장 높은 단계) */
 const MYREW = process.env.MYREW || 'auto';
-const MY_COST = { good: 100, great: 1000, best: 5000 };
+const MY_COST = { good: 100, great: 500, best: 1000 };
 const myChests = { used: 0, chests: 0, gold: 0 };
 function myReward(now) {
   if (MYREW === 'none') return;
