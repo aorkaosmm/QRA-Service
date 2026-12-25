@@ -34,7 +34,7 @@ export function taskRow(ctx, t, day) {
     <button class="chk" data-act="toggle-task" data-id="${t.id}" data-day="${day}" ${future ? 'disabled title="아직 오지 않은 일정이에요"' : 'title="완료"'}>${uiIcon('check', 2)}</button>
     <div class="q-body" data-act="edit-task" data-id="${t.id}" title="눌러서 수정">
       <div class="q-title">${markText(esc(t.title))}</div>
-      <div class="q-meta">${groupTag}${catIcon(t.category, 1)}<span>${cat.label}</span>${span ? `<span>${span}</span>` : ''}${when ? `<span>${when}</span>` : ''}${repeat ? `<span>↻ ${repeat}</span>` : ''}${sharedTag}${late ? `<span class="late">${late}일 지남</span>` : ''}<span class="stars">${stars((DIFFICULTIES[t.difficulty] || DIFFICULTIES.normal).stars)}</span></div>
+      <div class="q-meta">${groupTag}${catIcon(t.category, 1)}<span>${cat.label}</span>${span ? `<span>${span}</span>` : ''}${when ? `<span>${when}</span>` : ''}${repeat ? `<span>↻ ${repeat}</span>` : ''}${t.ext ? '<span class="q-ext" title="휴대폰 캘린더에서 불러온 일정">캘린더</span>' : ''}${sharedTag}${late ? `<span class="late">${late}일 지남</span>` : ''}<span class="stars">${stars((DIFFICULTIES[t.difficulty] || DIFFICULTIES.normal).stars)}</span></div>
     </div>
     ${t.url ? rowLinkBtn(t.url) : ''}
   </div>`;

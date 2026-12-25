@@ -1,5 +1,5 @@
 // 오늘 (일정 › 오늘): 진행도, 빠른 추가, 일정·할 일·일일임무(분류별)
-import { CATEGORIES, CATEGORY_ORDER } from '../../../core/constants.js';
+import { CATEGORIES, CATEGORY_ORDER, FOCUS, focusXp } from '../../../core/constants.js';
 import { dailiesForDay, isDailyDone, overdueTodos, isTaskDone } from '../../../core/selectors.js';
 import { formatKo } from '../../../core/dates.js';
 import { uiIcon, catIcon } from '../../shared/sprite-canvas.js';
@@ -11,7 +11,7 @@ export const todayView = {
   deco: true,
   signature(ctx) {
     const { state } = ctx;
-    return JSON.stringify([ctx.today, state.tasks, state.dailies, state.perfectDays[ctx.today], state.deco.use]);
+    return JSON.stringify([ctx.today, state.tasks, state.dailies, state.perfectDays[ctx.today], state.deco.use, state.daily.focus, state.hero.level]);
   },
 
   render(ctx) {
@@ -27,7 +27,7 @@ export const todayView = {
     const done = dDone + tDone;
     const left = dailies.length - dDone;
     const perfect = state.perfectDays[today];
-    const hint = !dailies.length ? '' : perfect ? '퍼펙트 데이 달성! 보너스 상자 획득' : `퍼펙트 데이까지 일일임무 ${left}개`;
+    const hint = !dailies.length ? '' : perfect ? '퍼펙트 데이 달성! 달력조각을 받았어요' : `퍼펙트 데이까지 일일임무 ${left}개`;
 
     const groups = CATEGORY_ORDER
       .map((cat) => ({ cat, list: dailies.filter((d) => d.category === cat) }))
@@ -40,10 +40,14 @@ export const todayView = {
         </div>`;
       }).join('');
 
+    const fu = Math.min(FOCUS.perDay, (state.daily.day === today && state.daily.focus) || 0);
+    const focus = `<div class="focus-line ${fu >= FOCUS.perDay ? 'full' : ''}"><b>오늘의 집중</b><span class="fc-dots">${Array.from({ length: FOCUS.perDay }, (_, i) => `<i class="${i < fu ? 'on' : ''}"></i>`).join('')}</span><span>${fu >= FOCUS.perDay ? '보너스를 모두 받았어요!' : `다음 완료에 경험치 +${focusXp(state.hero.level)}`}</span></div>`;
+
     return `
       <div class="progress-card">
         <div class="top"><span class="big">${formatKo(today)}</span><span>오늘의 임무</span><span class="hint">${hint}</span></div>
         <div class="bar ok"><i style="width:${total ? Math.round((done / total) * 100) : 0}%"></i><span>${done} / ${total} 완료</span></div>
+        ${focus}
       </div>
       <div class="quick-add">
         <input type="text" id="quick-todo" maxlength="60" placeholder="오늘 할 일 빠르게 추가 (Enter)">

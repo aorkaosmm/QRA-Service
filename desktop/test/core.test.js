@@ -74,6 +74,7 @@ test('하루 시작 시각 반영', () => {
 
 test('일일임무 완료 → 경험치·골드, 해제 → 회수, 재체크 → 같은 보상(장비 재추첨 없음)', () => {
   let s = fresh();
+  s.hero.maxLevelReached = 5; // 첫 완료로 오르는 레벨 보너스 골드(한 번만)는 빼고 본다
   const meal = s.dailies.find((d) => d.title === '점심 식사');
   const r1 = act(s, 'daily/toggle', { id: meal.id });
   s = r1.state;

@@ -20,6 +20,12 @@ export const DIFFICULTIES = {
   hard:   { key: 'hard',   label: '어려움', stars: 3, xp: 35, gold: [10, 18], drop: 0.18, heal: 0.25 },
 };
 /** 일정 완료 장비 상자 확률: 난이도 확률 + 행운·드롭률 보너스의 절반, 최대 30% */
+/**
+ * 오늘의 집중: 하루에 처음 끝낸 perDay 개는 경험치를 크게 더 준다 (할 일이 가장 빠른 성장 방법이 되도록).
+ * 하루 횟수가 정해져 있어 할 일을 수십 개 만들어 체크해도 더 받지 못한다.
+ */
+export const FOCUS = { perDay: 5, base: 50, perLevel: 2, cap: 110 };
+export const focusXp = (level) => Math.min(FOCUS.cap, FOCUS.base + FOCUS.perLevel * Math.max(1, level));
 export const QUEST_DROP = { bonusMul: 0.5, cap: 0.3 };
 export const questDropChance = (difficulty, dropBonus = 0) => {
   const d = DIFFICULTIES[difficulty] || DIFFICULTIES.normal;

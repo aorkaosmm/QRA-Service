@@ -1,7 +1,7 @@
 // 처음 입장 튜토리얼: 화면을 어둡게 하고 설명하는 곳만 밝게(스포트라이트) + 구름 말풍선 한 줄.
 // 구름을 누르면 다음 단계(첫 구름에는 '눌러 보세요' 손가락). 오른쪽 위 [튜토리얼 끝내기]로 언제든 끝낸다.
-// 이야기 순서: 화면 구성 → 달력 쓰는 법 → 꾸미기는 상점에서 달력조각으로 → 조각 모으는 법(오늘 할 일 · 용사 육성 · 전직 · 던전)
-//   → 길드(동호회: 같이 던전 + 일정 공유 스케쥴러, 공유 달력 · 내 일정 붙이기) → 옵션(안드로이드는 라이브 배경화면) → 끝.
+// 처음에는 5단계만: 인사 → 첫 할 일을 직접 체크하고 보상 받기 → 용사가 강해지는 필드 → 일정 추가 → 끝.
+// 나머지(꾸미기 · 대장간 · 던전 · 길드 · 배경화면 …)는 그 탭을 처음 누를 때 한두 줄로 알려 준다 (tabTips · runTip).
 // 한국어 · 영어 두 벌: 처음 고른 언어(getLang)를 따른다.
 // 끝내거나 건너뛰면 'tutorial/done' (계정 저장을 따라 다른 기기에서도 다시 안 나옴). 설정 › 계정 › '튜토리얼 다시 보기'로 언제든 다시.
 import { uiIcon } from '../shared/sprite-canvas.js';
@@ -11,35 +11,27 @@ import { closeModal } from './ui.js';
 /** 단계 문구 (한 줄씩). k = 아래 STEPS 의 열쇠 */
 const TEXT = {
   ko: {
-    hello: 'CalendaRPG에 온 걸 환영해요!',
+    hello: '할 일을 끝내면 내 용사가 강해져요!',
+    doFirst: '여기를 눌러 첫 할 일을 끝내 보세요',
+    grew: '용사가 강해졌어요! 여기서 사냥해요',
+    grewWin: '강해졌어요! 작업표시줄 위에서 사냥해요',
+    addCal: '빈 날짜를 누르면 바로 일정 추가!',
+    calImport: '쓰던 구글 캘린더 일정도 불러올 수 있어요',
+    focus: '하루 처음 5개가 용사를 가장 빨리 키워요',
+    close: '닫기',
     tapMe: '구름을 톡 눌러 보세요',
-    tabs: '아래 탭: 일정·모험·소셜·용사·설정',
-    subtabs: '탭마다 위에 작은 탭이 있어요',
-    fieldWin: '용사는 작업표시줄 위에서 저절로 사냥해요',
-    field: '여기 필드에서 내 용사가 저절로 사냥해요',
-    chat: '여기를 누르면 채팅이 열려요',
-    calTap: '빈 날짜를 누르면 바로 일정 추가!',
-    calBar: '여러 날 일정은 막대로 쭉 이어져요',
-    today: '오늘 할 일을 체크하면 보상을 받아요',
-    decoShop: '달력은 여기 상점에서 꾸며요',
     decoNeed: '꾸미려면 달력조각을 모아야 해요',
-    howPieces: '달력조각은 어떻게 모을까요?',
     perfect: '그날 일일임무를 다 하면 조각 1개!',
     exchange: '골드 · 보석 조각으로도 조각을 바꿔요',
-    hero: '그래서 내 용사를 키워야 해요!',
     gear: '장비를 끼고 대장간에서 강화해요',
     job: '레벨이 오르면 전직해요 (3차까지)',
     dungeon: '던전 · 레이드에서 골드와 보석 조각을 모아요',
-    guild: '그리고 길드가 있어요!',
     guildClub: '길드는 일종의 동호회예요',
     guildPlay: '던전 · 레이드도 같이 갈 수 있고',
     guildSched: '일정을 나누는 스케쥴러로도 써요',
-    guildCal: '길드 공유 달력에 일정을 쓰고 고쳐요',
-    guildAttach: '[내 일정 붙이기]로 내 일정도 올려요',
     optAndroid: '설정 › 위젯에서 라이브 배경화면을 누르면',
     optAndroid2: '홈 화면에서도 용사를 볼 수 있어요~',
     optWin: 'Ctrl+Alt+B 로 작업표시줄 용사를 켜고 꺼요',
-    optWeb: '설정에서 테마 · 소리 · 알림을 바꿔요',
     last: '준비 끝! 첫 일정을 만들어 봐요',
     next: '다음',
     prev: '이전',
@@ -48,35 +40,27 @@ const TEXT = {
     add: '일정 추가하기',
   },
   en: {
-    hello: 'Welcome to CalendaRPG!',
+    hello: 'Finish a task and your hero grows!',
+    doFirst: 'Tap here to finish your first task',
+    grew: 'Nice! Your hero got stronger and hunts here',
+    grewWin: 'Nice! Your hero hunts above the taskbar',
+    addCal: 'Tap an empty day to add a plan!',
+    calImport: 'You can bring in your Google Calendar too',
+    focus: 'Your first 5 tasks a day give the most EXP',
+    close: 'Close',
     tapMe: 'Tap the cloud to go on',
-    tabs: 'Plan · Adventure · Social · Hero · Settings',
-    subtabs: 'Each tab has small tabs on top',
-    fieldWin: 'Your hero hunts by itself above the taskbar',
-    field: 'Your hero hunts by itself in this field',
-    chat: 'Tap here to open the chat',
-    calTap: 'Tap an empty day to add a plan!',
-    calBar: 'Multi-day plans stretch as one bar',
-    today: 'Check off today\'s tasks to get rewards',
-    decoShop: 'Decorate your calendar in this shop',
     decoNeed: 'Decorations cost Calendar Pieces',
-    howPieces: 'So how do you get Calendar Pieces?',
     perfect: 'Finish all daily quests: +1 piece!',
     exchange: 'Or trade gold and gems your hero earned',
-    hero: 'That\'s why you grow your hero!',
     gear: 'Equip gear and upgrade it at the forge',
     job: 'Level up to change jobs (up to 3rd tier)',
     dungeon: 'Dungeons and raids give gold and gems',
-    guild: 'And there are guilds!',
     guildClub: 'A guild is like a club',
     guildPlay: 'You can run dungeons and raids together',
     guildSched: 'And use it as a shared scheduler',
-    guildCal: 'Write and edit plans on the guild calendar',
-    guildAttach: '[Attach my plan] posts your own plan',
     optAndroid: 'Settings › Widgets › Live wallpaper',
     optAndroid2: 'shows your hero on the home screen too~',
     optWin: 'Ctrl+Alt+B shows or hides the taskbar hero',
-    optWeb: 'Change theme, sound and alerts in Settings',
     last: 'All set! Make your first plan',
     next: 'next',
     prev: 'back',
@@ -94,54 +78,46 @@ const view = first('#view');
  * @param {'win'|'android'|'web'} platform
  */
 export function tutorialSteps(platform) {
-  const options = platform === 'android'
-    ? [
-      { k: 'optAndroid', tab: 'set-widget', icon: 'gear', target: () => { const b = document.querySelector('[data-act=platform][data-id=wallpaper]'); return b ? b.closest('.row-setting') : null; } },
-      { k: 'optAndroid2', tab: 'set-widget', icon: 'star', target: () => { const b = document.querySelector('[data-act=platform][data-id=wallpaper]'); return b ? b.closest('.row-setting') : null; } },
-    ]
-    : platform === 'win'
-      ? [{ k: 'optWin', tab: 'set-widget', icon: 'gear', target: first('.key-list') }]
-      : [{ k: 'optWeb', tab: 'set-widget', icon: 'gear', target: view }];
   return [
-    // 1. 화면 구성
-    { k: 'hello', tab: 'calendar', icon: 'star', hint: true },
-    { k: 'tabs', icon: 'calendar', target: first('#tabs') },
-    { k: 'subtabs', icon: 'calendar', target: first('#subtabs') },
-    platform === 'win' ? { k: 'fieldWin', icon: 'sword' } : { k: 'field', icon: 'sword', target: first('#battle-strip') },
-    { k: 'chat', icon: 'chat', target: first('#chat-dock') },
-    // 2. 달력 쓰는 법 → 꾸미기는 상점에서 달력조각으로
-    { k: 'calTap', tab: 'calendar', icon: 'calendar', target: first('.cal-grid') },
-    { k: 'calBar', tab: 'calendar', icon: 'calendar', target: first('.cal-grid') },
-    { k: 'today', tab: 'today', icon: 'check', target: view },
-    { k: 'decoShop', tab: 'deco', icon: 'shop', target: first('.deco-grid') },
-    { k: 'decoNeed', tab: 'deco', icon: 'piece', target: first('.deco-grid') },
-    // 3. 달력조각 모으는 법 → 용사 · 육성 · 전직 · 던전
-    { k: 'howPieces', tab: 'deco', icon: 'piece' },
-    { k: 'perfect', tab: 'deco', icon: 'crown', target: first('.deco-note') },
-    { k: 'exchange', tab: 'deco', icon: 'piece', target: first('.deco-ex') },
-    { k: 'hero', tab: 'bag', icon: 'sword', target: view },
-    { k: 'gear', tab: 'forge', icon: 'bag', target: view },
-    { k: 'job', tab: 'bag', icon: 'star', target: () => document.querySelector('.job-line') || view() },
-    { k: 'dungeon', tab: 'dungeon', icon: 'dungeon', target: () => document.querySelector('.dg-picks') || view() },
-    // 4. 길드: 동호회 · 같이 던전 · 일정 공유 스케쥴러 · 공유 달력 · 내 일정 붙이기
-    { k: 'guild', tab: 'guild', icon: 'party', target: view },
-    { k: 'guildClub', tab: 'guild', icon: 'party' },
-    { k: 'guildPlay', tab: 'guild', icon: 'dungeon' },
-    { k: 'guildSched', tab: 'guild', icon: 'calendar' },
-    { k: 'guildCal', tab: 'guild', icon: 'calendar', target: () => document.querySelector('.gcal .cal-grid') || view() },
-    { k: 'guildAttach', tab: 'guild', icon: 'calendar', target: () => document.querySelector('.gcal [data-act=sh-pick]') || document.querySelector('[data-act=sh-pick]') || view() },
-    // 5. 옵션
-    ...options,
+    { k: 'hello', tab: 'today', icon: 'star', hint: true },
+    { k: 'doFirst', tab: 'today', icon: 'check', target: () => document.querySelector('[data-key^="task:"]:not(.done) .chk:not([disabled])') || document.querySelector('.quest:not(.done) .chk:not([disabled])'), press: true },
+    platform === 'win' ? { k: 'grewWin', icon: 'sword' } : { k: 'grew', icon: 'sword', target: first('#battle-strip') },
+    { k: 'addCal', tab: 'calendar', icon: 'calendar', target: first('.cal-grid') },
     { k: 'last', tab: 'calendar', icon: 'trophy', last: true },
   ];
 }
 
+/** 탭을 처음 누를 때 나오는 짧은 설명 (탭 → 단계). 한 번 본 탭은 profile.tips 에 적힌다 */
+export function tabTips(platform) {
+  const wall = () => { const b = document.querySelector('[data-act=platform][data-id=wallpaper]'); return b ? b.closest('.row-setting') : null; };
+  return {
+    today: [{ k: 'focus', icon: 'sword', target: first('.focus-line') }],
+    deco: [
+      { k: 'decoNeed', icon: 'piece', target: first('.deco-grid') },
+      { k: 'perfect', icon: 'crown', target: first('.deco-note') },
+      { k: 'exchange', icon: 'piece', target: first('.deco-ex') },
+    ],
+    bag: [{ k: 'job', icon: 'star', target: () => document.querySelector('.job-line') || view() }],
+    forge: [{ k: 'gear', icon: 'bag', target: view }],
+    dungeon: [{ k: 'dungeon', icon: 'dungeon', target: () => document.querySelector('.dg-picks') || view() }],
+    guild: [
+      { k: 'guildClub', icon: 'party', target: view },
+      { k: 'guildPlay', icon: 'dungeon' },
+      { k: 'guildSched', icon: 'calendar' },
+    ],
+    'set-schedule': platform === 'android' ? [{ k: 'calImport', icon: 'calendar', target: () => { const b = document.querySelector('[data-act=cal-import]'); return b ? b.closest('.row-setting') || b : null; } }] : null,
+    'set-widget': platform === 'android'
+      ? [{ k: 'optAndroid', icon: 'gear', target: wall }, { k: 'optAndroid2', icon: 'star', target: wall }]
+      : platform === 'win' ? [{ k: 'optWin', icon: 'gear', target: first('.key-list') }] : null,
+  };
+}
+
 /** 구름 말풍선 모양 (몽글몽글한 위 · 아래 + 꼬리 방울) */
-function cloudHtml(L, st, i, n, hasAdd) {
+function cloudHtml(L, st, i, n, hasAdd, closeHere) {
   const icon = st.icon ? `<span class="tut-ic">${uiIcon(st.icon, 2)}</span>` : '';
   const foot = st.last
     ? `<div class="tut-last">${hasAdd ? `<button type="button" class="tut-pill" data-t="done">${L.start}</button><button type="button" class="tut-pill on" data-t="add">${L.add}</button>` : `<button type="button" class="tut-pill on" data-t="done">${L.start}</button>`}</div>`
-    : `<span class="tut-next">${L.next} ▸</span>`;
+    : `<span class="tut-next">${closeHere ? L.close : `${L.next} ▸`}</span>`;
   return `
     <div class="tut-cloud" data-t="cloud">
       <i class="puff p1"></i><i class="puff p2"></i><i class="puff p3"></i><i class="puff p4"></i>
@@ -162,14 +138,16 @@ function cloudHtml(L, st, i, n, hasAdd) {
  * @param {{ switchTab: (k) => void, platform: string, onAddTask?: () => void, lang?: 'ko'|'en' }} o
  * @returns {Promise<'done'|'skip'|'add'>}
  */
-export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLang() }) {
+export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLang(), tip = null }) {
   closeModal('replaced');
   const L = TEXT[lang] || TEXT.ko;
-  const steps = tutorialSteps(platform);
+  // tip = 탭 설명 하나만 (마지막 구름을 누르면 닫힌다)
+  const steps = tip ? tabTips(platform)[tip] || [] : tutorialSteps(platform);
+  if (!steps.length) return Promise.resolve('done');
   const root = document.createElement('div');
   root.className = 'tut';
   root.lang = lang;
-  root.innerHTML = `<div class="tut-hole"></div><button type="button" class="tut-end" data-t="skip">✕ ${L.end}</button><div class="tut-bubble" role="dialog" aria-live="polite"></div>`;
+  root.innerHTML = `<div class="tut-hole"></div><button type="button" class="tut-end" data-t="skip">✕ ${tip ? L.close : L.end}</button><div class="tut-bubble" role="dialog" aria-live="polite"></div>`;
   document.body.appendChild(root);
   const hole = root.querySelector('.tut-hole');
   const bubble = root.querySelector('.tut-bubble');
@@ -226,7 +204,8 @@ export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLan
   const draw = () => {
     const st = steps[i];
     if (st.tab) switchTab(st.tab);
-    bubble.innerHTML = cloudHtml(L, st, i, steps.length, Boolean(onAddTask));
+    bubble.innerHTML = cloudHtml(L, st, i, steps.length, Boolean(onAddTask), tip && i === steps.length - 1);
+    hole.classList.toggle('press', Boolean(st.press && targetEl(st)));
     bubble.classList.remove('pop');
     void bubble.offsetWidth; // 새 구름마다 통통 튀어나오기
     bubble.classList.add('pop');
@@ -239,24 +218,49 @@ export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLan
       window.removeEventListener('resize', place);
       document.removeEventListener('keydown', onKey, true);
       root.remove();
+      if (tip) {
+        try { await ctx.act('tutorial/tip', { k: tip }); } catch { /* 다음에 */ }
+        resolve(how);
+        return;
+      }
       try { await ctx.act('tutorial/done', {}); } catch { /* 다음에 */ }
       switchTab('calendar');
       if (how === 'add' && onAddTask) onAddTask();
       resolve(how);
     };
+    let pressing = false;
+    /** 밝힌 체크 단추를 진짜로 눌러 준다 → 보상이 뜨는 것을 잠깐 보여 주고 다음 구름 */
+    const press = (el) => {
+      if (pressing) return;
+      pressing = true;
+      el.click();
+      bubble.style.visibility = 'hidden';
+      setTimeout(() => { pressing = false; bubble.style.visibility = ''; if (root.isConnected) go(1); }, 1100);
+    };
     const go = (d) => {
+      if (d > 0 && i >= steps.length - 1) { finish('done'); return; }
       i = Math.max(0, Math.min(steps.length - 1, i + d));
       draw();
     };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); finish('skip'); }
-      else if ((e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') && !steps[i].last) { e.preventDefault(); e.stopPropagation(); go(1); }
+      else if ((e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') && !steps[i].last) {
+        e.preventDefault(); e.stopPropagation();
+        const el = steps[i].press ? targetEl(steps[i]) : null;
+        if (el) press(el); else go(1);
+      }
       else if (e.key === 'ArrowLeft' && i > 0) { e.stopPropagation(); go(-1); }
     };
     root.addEventListener('click', (e) => {
       e.stopPropagation();
       const b = e.target.closest('[data-t]');
       const t = b ? b.dataset.t : null;
+      const el = steps[i].press ? targetEl(steps[i]) : null;
+      if (el && t !== 'skip' && t !== 'prev') {
+        const r = el.getBoundingClientRect();
+        const near = e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14;
+        if (near || t === 'cloud') { press(el); return; }
+      }
       if (t === 'prev') go(-1);
       else if (t === 'skip' || t === 'done' || t === 'add') finish(t);
       else if (t === 'cloud' && !steps[i].last) go(1);

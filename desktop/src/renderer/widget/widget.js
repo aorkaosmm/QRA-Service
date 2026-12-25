@@ -28,7 +28,8 @@ import { rowActions } from './views/rows.js';
 import { mountChat } from './chat.js';
 import { jobReady, jobLabel } from './jobs-ui.js';
 import { paintDeco } from './deco-look.js';
-import { runTutorial } from './tutorial.js';
+import { runTutorial, tabTips } from './tutorial.js';
+import { syncCalendar } from './cal-sync.js';
 import { openTaskForm } from './forms.js';
 import { ensureLogin, getAuth } from './login.js';
 import { TEST_PERIOD, TEST_GRANT } from '../../core/engine.js';
@@ -375,7 +376,7 @@ async function main() {
   for (const nav of [$('tabs'), subEl]) {
     nav.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-tab]');
-      if (b) switchTab(b.dataset.tab);
+      if (b) { switchTab(b.dataset.tab); maybeTip(); }
     });
   }
 
@@ -524,6 +525,7 @@ async function main() {
             void $('gold-wrap').offsetWidth;
             $('gold-wrap').classList.add('pulse');
           }
+          if (ev.focus) toast(`${uiIcon('sword', 1)} 오늘의 집중 ${ev.focus.n}/${ev.focus.of} · 경험치 +${ev.focus.xp}`, { life: 1800 });
           if (ev.streak >= 3) toast(`${uiIcon('flame', 1)} ${ev.streak}일 연속 달성! 보너스 경험치`, { life: 1800 });
           if (ev.source === 'perfect') toast(`${uiIcon('crown', 1)} 퍼펙트 데이! 오늘의 일일임무를 모두 끝냈어요${ev.pieces ? ` · ${uiIcon('piece', 1)} 달력조각 +${ev.pieces}` : ''}`, { kind: 'level', life: 3600 });
           if (ev.pieces) pulse('pieces-wrap');
@@ -740,7 +742,7 @@ async function main() {
         if (box) box.textContent = syncStatusText(ctx);
       },
     });
-    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => syncHeroName()).then(() => testGrant()).then(() => launchNotice()).then(() => { restorePass(ctx); })
+    ctx.sync.start(ctx.session.uid).catch(() => {}).then(() => syncHeroName()).then(() => testGrant()).then(() => launchNotice()).then(() => { restorePass(ctx); return syncCalendar(ctx); })
       .then(() => { if (ctx.live) ctx.live.start(); maybeTutorial(); return ctx.market && ctx.market.reconcile(); }).catch(() => {});
   }
   /** 서버에 정해진 용사 이름(겹치지 않게 정리된 이름)을 기기 저장에 맞춘다 */
@@ -765,6 +767,17 @@ async function main() {
     }).finally(() => { ctx.tutorialOn = false; });
   }
   ctx.startTutorial = startTutorial;
+  window.addEventListener('calenda-resume', () => { syncCalendar(ctx); });
+  /** 탭을 처음 눌렀을 때 짧은 설명 (튜토리얼을 끝낸 뒤, 한 탭에 한 번) */
+  function maybeTip() {
+    const key = ctx.ui.tab;
+    const pr = ctx.state.profile;
+    if (ctx.tutorialOn || !pr.tutorialDone || (pr.tips || []).includes(key)) return;
+    const platform = !ctx.isWeb ? 'win' : ctx.api.nativeField ? 'android' : 'web';
+    if (!tabTips(platform)[key] || document.querySelector('#modal-root .modal-backdrop')) return;
+    ctx.tutorialOn = true;
+    runTutorial(ctx, { switchTab, platform, tip: key }).finally(() => { ctx.tutorialOn = false; });
+  }
   function maybeTutorial() {
     if (!ctx.state.profile.tutorialDone) startTutorial();
   }

@@ -2,7 +2,8 @@
 // 맨 위 시즌 배너(가격 · 구매) → 개근 단계 레일(7 · 14 · 21 · 30) → 오늘 출석 카드 → 30일 출석판 → 결석-출석권 · 한정 꾸미기
 import { passProduct, buyPass } from '../billing.js';
 import { TEST_PERIOD } from '../../../core/engine.js';
-import { GEM_ORDER } from '../../../core/constants.js';
+import { GEM_ORDER, RARITIES, RARITY_ORDER, GOLD_CHEST_WEIGHTS, MY_REWARD_TIERS, PITY } from '../../../core/constants.js';
+import { RUNES, runeOdds, stageRuneMax } from '../../../core/sockets.js';
 import { PASS, PASS_MILESTONES, passFree, passPaid, passDay, passEnd, passStreak, passRewardText } from '../../../core/pass.js';
 import { decoItem } from '../../../core/deco.js';
 import { uiIcon, gemIcon, chestIcon } from '../../shared/sprite-canvas.js';
@@ -136,22 +137,36 @@ function board(ps, day) {
     <div class="ps-board">${cells.join('')}</div>`;
 }
 
+/** 패스 상자 · 룬의 확률 (사기 전에 보여 준다). 엔진이 실제로 쓰는 표를 그대로 읽는다 */
+const PASS_CHESTS = [['보물 상자', MY_REWARD_TIERS[1].weights], ['황금 보물 상자', GOLD_CHEST_WEIGHTS]];
+const pct = (n) => `${Math.round(n * 100) / 100}%`;
+const chestOdds = (w) => { const sum = Object.values(w).reduce((a, b) => a + b, 0); return RARITY_ORDER.filter((k) => w[k]).map((k) => [k, (w[k] / sum) * 100]); };
+function oddsHtml(ctx) {
+  const best = (ctx.state.field && ctx.state.field.best) || 1;
+  const runes = runeOdds(stageRuneMax(best), stageRuneMax(best) - 6);
+  return `<div class="ps-odds"><div class="section-title">${uiIcon('pass', 1)} 패스 보상 확률</div>
+    ${PASS_CHESTS.map(([name, w]) => `<div class="po-row"><b>${name}</b><span>장비 1개</span><div>${chestOdds(w).map(([k, v]) => `<i class="t-${k}">${RARITIES[k].label} ${pct(v)}</i>`).join('')}</div></div>`).join('')}
+    <div class="po-row"><b>룬</b><span>사냥터 ${best}단계 기준</span><div>${runes.map(([id, v]) => `<i>${esc(RUNES[id].name)} ${pct(v)}</i>`).join('')}</div></div>
+    <div class="small muted">모든 상자를 합쳐 영웅 이상이 ${PITY.epic - 1}번 연속 안 나오면 다음은 반드시 영웅 이상, 전설이 ${PITY.legendary - 1}번 연속 안 나오면 다음은 반드시 전설이에요. 나머지 패스 보상은 정해진 수량 그대로 받아요.</div></div>`;
+}
+const oddsLine = () => PASS_CHESTS.map(([name, w]) => `${name}: ${chestOdds(w).map(([k, v]) => `${RARITIES[k].label} ${pct(v)}`).join(' · ')}`).join('<br>');
+
 function footer(ctx, ps) {
   const lim = Object.entries(ctx.state.deco.limited || {});
   return `
     <div class="ps-foot">
       <div class="ps-tk">${uiIcon('ticket', 3)}<div><b>결석-출석권 ${ps.tickets}장</b><small>빠진 날을 눌러 메우면 개근이 이어져요. 패스 15일째 보상 · 레이드 클리어 때 ${Math.round(PASS.raidTicketChance * 100)}% 확률</small></div></div>
-      ${lim.length ? `<div class="ps-lim">${lim.map(([k, until]) => { const [c, i] = k.split(':'); const it = decoItem(c, i); return `<span>${decoBadge(k, 2)}<b>${esc(it ? it.name : k)}</b><small>${md(until)}까지</small></span>`; }).join('')}</div>` : ''}
-      <div class="ps-note small muted">한정 테마 · 글꼴 · 싸인펜 색은 받은 날부터 ${PASS.limitedDays}일 동안 쓸 수 있어요. 시즌이 끝나면 출석판이 새로 시작되고, 결석-출석권은 남아요.</div>
+      ${lim.length ? `<div class="ps-lim">${lim.map(([k]) => { const [c, i] = k.split(':'); const it = decoItem(c, i); return `<span>${decoBadge(k, 2)}<b>${esc(it ? it.name : k)}</b><small>소장</small></span>`; }).join('')}</div>` : ''}
+      <div class="ps-note small muted">한정 테마 · 글꼴 · 싸인펜 색은 한 번 받으면 계속 가져요. 이미 가진 것은 달력조각으로 받아요. 시즌이 끝나면 출석판이 새로 시작되고, 결석-출석권은 남아요.</div>
     </div>`;
 }
 
 export const passView = {
-  signature: (ctx) => JSON.stringify([ctx.today, ctx.state.pass, ctx.state.deco.limited]),
+  signature: (ctx) => JSON.stringify([ctx.today, ctx.state.pass, ctx.state.deco.limited, ctx.state.field.best]),
   render(ctx) {
     const ps = ctx.state.pass;
     const day = Math.min(PASS.days, Math.max(1, passDay(ps, ctx.today)));
-    return `<div class="pass-view">${banner(ctx, ps, day)}${rail(ps, day)}${todayCard(ps, day)}${board(ps, day)}${footer(ctx, ps)}</div>`;
+    return `<div class="pass-view">${banner(ctx, ps, day)}${rail(ps, day)}${todayCard(ps, day)}${board(ps, day)}${oddsHtml(ctx)}${footer(ctx, ps)}</div>`;
   },
   actions: {
     'pass-checkin': async (_el, ctx) => { await ctx.act('pass/checkin', {}); },
@@ -159,7 +174,7 @@ export const passView = {
       const left = PASS.days - passDay(ctx.state.pass, ctx.today) + 1;
       const prod = await passProduct();
       if (prod) {
-        const go = await confirmDialog(`캘린더 패스 <b>${esc(prod.price)}</b><br><small>이번 시즌이 끝날 때까지 <b>${left}일</b> 동안 써요. 지금까지 출석한 날의 패스 보상도 한꺼번에 받아요. 자동으로 다시 결제되지 않아요.</small>`, { ok: '결제하기' });
+        const go = await confirmDialog(`캘린더 패스 <b>${esc(prod.price)}</b><br><small>이번 시즌이 끝날 때까지 <b>${left}일</b> 동안 써요. 지금까지 출석한 날의 패스 보상도 한꺼번에 받아요. 자동으로 다시 결제되지 않아요.<br><br><b>상자 확률</b><br>${oddsLine()}<br>룬 확률은 패스 화면 아래에 있어요.</small>`, { ok: '결제하기' });
         if (go) await buyPass(ctx);
         return;
       }

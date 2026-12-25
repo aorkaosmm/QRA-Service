@@ -2,10 +2,14 @@
 // - 누구나: 매일 출석하면 무료 보상 (골드 · 보석 조각 · 10일마다 달력조각)
 // - 패스(3,900원): 매일 달력조각 1개 + 그날 보상, 그리고 개근 단계(7 · 14 · 21 · 30일) 보상
 // - 개근 = 1일부터 그날까지 빠진 날이 없음. 빠진 날은 결석-출석권으로 메운다 (패스 15일 보상 · 레이드 3%)
-// - 30일 개근의 한정 테마 · 글꼴(14일은 한정 싸인펜 색)은 받은 날부터 30일 동안만 쓸 수 있다
+// - 30일 개근의 한정 테마 · 글꼴(14일은 한정 싸인펜 색)은 받으면 계속 가진다. 이미 가진 것은 달력조각으로 바꿔 준다
 import { addDays } from './dates.js';
 
-export const PASS = { price: 3900, priceLabel: '3,900원', days: 30, productId: 'calendar_pass_30', raidTicketChance: 0.03, limitedDays: 30 };
+export const PASS = { price: 3900, priceLabel: '3,900원', days: 30, productId: 'calendar_pass_30', raidTicketChance: 0.03 };
+/** 한정 꾸미기는 한 번 받으면 계속 가진다 (예전에는 30일). 저장에는 끝나지 않는 날짜로 적는다 */
+export const LIMITED_FOREVER = '9999-12-31';
+/** 이미 가진 한정 꾸미기를 또 받으면 대신 주는 달력조각 */
+export const LIMITED_DUP_PIECES = { markerColor: 5, font: 5, theme: 10 };
 
 /** 무료 줄: 골드 (10일 단위로 조금씩 늘어난다) · 5일마다 랜덤 보석 조각 3 · 10일마다 달력조각 1 */
 export function passFree(d) {

@@ -205,6 +205,12 @@ public class NativeTest {
     }
 
     @Test
+    public void calendarQueryHasOneMarkPerCalendar() {
+        assertEquals("?", CalendarPlugin.marks(1));
+        assertEquals("?,?,?", CalendarPlugin.marks(3));
+    }
+
+    @Test
     public void calendarWidgetDrawsMonthAtAnySize() throws Exception {
         JSONObject snap = monthSnap();
         Bitmap big = CalendarRenderer.render(snap, 1080, 1700, 2.75f);

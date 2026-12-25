@@ -242,7 +242,7 @@ export function decoItem(cat, id) {
 export function decoOwns(state, cat, id) {
   const it = decoItem(cat, id);
   if (!it) return false;
-  // 패스 한정 꾸미기: 받은 날부터 쓸 수 있는 기간 동안만 (기간이 지나면 엔진이 정리한다)
+  // 패스 한정 꾸미기: 개근 보상으로 받은 것
   if (it.limited) return Boolean(state.deco && state.deco.limited && state.deco.limited[`${cat}:${id}`]);
   return it.price === 0 || Boolean(state.deco && state.deco.owned.includes(`${cat}:${id}`));
 }

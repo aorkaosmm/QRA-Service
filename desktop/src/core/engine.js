@@ -8,7 +8,7 @@ import {
   GOLD_CHEST_WEIGHTS, AD_CHEST_WEIGHTS, AD_REWARD, DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_GROUP_ID, GROUP_COLORS,
   GEMS, GEM_ORDER, DAY_DUNGEON, FIELD_BOSS, FIELD_BOSS_REWARDS, RAID, SLOT_ORDER, PITY, xpToNext,
   GEM_DROP_RATE,
-  GEAR_SHOP, questDropChance, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA, adExtraScale, guildAdTier,
+  GEAR_SHOP, questDropChance, FOCUS, focusXp, MY_REWARD_TIERS, myRewardTier, adChestFor, AD_EXTRA, adExtraScale, guildAdTier,
 } from './constants.js';
 import { createRng, newId, hashString } from './rng.js';
 import { dayKey, addDays, diffDays } from './dates.js';
@@ -44,7 +44,8 @@ import {
 import {
   DECO_CATS, DECO_ITEMS, DECO_DEFAULT_USE, DECO_EXCHANGE, PERFECT_DAY_PIECES, decoItem, decoOwns, exchangeLeft, exchangeCost,
 } from './deco.js';
-import { PASS, PASS_MILESTONES, passFree, passPaid, passDay, passStreakTo, passRewardText, emptyPass } from './pass.js';
+import { CAL_IMPORT } from './cal-import.js';
+import { PASS, LIMITED_FOREVER, LIMITED_DUP_PIECES, PASS_MILESTONES, passFree, passPaid, passDay, passStreakTo, passRewardText, emptyPass } from './pass.js';
 
 export class ActionError extends Error {
   constructor(message) {
@@ -219,6 +220,7 @@ export function migrate(raw, now = Date.now()) {
     tasks: arr(raw.tasks, []),
     rewards: migrateRewards(arr(raw.rewards, base.rewards)),
     groups: arr(raw.groups, base.groups),
+    calSkip: arr(raw.calSkip, []).filter((k) => typeof k === 'string').slice(-CAL_IMPORT.skipMax),
     log: arr(raw.log, []),
     perfectDays: raw.perfectDays && typeof raw.perfectDays === 'object' ? raw.perfectDays : {},
     pity: { ...base.pity, ...(raw.pity || {}) },
@@ -454,7 +456,9 @@ const HANDLERS = {
     c.events.push({ type: 'saved', what: 'task', id: t.id });
   },
   'task/delete'(s, p) {
-    findTask(s, p.id);
+    const gone = findTask(s, p.id);
+    // 휴대폰 캘린더에서 불러온 일정을 지우면 다음 맞추기 때 다시 생기지 않게 적어 둔다
+    if (gone.ext) s.calSkip = [...(s.calSkip || []), gone.ext.k].slice(-CAL_IMPORT.skipMax);
     s.tasks = s.tasks.filter((t) => t.id !== p.id);
     // 공용 스케쥴에 공유한 것도 내려간다
     s.social.shared = s.social.shared.filter((e) => e.taskId !== p.id);
@@ -473,6 +477,46 @@ const HANDLERS = {
   },
 
   /* 일정 그룹 */
+  /* 휴대폰 캘린더 불러오기 (한 방향: 캘린더 → 앱). events = importRows() 결과, dev = 이 기기 번호, from ~ to = 읽은 기간 */
+  'cal/sync'(s, p, c) {
+    const dev = String(p.dev || '').slice(0, 40);
+    if (!dev || !Array.isArray(p.events)) throw new ActionError('캘린더를 읽지 못했어요.');
+    assertDate(p.from);
+    assertDate(p.to);
+    const skip = new Set(s.calSkip || []);
+    const have = new Set(s.tasks.filter((t) => t.ext).map((t) => t.ext.k));
+    const seen = new Set();
+    let added = 0;
+    for (const e of p.events.slice(0, CAL_IMPORT.max)) {
+      if (!e || typeof e.k !== 'string' || !DATE_RE.test(e.date || '')) continue;
+      seen.add(e.k);
+      if (have.has(e.k) || skip.has(e.k)) continue;
+      have.add(e.k);
+      const date = cleanDate(e.date);
+      s.tasks.push({
+        id: newId('t_'), type: 'event', title: cleanTitle(e.title), date, endDate: cleanEndDate(e.endDate, date),
+        groupId: DEFAULT_GROUP_ID, time: cleanTime(e.time), endTime: cleanTime(e.endTime), category: 'life', difficulty: 'easy',
+        repeat: 'none', memo: '', url: '', completions: {}, ext: { k: e.k, dev }, createdAt: c.now, updatedAt: c.now,
+      });
+      added += 1;
+    }
+    // 캘린더에서 없어진 것은 내린다: 이 기기에서 불러왔고, 완료하지도 고치지도 않은 것만
+    const gone = new Set(s.tasks.filter((t) => t.ext && t.ext.dev === dev && !seen.has(t.ext.k) && t.date >= p.from && t.date <= p.to
+      && t.updatedAt === t.createdAt && !Object.keys(t.completions || {}).length).map((t) => t.id));
+    if (gone.size) {
+      s.tasks = s.tasks.filter((t) => !gone.has(t.id));
+      s.social.shared = s.social.shared.filter((e) => !gone.has(e.taskId));
+    }
+    c.events.push({ type: 'calSync', added, removed: gone.size });
+  },
+  /* 불러오기 끄기: 불러온 일정 가운데 완료하지 않은 것을 지운다 (완료 기록은 남긴다) */
+  'cal/clear'(s, _p, c) {
+    const gone = new Set(s.tasks.filter((t) => t.ext && !Object.keys(t.completions || {}).length).map((t) => t.id));
+    s.tasks = s.tasks.filter((t) => !gone.has(t.id));
+    s.social.shared = s.social.shared.filter((e) => !gone.has(e.taskId));
+    s.calSkip = [];
+    c.events.push({ type: 'calSync', added: 0, removed: gone.size });
+  },
   'group/add'(s, p, c) {
     const name = cleanGroupName(p.name);
     if (s.groups.some((g) => g.name === name)) throw new ActionError('같은 이름의 그룹이 있어요.');
@@ -1429,6 +1473,13 @@ const HANDLERS = {
   /** 처음 입장 튜토리얼을 봤다 (done: false 면 다시 보이게) */
   'tutorial/done'(s, p) {
     s.profile.tutorialDone = !(p && p.done === false);
+    if (!s.profile.tutorialDone) s.profile.tips = [];
+  },
+  /** 탭을 처음 열 때 나오는 짧은 설명을 봤다 */
+  'tutorial/tip'(s, p) {
+    const seen = Array.isArray(s.profile.tips) ? s.profile.tips : [];
+    const k = String((p && p.k) || '').slice(0, 20);
+    if (k && !seen.includes(k)) s.profile.tips = [...seen, k].slice(-30);
   },
   'hero/rename'(s, p) {
     const name = String(p.name || '').trim().slice(0, 12);
@@ -1733,6 +1784,7 @@ function toggleCompletion(s, c, { record, key, questId, kind, title, difficulty,
   }
   let reward;
   let item = null;
+  let focus = null;
   if (rec && rec.reward) {
     // 같은 날 다시 체크: 경험치·골드만 동일하게 돌려주고 장비는 다시 굴리지 않는다
     reward = rec.reward;
@@ -1740,12 +1792,20 @@ function toggleCompletion(s, c, { record, key, questId, kind, title, difficulty,
     const rolled = rollQuestReward(s, { questId, occurrence: key, difficulty, streak: streak(), now: c.now });
     item = rolled.item;
     reward = { xp: rolled.xp, gold: rolled.gold, streak: rolled.streak, itemId: item ? item.id : null, itemRarity: item ? item.rarity : null };
+    // 오늘의 집중: 하루 처음 5개는 경험치 보너스 (취소했다 다시 체크해도 같은 보상이라 횟수가 늘지 않는다)
+    const used = s.daily.focus || 0;
+    if (used < FOCUS.perDay) {
+      s.daily.focus = used + 1;
+      reward.focus = focusXp(s.hero.level);
+      reward.xp += reward.focus;
+      focus = { n: used + 1, of: FOCUS.perDay, xp: reward.focus };
+    }
   }
   record[key] = { done: true, at: c.now, reward };
   s.stats.questsDone += 1;
   grant(s, c, {
     xp: reward.xp, gold: reward.gold, item, heal: (DIFFICULTIES[difficulty] || DIFFICULTIES.normal).heal,
-    source: kind, questId, occurrence: key, title, category, streak: reward.streak,
+    source: kind, questId, occurrence: key, title, category, streak: reward.streak, ...(focus ? { focus } : {}),
   });
   return true;
 }
@@ -1853,7 +1913,7 @@ function cleanDeco(raw) {
   const limited = {};
   for (const [k, v] of Object.entries(d.limited && typeof d.limited === 'object' ? d.limited : {})) {
     const [cat, id] = String(k).split(':');
-    if (decoItem(cat, id) && decoItem(cat, id).limited && typeof v === 'string') limited[k] = v;
+    if (decoItem(cat, id) && decoItem(cat, id).limited && typeof v === 'string') limited[k] = LIMITED_FOREVER;
   }
   const out = { pieces: clampInt(d.pieces, 0, ADMIN_LIMITS.pieces), owned, use: { ...DECO_DEFAULT_USE }, limited };
   const use = d.use && typeof d.use === 'object' ? d.use : {};
@@ -2110,19 +2170,13 @@ function cleanPass(raw, base) {
   };
 }
 
-/** 시즌이 끝나면 새 시즌(출석판 · 패스 초기화, 출석권은 그대로), 기간이 지난 한정 꾸미기는 정리 */
+/** 시즌이 끝나면 새 시즌(출석판 · 패스 초기화, 출석권 · 한정 꾸미기는 그대로) */
 function rolloverPass(s, c) {
   const ps = s.pass;
   if (passDay(ps, c.today) > PASS.days || passDay(ps, c.today) < 1) {
     s.pass = { ...emptyPass(c.today), tokens: ps.tokens || [], tickets: ps.tickets, season: (ps.season || 1) + 1 };
   }
-  const lim = s.deco.limited || (s.deco.limited = {});
-  for (const [k, until] of Object.entries(lim)) {
-    if (until >= c.today) continue;
-    delete lim[k];
-    const [cat, id] = k.split(':');
-    if (s.deco.use[cat] === id) s.deco.use[cat] = DECO_DEFAULT_USE[cat];
-  }
+  if (!s.deco.limited) s.deco.limited = {};
 }
 
 function claimPaid(s, c, d) {
@@ -2162,13 +2216,15 @@ function grantPassReward(s, c, r, title, key) {
     reward.chestKind = r.chest;
   }
   if (r.deco) {
-    const until = addDays(c.today, PASS.limitedDays - 1);
+    const fresh = [];
     for (const k of r.deco) {
-      s.deco.limited[k] = until;
       const [cat, id] = k.split(':');
+      if (s.deco.limited[k]) { reward.pieces = (reward.pieces || 0) + (LIMITED_DUP_PIECES[cat] || 5); continue; }
+      s.deco.limited[k] = LIMITED_FOREVER;
       s.deco.use[cat] = id;
+      fresh.push(k);
     }
-    reward.deco = r.deco;
+    if (fresh.length) reward.deco = fresh;
   }
   pushLog(s, c.now, { kind: 'reward', text: `${title}: ${passRewardText(r)}` });
   grant(s, c, reward);

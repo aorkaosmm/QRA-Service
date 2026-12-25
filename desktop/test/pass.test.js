@@ -72,7 +72,7 @@ test('결석-출석권: 지난 빈 날만 메우고, 메우면 개근 보상이 
   assert.equal(s.pass.tickets, 1);
 });
 
-test('30일 개근: 한정 테마 · 글꼴, 30일 뒤 사라지고 새 시즌이 시작된다', () => {
+test('30일 개근: 한정 테마 · 글꼴은 계속 갖고, 새 시즌에 또 받으면 달력조각으로', () => {
   let s = fresh();
   s = act(s, 'pass/buy', {}).state;
   for (let d = 1; d <= 30; d++) s = act(s, 'pass/checkin', {}, at(d)).state;
@@ -87,11 +87,22 @@ test('30일 개근: 한정 테마 · 글꼴, 30일 뒤 사라지고 새 시즌�
   assert.equal(s.pass.bought, false);
   assert.equal(s.pass.tickets, tickets);
   assert.equal(passDay(s.pass, s.daily.day), 1);
-  assert.ok(decoOwns(s, 'theme', 'passwinter'), '받은 날부터 30일은 그대로');
-  // 받은 날(30일째) + 30일 = 60일째에는 사라지고 기본으로 돌아간다
-  s = act(s, 'pass/checkin', {}, at(60)).state;
-  assert.ok(!decoOwns(s, 'theme', 'passwinter'));
-  assert.notEqual(s.deco.use.theme, 'passwinter');
+  // 오래 지나도 그대로 갖는다
+  s = act(s, 'pass/checkin', {}, at(61)).state;
+  assert.ok(decoOwns(s, 'theme', 'passwinter'));
+  assert.equal(s.deco.use.theme, 'passwinter');
+  // 예전 저장(30일 기한)도 계속 갖는 것으로 바뀐다
+  const old = JSON.parse(JSON.stringify(s));
+  old.deco.limited['theme:passwinter'] = '2026-01-01';
+  assert.ok(decoOwns(migrate(old, at(200)), 'theme', 'passwinter'));
+  // 다음 시즌에 또 개근하면 같은 꾸미기 대신 달력조각 (테마 10 + 글꼴 5)
+  const start = 61;
+  s = act(s, 'pass/buy', {}, at(start)).state;
+  let ev = [];
+  for (let d = start + 1; d < start + 30; d++) { const r = act(s, 'pass/checkin', {}, at(d)); s = r.state; if (d === start + 29) ev = r.events; }
+  const ms = ev.find((e) => e.type === 'reward' && /30일 개근/.test(e.title));
+  assert.equal(ms.pieces, 15);
+  assert.equal(ms.deco, undefined);
 });
 
 test('저장 데이터: 패스가 없거나 깨져도 복구된다', () => {

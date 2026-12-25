@@ -2076,3 +2076,29 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
   .fg-gauge { height: 16px; }
   .fg-gauge span { font-size: 10px; line-height: 12px; text-shadow: 1px 0 var(--panel), -1px 0 var(--panel), 0 1px var(--panel), 0 -1px var(--panel); }
 }
+
+/* 오늘의 집중: 하루 처음 5개 보너스 */
+.focus-line { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 11px; }
+.focus-line .fc-dots { display: inline-flex; gap: 3px; }
+.focus-line .fc-dots i { width: 9px; height: 9px; border: 1px solid var(--accent); background: transparent; }
+.focus-line .fc-dots i.on { background: var(--accent); }
+.focus-line > span:last-child { margin-left: auto; color: var(--muted); }
+.q-ext { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; }
+/* 패스 보상 확률 */
+.ps-odds { margin-top: 10px; }
+.ps-odds .po-row { padding: 7px 9px; margin-bottom: 5px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; }
+.ps-odds .po-row > span { margin-left: 6px; color: var(--muted); }
+.ps-odds .po-row > div { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 4px; }
+.ps-odds .po-row i { font-style: normal; }
+.ps-odds .po-row i[class] { display: inline-flex; align-items: center; gap: 4px; }
+.ps-odds .po-row i[class]::before { content: ''; width: 8px; height: 8px; background: currentColor; border: 1px solid var(--text); }
+.ps-odds .po-row i[class] { -webkit-text-fill-color: var(--text); }
+/* 캘린더 고르기 */
+.cal-pick { display: flex; flex-direction: column; gap: 5px; max-height: 46vh; overflow-y: auto; }
+.cal-pick .cal-row { display: flex; align-items: center; gap: 9px; padding: 9px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.cal-pick .cal-row span { min-width: 0; }
+.cal-pick .cal-row b, .cal-pick .cal-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-pick .cal-row small { color: var(--muted); }
+/* 튜토리얼: 진짜로 눌러 볼 곳 */
+.tut-hole.press { animation: tut-press .9s ease-in-out infinite alternate; }
+@keyframes tut-press { to { box-shadow: 0 0 0 9999px rgba(8, 6, 16, 0.62), 0 0 0 4px #fff6c8, 0 0 26px 10px rgba(255, 236, 160, .8); } }

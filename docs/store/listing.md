@@ -31,6 +31,8 @@ CalendaRPG - 일정 지키는 달력 RPG
 📅 진짜로 쓰는 달력
 • 빈 날짜를 누르면 바로 일정 추가, 여러 날 일정은 막대로 쭉 이어져요
 • 오늘 할 일 · 일일임무를 체크하면 경험치 · 골드 · 장비 상자를 받아요
+• 하루 처음 끝낸 5개는 '오늘의 집중' 보너스 — 할 일이 용사를 키우는 가장 빠른 길이에요
+• 쓰던 구글 캘린더 일정을 그대로 불러와요 (제목 · 날짜 · 시각만, 언제든 끄기)
 • 일정 알림, 반복 일정, 일정에 웹 링크 넣기
 • 홈 화면 달력 위젯 — 꾸민 달력 그대로 보여요
 
@@ -77,6 +79,8 @@ CalendaRPG is a calendar where keeping your plans makes your hero stronger.
 📅 A calendar you actually use
 • Tap an empty day to add a plan; multi-day plans stretch as one bar
 • Check off today's tasks and daily quests for XP, gold and gear chests
+• Your first 5 completions a day earn a big Focus bonus
+• Bring in the Google Calendar events already on your phone (titles, dates and times only)
 • Reminders, repeating plans and web links in plans
 • Home-screen calendar widget that shows your decorated calendar
 

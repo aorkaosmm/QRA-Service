@@ -102,6 +102,16 @@ export function rollRune(rng, maxRank, minRank = 1) {
   return rng.weighted(w);
 }
 
+/** 룬 확률표 [[id, %], …]: rollRune 과 같은 계산 (화면에 보여 줄 때) */
+export function runeOdds(maxRank, minRank = 1) {
+  const hi = Math.max(1, Math.min(26, maxRank));
+  const lo = Math.max(1, Math.min(hi, minRank));
+  const w = [];
+  for (let r = lo; r <= hi; r++) w.push([RUNE_IDS[r - 1], 0.72 ** (r - lo)]);
+  const sum = w.reduce((a, [, v]) => a + v, 0);
+  return w.map(([id, v]) => [id, (v / sum) * 100]);
+}
+
 /* ── 보석 ─────────────────────────────── */
 
 /** 보석 단계: 1 보석 · 2 상급 · 3 완벽한 (0 = 보석 조각, 보상으로 받는 것) */

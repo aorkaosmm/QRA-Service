@@ -27,6 +27,7 @@ const native = Capacitor.isNativePlatform();
 const WidgetBridge = registerPlugin('WidgetBridge');
 const AdsNative = registerPlugin('CalendaAds');
 const BillingNative = registerPlugin('CalendaBilling');
+const CalendarNative = registerPlugin('CalendaCalendar');
 
 const local = {
   get(k) { try { return window.localStorage.getItem(k); } catch { return null; } },
@@ -269,6 +270,13 @@ function scheduleNotifications(state) {
       unfinished: async () => (await BillingNative.unfinished()).purchases || [],
       consume: async (token) => (await BillingNative.consume({ token })).ok,
     };
+    // 휴대폰 캘린더 불러오기 (cal-sync.js, 읽기 전용)
+    window.CalendaCal = {
+      status: () => CalendarNative.status(),
+      ask: () => CalendarNative.ask(),
+      calendars: async () => (await CalendarNative.calendars()).calendars || [],
+      events: async (from, to, ids) => (await CalendarNative.events({ from, to, ids })).events || [],
+    };
     // 일정 링크 → 브라우저 앱 (열 앱이 없으면 false)
     api.openUrl = async (url) => {
       const r = await WidgetBridge.openUrl({ url });
@@ -399,7 +407,7 @@ function scheduleNotifications(state) {
 
   if (native) {
     // 다시 열 때: 시스템 바 여백이 늦게 다시 들어와도 필드화면 자리를 몇 초 동안 계속 맞춘다
-    App.addListener('resume', () => { handlePending(); restoreOverlay(); if (field) { field.settle(); field.take(); } });
+    App.addListener('resume', () => { handlePending(); window.dispatchEvent(new Event('calenda-resume')); restoreOverlay(); if (field) { field.settle(); field.take(); } });
     App.addListener('pause', () => { if (field) field.take(); syncWidgets(state, hp, { now: true }); });
     // 뒤로 가기: 창 닫기 → 관리자 편집기 · 던전 전투 화면 → 일정 › 캘린더 → 앱 내리기
     App.addListener('backButton', () => {

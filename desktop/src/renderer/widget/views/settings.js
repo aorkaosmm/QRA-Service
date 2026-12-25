@@ -1,4 +1,5 @@
 // 설정 묶음: 작은 탭 4개 — 위젯(화면 포함) · 알림 · 일정 · 계정 (Windows · 안드로이드 · 웹이 같은 구성, 그 기기에서 동작하는 줄만)
+import { calAvailable, calPrefs, openCalImport } from '../cal-sync.js';
 import { CATEGORIES, CATEGORY_ORDER, WEEKDAYS_KO, DEFAULT_GROUP_ID } from '../../../core/constants.js';
 import { catIcon, uiIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast, openModal } from '../ui.js';
@@ -97,6 +98,11 @@ function scheduleHtml(ctx) {
     </div>`).join('');
   return `${title('calendar', '하루')}
     ${row('하루 시작 시각', '밤늦게 끝낸 임무를 전날로 칠 때', `<select data-setting-select="dayStartHour">${[0, 1, 2, 3, 4, 5, 6].map((h) => `<option value="${h}" ${s.dayStartHour === h ? 'selected' : ''}>${h === 0 ? '자정 (0시)' : `새벽 ${h}시`}</option>`).join('')}</select>`)}
+
+    ${title('calendar', '구글 캘린더 불러오기')}
+    ${calAvailable()
+    ? row(calPrefs().on ? '불러오는 중' : '휴대폰 캘린더 일정을 앱으로', calPrefs().on ? `캘린더 ${calPrefs().ids.length}개 · 앱을 열 때마다 맞춰요` : '제목 · 날짜 · 시각만 읽어요. 원래 캘린더는 그대로예요', `<button class="btn small ${calPrefs().on ? '' : 'primary'}" data-act="cal-import">${calPrefs().on ? '바꾸기' : '불러오기'}</button>`)
+    : note('안드로이드 앱에서 켜면 여기에도 같은 일정이 보여요.')}
 
     ${title('sword', '일일임무 관리', ` <span class="count">${dailies.length}개</span>`)}
     ${dailyList || '<div class="empty">일일임무가 없어요.</div>'}
@@ -336,6 +342,7 @@ const actions = {
     await getAuth().signOut();
     await ctx.relogin();
   },
+  'cal-import': (_el, ctx) => openCalImport(ctx),
   tutorial: (_el, ctx) => { if (ctx.startTutorial) ctx.startTutorial(); },
   unblock: async (el, ctx) => {
     if (!ctx.live) return;

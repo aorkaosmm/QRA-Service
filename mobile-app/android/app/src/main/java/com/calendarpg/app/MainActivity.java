@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WidgetBridgePlugin.class);
         registerPlugin(AdsPlugin.class);
         registerPlugin(BillingPlugin.class);
+        registerPlugin(CalendarPlugin.class);
         super.onCreate(savedInstanceState);
         current = this;
         attachField();
