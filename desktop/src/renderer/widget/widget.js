@@ -573,6 +573,16 @@ async function main() {
           toast(`${uiIcon('stamp', 1)} ${ev.day}일째 출석! ${esc(passRewardText(ev.free))}${ev.paid ? ` · 패스 ${esc(passRewardText(ev.paid))}` : ''}${ms}`, { kind: ev.ms && ev.ms.length ? 'level' : '', life: 3200 });
           break;
         }
+        case 'adPassBought':
+          sfx('buy');
+          toast(`${uiIcon('pass', 1)} 광고 패스를 열었어요! ${ev.left}일 동안 광고 없이 바로 받아요`, { kind: 'level', life: 3600 });
+          break;
+        case 'adAll': {
+          const got = [ev.gold && `골드 +${ev.gold.toLocaleString('ko-KR')}`, ev.xp && `경험치 +${ev.xp.toLocaleString('ko-KR')}`, ev.gems && `보석 조각 +${ev.gems}`, ev.pieces && `달력조각 +${ev.pieces}`, ev.tickets && `레이드 입장권 +${ev.tickets}`, ev.boostMin && `사냥 부스터 +${ev.boostMin}분`, ev.chests && `상자 ${ev.chests}개`].filter(Boolean);
+          toast(`${uiIcon('pass', 1)} <span>광고 보상 ${ev.n}개를 한 번에 받았어요!<br><small>${got.join(' · ')}</small></span>`, { kind: 'level', life: 5200 });
+          if (ev.pieces) pulse('pieces-wrap');
+          break;
+        }
         case 'passBought':
           sfx('buy');
           toast(`${uiIcon('pass', 1)} 캘린더 패스를 열었어요!${ev.days ? ` 지난 출석 ${ev.days}일 보상을 받았어요` : ''}`, { kind: 'level', life: 3600 });

@@ -2,7 +2,7 @@
 import { GEAR_SHOP, MY_REWARD_TIERS, RARITIES, RARITY_ORDER, AD_REWARD, AD_CHESTS, adChestFor, GEMS, AD_EXTRA, adBoostPct, adIdleMult } from '../../../core/constants.js';
 import { fieldRate, gearShopSlot } from '../../../core/engine.js';
 import { fieldStage, xpPerKill } from '../../../core/field-stages.js';
-import { watchAd, adExtraState } from '../ads.js';
+import { watchAd, adExtraState, adFree } from '../ads.js';
 import { uiIcon, chestIcon, gemIcon, itemIcon } from '../../shared/sprite-canvas.js';
 import { esc, timeAgo, confirmDialog, toast } from '../ui.js';
 import { sfx } from '../../shared/sfx.js';
@@ -31,7 +31,7 @@ function gearShopBody(ctx) {
   const odds = RARITY_ORDER.map((k) => `${RARITIES[k].label} ${GEAR_SHOP.weights[k]}%`).join(' · ');
   return `
     <div class="gs-head"><span class="muted small">새 물건까지 <b>${restockText()}</b></span>
-      <button class="btn small primary" data-act="gs-reroll" ${left > 0 ? '' : 'disabled'}>광고 보고 바꾸기 ${left}/${GEAR_SHOP.rerolls}</button></div>
+      <button class="btn small primary" data-act="gs-reroll" ${left > 0 ? '' : 'disabled'}>${adFree(ctx) ? '바로 바꾸기' : '광고 보고 바꾸기'} ${left}/${GEAR_SHOP.rerolls}</button></div>
     <ul class="au-list">${rows}</ul>
     <div class="muted small gs-odds">매일 낮 12시 · 밤 12시에 새 물건이 와요. 등급 확률: ${odds}</div>`;
 }
@@ -69,7 +69,8 @@ function shopBody(ctx) {
       <div class="ad-head"><b>광고 보상</b> <span>오늘 ${ads}/${AD_REWARD.perDay}</span></div>
       <div class="ad-track">${steps}<div class="ad-step chest${adDone ? ' done' : ''}"><small>모두</small>${chestIcon(box.kind, 1)}<b>상자</b></div></div>
       ${boxRows}
-      <button class="btn primary" data-act="ad-watch" ${adDone ? 'disabled' : ''} style="width:100%;margin-top:8px">${adDone ? '오늘 광고 보상을 모두 받았어요' : `광고 보고 ${ads + 1}번째 보상 받기`}</button>
+      <button class="btn primary" data-act="ad-watch" ${adDone ? 'disabled' : ''} style="width:100%;margin-top:8px">${adDone ? '오늘 광고 보상을 모두 받았어요' : `${adFree(ctx) ? '바로' : '광고 보고'} ${ads + 1}번째 보상 받기`}</button>
+      <button class="btn ghost small ad-pass-link" data-act="go-ad-pass">${uiIcon('pass', 1)} ${adFree(ctx) ? '광고 패스로 한 번에 받기' : '광고 없이 한 번에 받기 · 광고 패스'}</button>
     </div>`;
   const x = adExtraState(state, ctx.today, Date.now());
   const xpMin = fieldRate(state).kpm * xpPerKill(fieldStage(stage));
@@ -165,6 +166,7 @@ const shopActions = {
     }
   },
   /** 광고 보기: 네이티브 광고(AdMob)가 붙으면 window.CalendaAds.show() 로 끝까지 본 뒤에만 보상 */
+  'go-ad-pass': (_el, ctx) => { ctx.ui.passTab = 'ad'; ctx.switchTab('pass'); },
   'ad-watch': async (_el, ctx) => { await watchAd(ctx, 'ad/reward'); },
   /** 따로 보는 광고 (사냥 부스터 · 비운 동안 보상 · 입장권 · 상자 하나 더 · 연속 기록) */
   adx: async (el, ctx) => {

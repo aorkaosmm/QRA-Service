@@ -1,10 +1,11 @@
 // 일정 › 패스: 월간 캘린더 패스 출석판 (도트 그림)
 // 맨 위 시즌 배너(가격 · 구매) → 개근 단계 레일(7 · 14 · 21 · 30) → 오늘 출석 카드 → 30일 출석판 → 결석-출석권 · 한정 꾸미기
-import { passProduct, buyPass } from '../billing.js';
+import { shopProduct, buyProduct } from '../billing.js';
+import { adPassRender, adPassSignature, adPassActions } from './ad-pass.js';
 import { TEST_PERIOD } from '../../../core/engine.js';
 import { GEM_ORDER, RARITIES, RARITY_ORDER, GOLD_CHEST_WEIGHTS, MY_REWARD_TIERS, PITY } from '../../../core/constants.js';
 import { RUNES, runeOdds, stageRuneMax } from '../../../core/sockets.js';
-import { PASS, PASS_INSTANT, PASS_MILESTONES, passFree, passPaid, passDay, passEnd, passStreak, passRewardText } from '../../../core/pass.js';
+import { AD_PASS, adPassLeft, PASS, PASS_INSTANT, PASS_MILESTONES, passFree, passPaid, passDay, passEnd, passStreak, passRewardText } from '../../../core/pass.js';
 import { decoItem } from '../../../core/deco.js';
 import { uiIcon, gemIcon, chestIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast } from '../ui.js';
@@ -162,23 +163,35 @@ function footer(ctx, ps) {
     </div>`;
 }
 
+/** 맨 위 단추 2개: 캘린더 패스 · 광고 패스 */
+function passTabs(ctx, cur) {
+  const s = ctx.state;
+  const left = adPassLeft(s, ctx.today);
+  const tab = (k, name, sub, on) => `<button type="button" class="pt-btn ${cur === k ? 'on' : ''}" data-act="pass-tab" data-v="${k}">${uiIcon(k === 'cal' ? 'calendar' : 'pass', 2)}<span><b>${name}</b><small class="${on ? 'own' : ''}">${sub}</small></span></button>`;
+  return `<div class="pass-tabs">${tab('cal', '캘린더 패스', s.pass.bought ? '사용 중' : PASS.priceLabel, s.pass.bought)}${tab('ad', '광고 패스', left ? `${left}일 남음` : AD_PASS.priceLabel, left)}</div>`;
+}
+const passTab = (ctx) => (ctx.ui.passTab === 'ad' ? 'ad' : 'cal');
+
 export const passView = {
-  signature: (ctx) => JSON.stringify([ctx.today, ctx.state.pass, ctx.state.deco.limited, ctx.state.field.best]),
+  signature: (ctx) => JSON.stringify([passTab(ctx), adPassSignature(ctx), ctx.today, ctx.state.pass, ctx.state.deco.limited, ctx.state.field.best]),
   render(ctx) {
+    if (passTab(ctx) === 'ad') return `<div class="pass-view">${passTabs(ctx, 'ad')}${adPassRender(ctx)}</div>`;
     const ps = ctx.state.pass;
     const day = Math.min(PASS.days, Math.max(1, passDay(ps, ctx.today)));
-    return `<div class="pass-view">${banner(ctx, ps, day)}${rail(ps, day)}${todayCard(ps, day)}${board(ps, day)}${oddsHtml(ctx)}${footer(ctx, ps)}</div>`;
+    return `<div class="pass-view">${passTabs(ctx, 'cal')}${banner(ctx, ps, day)}${rail(ps, day)}${todayCard(ps, day)}${board(ps, day)}${oddsHtml(ctx)}${footer(ctx, ps)}</div>`;
   },
   actions: {
+    ...adPassActions,
+    'pass-tab': (el, ctx) => { ctx.ui.passTab = el.dataset.v; ctx.rerender(true); },
     // 꾸미기 화면에서 한정 테마를 입혀 본다 (사기 전 미리보기)
     'pass-theme': (_el, ctx) => { previewDeco(ctx, 'theme', PASS_INSTANT.reward.deco[0].split(':')[1]); ctx.switchTab('deco'); },
     'pass-checkin': async (_el, ctx) => { await ctx.act('pass/checkin', {}); },
     'pass-buy': async (_el, ctx) => {
       const left = PASS.days - passDay(ctx.state.pass, ctx.today) + 1;
-      const prod = await passProduct();
+      const prod = await shopProduct();
       if (prod) {
         const go = await confirmDialog(`캘린더 패스 <b>${esc(prod.price)}</b><br><small>이번 시즌이 끝날 때까지 <b>${left}일</b> 동안 써요. ${esc(PASS_INSTANT.label)}은 바로 받고 계속 가져요. 지금까지 출석한 날의 패스 보상도 한꺼번에 받아요. 자동으로 다시 결제되지 않아요.<br><br><b>상자 확률</b><br>${oddsLine()}<br>룬 확률은 패스 화면 아래에 있어요.</small>`, { ok: '결제하기' });
-        if (go) await buyPass(ctx);
+        if (go) await buyProduct(ctx);
         return;
       }
       if (!TEST_PERIOD) { toast('결제는 앱 출시와 함께 열려요.'); return; }

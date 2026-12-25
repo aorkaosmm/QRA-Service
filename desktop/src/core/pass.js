@@ -3,7 +3,7 @@
 // - 패스(3,900원): 매일 달력조각 1개 + 그날 보상, 그리고 개근 단계(7 · 14 · 21 · 30일) 보상
 // - 개근 = 1일부터 그날까지 빠진 날이 없음. 빠진 날은 결석-출석권으로 메운다 (패스 15일 보상 · 레이드 3%)
 // - 한정 테마는 패스를 사면 바로 받는다. 14일 개근 한정 싸인펜 색 · 30일 개근 한정 글꼴도 한 번 받으면 계속 가진다. 이미 가진 것은 달력조각으로 바꿔 준다
-import { addDays } from './dates.js';
+import { addDays, diffDays } from './dates.js';
 
 export const PASS = { price: 3900, priceLabel: '3,900원', days: 30, productId: 'calendar_pass_30', raidTicketChance: 0.03 };
 /** 한정 꾸미기는 한 번 받으면 계속 가진다 (예전에는 30일). 저장에는 끝나지 않는 날짜로 적는다 */
@@ -32,6 +32,18 @@ export const PASS_MILESTONES = [
   { d: 21, label: '레이드 입장권 3 + 룬 2', reward: { raid: 3, rune: 2 } },
   { d: 30, label: '한정 글꼴 + 달력조각 10', reward: { deco: ['font:passdohyeon'], pieces: 10 } },
 ];
+
+/**
+ * 광고 패스 (3,900원 · 30일): 광고를 보지 않고 광고 보상을 바로 받는다. 보상 양 · 하루 횟수는 그대로.
+ * 또 사면 남은 기간 뒤에 30일이 이어진다. until = 쓸 수 있는 마지막 날
+ */
+export const AD_PASS = { price: 3900, priceLabel: '3,900원', days: 30, productId: 'ad_pass_30' };
+export const emptyAdPass = () => ({ until: null, tokens: [] });
+/** 광고 패스 남은 날 (오늘 포함, 없으면 0) */
+export const adPassLeft = (s, today) => {
+  const until = s && s.adPass && s.adPass.until;
+  return until && until >= today ? diffDays(today, until) + 1 : 0;
+};
 
 export const emptyPass = (today) => ({ start: today, bought: false, att: {}, paid: {}, ms: {}, tickets: 0, season: 1 });
 

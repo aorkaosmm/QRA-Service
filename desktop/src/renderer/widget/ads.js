@@ -3,6 +3,7 @@
 import { TEST_PERIOD } from '../../core/engine.js';
 import { AD_EXTRA, RAID } from '../../core/constants.js';
 import { addDays, diffDays } from '../../core/dates.js';
+import { adPassLeft } from '../../core/pass.js';
 import { isDailyScheduled, isDailyDone } from '../../core/selectors.js';
 import { toast, confirmDialog } from './ui.js';
 import { sfx } from '../shared/sfx.js';
@@ -16,9 +17,29 @@ export function adFailText(status, code) {
   return `광고를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.${tail}`;
 }
 
+/** 광고 패스를 쓰는 중인가 (광고 없이 바로 받는다) */
+export const adFree = (ctx) => adPassLeft(ctx.state, ctx.today) > 0;
+
+/** 길드에 있으면 길드 주간 광고 합계에 n번 더한다 (실패해도 보상과는 상관없음) */
+async function countForGuild(ctx, n = 1) {
+  if (!ctx.live || typeof ctx.live.guildAdAdd !== 'function') return;
+  for (let i = 0; i < n; i++) { try { await ctx.live.guildAdAdd(); } catch { return; } }
+}
+
+/** 광고 패스: 받을 수 있는 광고 보상을 한 번에 */
+export async function claimAllAds(ctx) {
+  const res = await ctx.act('ad/all', {});
+  if (res.ok) {
+    sfx('buy');
+    const ev = (res.events || []).find((e) => e.type === 'adAll');
+    countForGuild(ctx, ev ? ev.n : 1);
+  }
+  return res;
+}
+
 export async function watchAd(ctx, type, payload = {}) {
   const ads = typeof window !== 'undefined' ? window.CalendaAds : null;
-  if (ads && typeof ads.show === 'function') {
+  if (adFree(ctx)) { /* 광고 패스: 광고 없이 바로 */ } else if (ads && typeof ads.show === 'function') {
     let r = 'error';
     try { r = await ads.show(); } catch { r = 'error'; }
     if (r !== 'ok') {
@@ -32,8 +53,7 @@ export async function watchAd(ctx, type, payload = {}) {
   const res = await ctx.act(type, payload);
   if (res.ok) {
     sfx('buy');
-    // 길드에 있으면 길드 주간 광고 합계에 1번 더한다 (실패해도 보상과는 상관없음)
-    if (ctx.live && typeof ctx.live.guildAdAdd === 'function') ctx.live.guildAdAdd().catch(() => {});
+    countForGuild(ctx);
   }
   return res;
 }
@@ -44,7 +64,7 @@ export async function offerExtraChest(ctx) {
   const o = s.adx && s.adx.chest;
   const left = AD_EXTRA.chest.perDay - ((s.daily && s.daily.adChest) || 0);
   if (!o || o.day !== ctx.today || left <= 0) return;
-  const yes = await confirmDialog(`광고를 보고 「${o.label}」을(를) 한 번 더 열까요? (오늘 ${left}번 남음)`, { ok: '광고 보고 받기' });
+  const yes = await confirmDialog(`${adFree(ctx) ? '' : '광고를 보고 '}「${o.label}」을(를) 한 번 더 열까요? (오늘 ${left}번 남음)`, { ok: adFree(ctx) ? '바로 받기' : '광고 보고 받기' });
   if (yes) await watchAd(ctx, 'ad/chest');
 }
 

@@ -2118,3 +2118,22 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .boss-hp.me-hp .bar i { background: linear-gradient(90deg, #2fa860, #6fdc8c); }
 .dg-log .hurt b { color: #e0435f; }
 .dg-log .fall { color: #e0435f; font-weight: 700; }
+
+/* 패스: 캘린더 패스 · 광고 패스 단추 */
+.pass-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.pt-btn { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 9px 10px; text-align: left; font: inherit; color: var(--text); background: var(--panel2); border: 2px solid var(--line); border-radius: 8px; cursor: pointer; }
+.pt-btn.on { border-color: var(--accent); background: var(--soft, var(--panel2)); box-shadow: inset 0 -3px 0 var(--accent); }
+.pt-btn b, .pt-btn small { display: block; }
+.pt-btn b { font-size: 13px; }
+.pt-btn small { margin-top: 2px; font-size: 11px; color: var(--muted); }
+.pt-btn small.own { color: var(--ok, #2fa860); }
+.ap-banner { padding: 12px; color: #fff; background: linear-gradient(180deg, #12324a, #1d5570); border: 2px solid var(--ink); }
+.ap-banner.on { background: linear-gradient(180deg, #14503a, #1f7a55); }
+.ap-top { display: flex; align-items: center; gap: 10px; }
+.ap-top > div { flex: 1; min-width: 0; }
+.ap-top b, .ap-top small { display: block; }
+.ap-top b { font-size: 16px; }
+.ap-top small { margin-top: 3px; font-size: 11px; color: #cfeaf6; }
+.ap-all { width: 100%; margin-top: 11px; }
+.ap-all[disabled] { color: #fff; opacity: .75; }
+.ad-pass-link { width: 100%; margin-top: 6px; }

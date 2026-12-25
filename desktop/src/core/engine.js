@@ -45,7 +45,7 @@ import {
   DECO_CATS, DECO_ITEMS, DECO_DEFAULT_USE, DECO_EXCHANGE, PERFECT_DAY_PIECES, decoItem, decoOwns, exchangeLeft, exchangeCost,
 } from './deco.js';
 import { CAL_IMPORT } from './cal-import.js';
-import { PASS, LIMITED_FOREVER, LIMITED_DUP_PIECES, PASS_INSTANT, PASS_MILESTONES, passFree, passPaid, passDay, passStreakTo, passRewardText, emptyPass } from './pass.js';
+import { AD_PASS, adPassLeft, emptyAdPass, PASS, LIMITED_FOREVER, LIMITED_DUP_PIECES, PASS_INSTANT, PASS_MILESTONES, passFree, passPaid, passDay, passStreakTo, passRewardText, emptyPass } from './pass.js';
 
 export class ActionError extends Error {
   constructor(message) {
@@ -128,6 +128,8 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     adx: { boostUntil: 0, streakSavedOn: null, idle: null, chest: null, guildWeek: '', guildGot: [] },
     // 월간 캘린더 패스: 시즌 시작일 · 산 여부 · 출석('a') / 메움('f') · 받은 패스 보상 · 받은 개근 보상 · 결석-출석권
     pass: emptyPass(today),
+    // 광고 패스: 쓸 수 있는 마지막 날 · 결제 확인값
+    adPass: emptyAdPass(),
     // 달력 꾸미기: 달력조각 · 산 꾸미기('분류:id') · 지금 쓰는 꾸미기
     deco: { pieces: 0, owned: [], use: { ...DECO_DEFAULT_USE } },
     job: { path: [], at: null, weapons: [] },
@@ -197,6 +199,7 @@ function launchReset(raw, now) {
   const pass = raw.pass || {};
   if (pass.bought && Array.isArray(pass.tokens) && pass.tokens.length) next.pass = structuredClone(pass);
   else if (Array.isArray(pass.tokens) && pass.tokens.length) next.pass.tokens = [...pass.tokens];
+  if (raw.adPass) next.adPass = structuredClone(raw.adPass); // 돈을 내고 산 것만 생긴다
   next.stats.questsDone = Math.max(0, Number(raw.stats && raw.stats.questsDone) || 0);
   next.meta = { createdAt: Number(raw.meta && raw.meta.createdAt) || now, updatedAt: now, launch: LAUNCH, launchNotice: true };
   return next;
@@ -229,6 +232,7 @@ export function migrate(raw, now = Date.now()) {
     gearShop: raw.gearShop && Array.isArray(raw.gearShop.items) ? { slot: String(raw.gearShop.slot || ''), items: raw.gearShop.items.filter((g) => g && g.item && RARITIES[g.item.rarity] && SLOTS[g.item.slot] && g.price > 0).slice(0, GEAR_SHOP.size) } : base.gearShop,
     adx: { ...base.adx, ...(raw.adx || {}) },
     pass: cleanPass(raw.pass, base.pass),
+    adPass: cleanAdPass(raw.adPass),
     gems: { ...base.gems, ...(raw.gems || {}) },
     runes: cleanRunes(raw.runes),
     gemStones: cleanGemStones(raw.gemStones),
@@ -782,6 +786,47 @@ const HANDLERS = {
     s.stats.adsWatched = (s.stats.adsWatched || 0) + 1;
     pushLog(s, c.now, { kind: 'reward', text: `연속 기록 지키기: 어제 일일임무 ${missed.length}개` });
     c.events.push({ type: 'adStreak', day: y, n: missed.length });
+  },
+  /* 광고 패스 구매: 결제가 끝난 뒤 앱이 보낸다. 같은 결제 토큰은 한 번만 */
+  'adPass/buy'(s, p, c) {
+    if (!p.token) throw new ActionError('결제 확인이 필요해요.');
+    const token = hashString(String(p.token)).toString(36);
+    if (s.adPass.tokens.includes(token)) return;
+    const from = adPassLeft(s, c.today) ? addDays(s.adPass.until, 1) : c.today;
+    s.adPass = { until: addDays(from, AD_PASS.days - 1), tokens: [...s.adPass.tokens, token].slice(-20) };
+    pushLog(s, c.now, { kind: 'reward', text: `광고 패스 ${AD_PASS.days}일 (${s.adPass.until}까지)` });
+    c.events.push({ type: 'adPassBought', until: s.adPass.until, left: adPassLeft(s, c.today) });
+  },
+  /* 광고 패스: 오늘 받을 수 있는 광고 보상을 한 번에. 장비 상인 바꾸기(지금 물건이 사라짐) · 연속 기록 지키기(7일에 한 번)는 따로 누른다 */
+  'ad/all'(s, _p, c) {
+    if (!adPassLeft(s, c.today)) throw new ActionError('광고 패스가 있으면 한 번에 받을 수 있어요.');
+    const from = c.events.length;
+    let n = 0;
+    const run = (type, max) => {
+      for (let i = 0; i < max; i++) {
+        try { HANDLERS[type](s, {}, c); n += 1; } catch (e) { if (e instanceof ActionError) return; throw e; }
+      }
+    };
+    const boost0 = Math.max(c.now, s.adx.boostUntil || 0);
+    run('ad/raidTicket', AD_EXTRA.raid.perDay);
+    run('ad/idle', AD_EXTRA.idle.perDay);
+    run('ad/chest', 1);
+    run('ad/boost', AD_EXTRA.boost.perDay);
+    run('ad/reward', AD_REWARD.perDay);
+    if (!n) throw new ActionError('지금 받을 수 있는 광고 보상이 없어요.');
+    // 하나씩 뜨던 알림은 합쳐서 한 번만 (상자 · 레벨 업은 그대로 보여 준다)
+    const all = c.events.splice(from);
+    const sum = { type: 'adAll', n, gold: 0, xp: 0, pieces: 0, gems: 0, tickets: 0, chests: 0, boostMin: Math.round((Math.max(c.now, s.adx.boostUntil || 0) - boost0) / 60000) };
+    for (const e of all) {
+      if (e.type === 'adChest' || e.type === 'adExtraChest') sum.chests += 1;
+      if (e.type === 'adRaidTicket') sum.tickets += 1;
+      if (e.type !== 'reward' || e.source !== 'ad') continue;
+      sum.gold += e.gold || 0;
+      sum.xp += e.xp || 0;
+      sum.pieces += e.pieces || 0;
+      sum.gems += Object.values(e.gems || {}).reduce((a, v) => a + v, 0);
+    }
+    c.events.push(sum, ...all.filter((e) => !['adRaidTicket', 'adBoost'].includes(e.type) && !(e.type === 'reward' && e.source === 'ad')));
   },
   /* 캘린더 패스: 오늘 출석 (무료 보상, 패스가 있으면 패스 보상도) */
   'pass/checkin'(s, p, c) {
@@ -2169,6 +2214,14 @@ function cleanPass(raw, base) {
     tokens: Array.isArray(p.tokens) ? p.tokens.filter((t) => typeof t === 'string').slice(-20) : [],
     tickets: clampInt(p.tickets, 0, 99),
     season: clampInt(p.season ?? 1, 1, 100000),
+  };
+}
+
+function cleanAdPass(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  return {
+    until: typeof p.until === 'string' && DATE_RE.test(p.until) ? p.until : null,
+    tokens: Array.isArray(p.tokens) ? p.tokens.filter((t) => typeof t === 'string').slice(-20) : [],
   };
 }
 

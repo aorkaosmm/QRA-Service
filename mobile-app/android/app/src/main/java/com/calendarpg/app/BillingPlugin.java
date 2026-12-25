@@ -24,7 +24,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 구글 플레이 결제 (소비성 상품: 캘린더 패스).
+ * 구글 플레이 결제 (소비성 상품: 캘린더 패스 calendar_pass_30 · 광고 패스 ad_pass_30).
  * buy 가 끝나면 웹 화면이 패스를 지급하고 consume 을 부른다. 지급 전에 꺼진 결제는 unfinished 로 다시 찾는다.
  */
 @CapacitorPlugin(name = "CalendaBilling")
