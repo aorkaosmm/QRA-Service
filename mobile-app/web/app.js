@@ -304,12 +304,21 @@ function scheduleNotifications(state) {
     api.oauthRedirect = 'com.calendarpg.app://auth-callback';
     let oauthWait = null;
     App.addListener('appUrlOpen', (ev) => {
-      if (!oauthWait || !ev || !String(ev.url || '').startsWith(api.oauthRedirect)) return;
+      if (!ev || !String(ev.url || '').startsWith(api.oauthRedirect)) return;
+      if (!oauthWait) { if (api.onLateOauth) api.onLateOauth(String(ev.url)); return; }
       const q = new URL(ev.url.replace(api.oauthRedirect, 'https://x/cb')).searchParams;
       const done = oauthWait;
       oauthWait = null;
       done(q.get('code') ? { ok: true, code: q.get('code') } : { ok: false, error: 'cancelled' });
     });
+    // 브라우저에서 로그인하는 동안 앱이 꺼졌으면, 돌아온 주소로 앱이 새로 켜진다 → 그 code 로 마저 로그인
+    api.launchOauth = async () => {
+      try {
+        const r = await App.getLaunchUrl();
+        const u = String((r && r.url) || '');
+        return u.startsWith(api.oauthRedirect) ? u : null;
+      } catch { return null; }
+    };
     // 카카오 SDK 로그인 (앱 키를 넣어 빌드한 경우만). 없으면 nativeLogin 이 { error: 'unavailable' } → 브라우저 로그인
     let kakaoNative = null;
     api.nativeLogin = async (provider, hashedNonce) => {

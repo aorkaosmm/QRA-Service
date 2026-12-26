@@ -36,6 +36,7 @@ const DICT = {
   // 로그인 화면
   'login.tagline': { ko: '오늘 할 일을 해치우면, 나의 용사가 자란다', en: 'Clear today\'s quests, and your hero grows' },
   'login.kakao': { ko: '카카오로 시작하기', en: 'Start with Kakao' },
+  'login.viaBrowser': { ko: '카카오톡으로 바로 로그인하지 못해서 브라우저로 이어 갈게요. 한 번만 더 로그인해 주세요.', en: 'Could not log in with KakaoTalk directly, so we are switching to the browser. Please log in once more.' },
   'login.waitBrowser': { ko: '브라우저에서 로그인을 마치면 자동으로 들어가요. 다른 방법을 눌러도 돼요.', en: 'Finish signing in the browser — or pick another way.' },
   'login.emailLogin': { ko: '이메일로 로그인', en: 'Log in with email' },
   'login.newHere': { ko: '처음이신가요?', en: 'New here?' },

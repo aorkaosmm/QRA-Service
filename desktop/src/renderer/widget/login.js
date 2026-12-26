@@ -53,25 +53,33 @@ function oauthRedirect(api) {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
+/** 카카오톡 로그인이 이 앱에서 안 되면 하루 동안은 바로 브라우저로 (로그인을 여러 번 시키지 않게) */
+const NATIVE_OFF_KEY = 'calendar_rpg_native_login_off';
+const nativeOff = (p) => { try { return Number(JSON.parse(localStorage.getItem(NATIVE_OFF_KEY) || '{}')[p] || 0) > Date.now(); } catch { return false; } };
+const setNativeOff = (p) => { try { localStorage.setItem(NATIVE_OFF_KEY, JSON.stringify({ [p]: Date.now() + 86400e3 })); } catch { /* 무시 */ } };
+
 /**
  * 서버 계정으로 카카오 · Google 로그인(link=true 면 지금 계정에 연동).
  * Windows · 안드로이드: 기본 브라우저로 열고 돌아온 code 로 끝낸다. 웹: 이 페이지가 넘어갔다가 돌아온다(handleRedirect)
  */
-export async function cloudOAuth(api, auth, provider, { link = false } = {}) {
+export async function cloudOAuth(api, auth, provider, { link = false, onFallback = null } = {}) {
   if (auth.providerEnabled && !(await auth.providerEnabled(provider))) throw new AuthError(`${provider}Setup`);
   // 안드로이드 카카오: 카카오톡 앱으로 로그인(SDK) → ID 토큰을 서버에 바로 넘김. 앱 키가 없거나 서버가 받지 않으면 아래 브라우저 방식
-  if (api && typeof api.nativeLogin === 'function' && typeof auth.signInIdToken === 'function') {
+  if (api && typeof api.nativeLogin === 'function' && typeof auth.signInIdToken === 'function' && !nativeOff(provider)) {
     const n = await auth.makeNonce();
     const r = await api.nativeLogin(provider, n.hashed);
     if (r && r.error === 'cancelled') throw new AuthError(`${provider}Cancel`);
+    let why = r && r.error && r.error !== 'unavailable' ? (r.error === 'config' ? 'K1' : r.error === 'no-id-token' ? 'K3' : 'K4') : '';
     if (r && r.idToken) {
       try {
         return await auth.signInIdToken(provider, { idToken: r.idToken, accessToken: r.accessToken, nonce: n.nonce }, { link });
       } catch (e) {
         // 이미 다른 계정에 연결된 카카오 등 사용자에게 알려야 할 오류는 그대로
         if (e && (e.code === 'taken' || e.code === 'offline' || e.code === 'rate')) throw e;
+        why = 'K2'; // 서버가 토큰을 받지 않음 (Supabase 카카오 Client IDs 에 네이티브 앱 키가 없음 등)
       }
     }
+    if (why) { setNativeOff(provider); if (onFallback) onFallback(why); }
   }
   const url = await auth.oauthUrl(provider, oauthRedirect(api), { link });
   if (api && typeof api.oauthOpen === 'function') {
@@ -92,13 +100,13 @@ export const LOGIN_ICONS = {
 };
 
 /** 웹: 카카오 · Google 에서 ?code=... 로 돌아왔으면 로그인을 마친다 */
-async function handleRedirect(auth) {
+async function handleRedirect(auth, url = null) {
   if (!auth.cloud || !auth.pendingOAuth()) return null;
-  const q = new URLSearchParams(window.location.search);
+  const q = new URLSearchParams(url ? String(url).split('?')[1] || '' : window.location.search);
   const code = q.get('code');
   const err = q.get('error_description') || q.get('error');
   if (!code && !err) return null;
-  try { window.history.replaceState(null, '', window.location.pathname); } catch { /* 무시 */ }
+  if (!url) { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* 무시 */ } }
   if (err) return { error: String(err) };
   try {
     return { session: await auth.finishOAuth(code) };
@@ -136,7 +144,7 @@ export async function ensureLogin(api, { force = false } = {}) {
   const auth = getAuth();
   let notice = null;
   if (auth.cloud && !force) {
-    const back = await handleRedirect(auth);
+    const back = await handleRedirect(auth, api && api.launchOauth ? await api.launchOauth() : null);
     if (back && back.session) return back.session;
     if (back && back.error) notice = back.error;
     const restored = await auth.restore();
@@ -174,6 +182,7 @@ function showLogin(api, auth, done, notice = null) {
   };
 
   let finished = false;
+  let pending = null; // 진행 중인 소셜 로그인 { where, at }
   let oauthTry = 0; // 카카오 · Google 시도 번호: 다른 버튼을 누르면 이전 결과는 버린다
   function finish(session) {
     if (finished) return;
@@ -248,16 +257,21 @@ function showLogin(api, auth, done, notice = null) {
     if (!go) return;
     e.preventDefault();
     if (busy || finished) return;
-    if (go.dataset.go !== 'kakao' && go.dataset.go !== 'google') oauthTry++; // 다른 방법을 고르면 기다리던 브라우저 로그인은 무시
+    if (go.dataset.go !== 'kakao' && go.dataset.go !== 'google') { oauthTry++; pending = null; } // 다른 방법을 고르면 기다리던 브라우저 로그인은 무시
     const where = go.dataset.go;
     if (where === 'guest') {
       run(async () => auth.guest());
     } else if ((where === 'google' || where === 'kakao') && auth.cloud) {
       // 브라우저 로그인은 기다리는 동안에도 버튼을 잠그지 않는다 (다시 누르면 새로 시작)
+      // 창이 뜨기 전에 두 번 누른 것은 한 번으로 친다 (로그인 창이 두 번 뜨지 않게)
+      if (pending && pending.where === where && Date.now() - pending.at < 4000) return;
+      pending = { where, at: Date.now() };
       const my = ++oauthTry;
       say(t('login.waitBrowser'), 'info');
-      cloudOAuth(api, auth, where).then((s) => {
-        if (my === oauthTry && s) finish(s);
+      const again = (why) => { if (my === oauthTry) say(`${t('login.viaBrowser')} (${why})`, 'info'); };
+      cloudOAuth(api, auth, where, { onFallback: again }).then((s) => {
+        // 먼저 누른 쪽이 성공해도 같은 계정 방법이면 그대로 들어간다
+        if (s && (my === oauthTry || (pending && pending.where === where))) finish(s);
       }).catch((e) => {
         if (my !== oauthTry || (e && e.code === 'superseded')) return;
         say(authMessage(e));
@@ -274,6 +288,9 @@ function showLogin(api, auth, done, notice = null) {
       render();
     }
   });
+
+  // 기다리던 쪽이 사라진 뒤 브라우저에서 돌아온 로그인도 받아 준다
+  if (api) api.onLateOauth = (url) => { if (!finished) run(async () => { const b = await handleRedirect(auth, url); if (b && b.error) throw new Error(b.error); return b && b.session; }); };
 
   render();
   if (notice) say(notice);

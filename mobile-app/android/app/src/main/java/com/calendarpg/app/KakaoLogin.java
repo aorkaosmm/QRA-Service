@@ -6,6 +6,8 @@ import android.content.Context;
 import com.kakao.sdk.auth.AuthCodeClient;
 import com.kakao.sdk.auth.model.OAuthToken;
 import com.kakao.sdk.common.KakaoSdk;
+import com.kakao.sdk.common.model.AuthError;
+import com.kakao.sdk.common.model.AuthErrorCause;
 import com.kakao.sdk.common.model.ClientError;
 import com.kakao.sdk.common.model.ClientErrorCause;
 import com.kakao.sdk.user.UserApiClient;
@@ -72,8 +74,9 @@ final class KakaoLogin {
             return;
         }
         api.loginWithKakaoTalk(activity, AuthCodeClient.DEFAULT_REQUEST_CODE, hashedNonce, (token, error) -> {
-            // 카카오톡에서 직접 취소했으면 그대로 취소. 그 밖의 실패(카카오톡 로그인 안 됨 등)는 카카오계정 화면으로
-            if (error != null && !isCancel(error)) {
+            // 카카오톡에서 직접 취소했으면 그대로 취소. 앱 설정 문제(키 해시 미등록 등)는 카카오계정 화면에서도 똑같이 막히므로
+            // 로그인을 두 번 시키지 않고 바로 알린다(→ 브라우저 로그인). 그 밖의 실패(카카오톡에 계정이 없음 등)는 카카오계정 화면으로
+            if (error != null && !isCancel(error) && !isConfig(error)) {
                 api.loginWithKakaoAccount(activity, null, null, hashedNonce, account);
             } else {
                 finish(token, error, out);
@@ -86,9 +89,15 @@ final class KakaoLogin {
         return e instanceof ClientError && ((ClientError) e).getReason() == ClientErrorCause.Cancelled;
     }
 
+    /** 카카오 개발자 콘솔 설정 문제: 이 앱 서명의 키 해시 · 패키지 이름이 등록되지 않음 */
+    static boolean isConfig(Throwable e) {
+        return e instanceof AuthError && ((AuthError) e).getReason() == AuthErrorCause.Misconfigured;
+    }
+
     private static void finish(OAuthToken token, Throwable error, Result out) {
         if (error != null) {
-            out.done(null, null, isCancel(error) ? "cancelled" : String.valueOf(error.getMessage()));
+            android.util.Log.w("CalendaRPG", "Kakao login failed", error);
+            out.done(null, null, isCancel(error) ? "cancelled" : isConfig(error) ? "config" : String.valueOf(error.getMessage()));
         } else if (token == null || token.getIdToken() == null) {
             // ID 토큰이 없으면 카카오 디벨로퍼스에서 OpenID Connect 가 꺼져 있는 것
             out.done(null, null, "no-id-token");
