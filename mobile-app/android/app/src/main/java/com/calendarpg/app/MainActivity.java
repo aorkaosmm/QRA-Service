@@ -34,6 +34,8 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null) return;
         WebView wv = getBridge().getWebView();
         if (wv == null || !(wv.getParent() instanceof ViewGroup)) return;
+        // 휴대폰 글자 크기 설정은 따르되, 도트 화면의 줄이 깨지지 않게 115%까지만
+        wv.getSettings().setTextZoom(Math.round(Math.min(1.15f, getResources().getConfiguration().fontScale) * 100));
         ViewGroup parent = (ViewGroup) wv.getParent();
         fieldView = new FieldView(this);
         // 자리는 웹 화면이 알려 줄 때 띠 크기로 (그 전에는 0)

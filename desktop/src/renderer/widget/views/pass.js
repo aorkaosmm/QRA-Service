@@ -5,7 +5,7 @@ import { adPassRender, adPassSignature, adPassActions } from './ad-pass.js';
 import { TEST_PERIOD } from '../../../core/engine.js';
 import { GEM_ORDER, RARITIES, RARITY_ORDER, GOLD_CHEST_WEIGHTS, MY_REWARD_TIERS, PITY } from '../../../core/constants.js';
 import { RUNES, runeOdds, stageRuneMax } from '../../../core/sockets.js';
-import { AD_PASS, adPassLeft, PASS, PASS_INSTANT, PASS_MILESTONES, passFree, passPaid, passDay, passEnd, passStreak, passRewardText } from '../../../core/pass.js';
+import { adPassLeft, PASS, PASS_INSTANT, PASS_MILESTONES, passFree, passPaid, passDay, passEnd, passStreak, passRewardText } from '../../../core/pass.js';
 import { decoItem } from '../../../core/deco.js';
 import { uiIcon, gemIcon, chestIcon } from '../../shared/sprite-canvas.js';
 import { esc, confirmDialog, toast } from '../ui.js';
@@ -62,7 +62,7 @@ function banner(ctx, ps, day) {
     <div class="ps-banner ${bought ? 'owned' : ''}">
       <div class="ps-sky">${sky}</div>
       <div class="ps-ban-in">
-        <div class="ps-emblem">${uiIcon('pass', 4)}</div>
+        <div class="ps-emblem">${uiIcon('calpass', 4)}</div>
         <div class="ps-ban-tx">
           <div class="ps-kicker">시즌 ${ps.season} · ${md(ps.start)} ~ ${md(passEnd(ps))}</div>
           <div class="ps-title">캘린더 패스</div>
@@ -146,7 +146,7 @@ const chestOdds = (w) => { const sum = Object.values(w).reduce((a, b) => a + b, 
 function oddsHtml(ctx) {
   const best = (ctx.state.field && ctx.state.field.best) || 1;
   const runes = runeOdds(stageRuneMax(best), stageRuneMax(best) - 6);
-  return `<div class="ps-odds"><div class="section-title">${uiIcon('pass', 1)} 패스 보상 확률</div>
+  return `<div class="ps-odds"><div class="section-title">${uiIcon('calpass', 1)} 패스 보상 확률</div>
     ${PASS_CHESTS.map(([name, w]) => `<div class="po-row"><b>${name}</b><span>장비 1개</span><div>${chestOdds(w).map(([k, v]) => `<i class="t-${k}">${RARITIES[k].label} ${pct(v)}</i>`).join('')}</div></div>`).join('')}
     <div class="po-row"><b>룬</b><span>사냥터 ${best}단계 기준</span><div>${runes.map(([id, v]) => `<i>${esc(RUNES[id].name)} ${pct(v)}</i>`).join('')}</div></div>
     <div class="small muted">모든 상자를 합쳐 영웅 이상이 ${PITY.epic - 1}번 연속 안 나오면 다음은 반드시 영웅 이상, 전설이 ${PITY.legendary - 1}번 연속 안 나오면 다음은 반드시 전설이에요. 나머지 패스 보상은 정해진 수량 그대로 받아요.</div></div>`;
@@ -167,8 +167,8 @@ function footer(ctx, ps) {
 function passTabs(ctx, cur) {
   const s = ctx.state;
   const left = adPassLeft(s, ctx.today);
-  const tab = (k, name, sub, on) => `<button type="button" class="pt-btn ${cur === k ? 'on' : ''}" data-act="pass-tab" data-v="${k}">${uiIcon(k === 'cal' ? 'calendar' : 'pass', 2)}<span><b>${name}</b><small class="${on ? 'own' : ''}">${sub}</small></span></button>`;
-  return `<div class="pass-tabs">${tab('cal', '캘린더 패스', s.pass.bought ? '사용 중' : priceOf(PASS), s.pass.bought)}${tab('ad', '광고 패스', left ? `${left}일 남음` : priceOf(AD_PASS), left)}</div>`;
+  const tab = (k, name, sub, on) => `<button type="button" class="pt-btn ${k} ${cur === k ? 'on' : ''}" data-act="pass-tab" data-v="${k}" aria-pressed="${cur === k}"><i class="pt-star s1"></i><i class="pt-star s2"></i><i class="pt-star s3"></i><em>${uiIcon(k === 'cal' ? 'calpass' : 'pass', 3)}</em><b>${name}</b><small class="${on ? 'own' : ''}">${sub}</small></button>`;
+  return `<div class="pass-tabs">${tab('cal', '캘린더 패스', s.pass.bought ? '사용 중' : '매일 출석 보상', s.pass.bought)}${tab('ad', '광고 패스', left ? `${left}일 남음` : '광고 없이 바로', left)}</div>`;
 }
 const passTab = (ctx) => (ctx.ui.passTab === 'ad' ? 'ad' : 'cal');
 

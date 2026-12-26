@@ -136,7 +136,7 @@ function shopBody(ctx) {
     ${gearShopBody(ctx)}
     ${extraPanel}
     <div class="section-title">${uiIcon('star', 1)} 나만의 보상</div>
-    <div class="empty" style="text-align:left">단계마다 보상을 하나씩 정해 두세요. 셋 중 <b>하루에 한 번</b>만 쓸 수 있어요.${usedToday ? ' · 오늘은 이미 사용했어요.' : ''}</div>
+    <div class="empty" style="text-align:left">단계마다 보상을 하나씩 정해 두세요. 셋 중 <b class="nw">하루에 한 번</b>만 쓸 수 있어요.${usedToday ? ' · 오늘은 이미 사용했어요.' : ''}</div>
     ${rewards}
     <div class="section-title">최근 기록</div>
     ${log ? `<ul class="log">${log}</ul>` : '<div class="empty">아직 기록이 없어요.</div>'}`;

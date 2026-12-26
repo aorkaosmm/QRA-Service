@@ -45,15 +45,25 @@ export function adPassRender(ctx) {
   const box = adChestFor(s.hero.level);
   const sum = Object.values(box.weights).reduce((a, b) => a + b, 0);
   const odds = RARITY_ORDER.filter((k) => box.weights[k]).map((k) => `<i class="t-${k}">${RARITIES[k].label} ${Math.round((box.weights[k] / sum) * 1000) / 10}%</i>`).join('');
+  const sky = Array.from({ length: 12 }, (_, i) => `<i style="left:${(i * 41 + 7) % 100}%;top:${(i * 59 + 9) % 80}%;animation-delay:${(i % 5) * 0.4}s"></i>`).join('');
   return `
-    <div class="ap-banner ${left ? 'on' : ''}">
-      <div class="ap-top">${uiIcon('pass', 3)}<div><b>광고 패스</b><small>${left ? `${left}일 남음 · ${md(s.adPass.until)}까지` : '광고를 안 보고 보상을 바로 · 한 번에'}</small></div>
-        <button class="btn small gold" data-act="ap-buy">${left ? '30일 더하기' : `30일 ${priceOf(AD_PASS)}`}</button></div>
-      <button class="btn primary ap-all" data-act="ap-all" ${left && !total ? 'disabled' : ''}>${left ? (total ? `한 번에 모두 받기 (${total}개)` : '지금 받을 수 있는 것을 모두 받았어요') : `${uiIcon('lock', 1)} 한 번에 모두 받기 (${total}개)`}</button>
+    <div class="ps-banner ap ${left ? 'on' : ''}">
+      <div class="ps-sky">${sky}</div>
+      <div class="ps-ban-in">
+        <div class="ps-emblem">${uiIcon('pass', 4)}</div>
+        <div class="ps-ban-tx">
+          <div class="ps-kicker">${left ? `${md(s.adPass.until)}까지` : '30일 · 자동 결제 없음'}</div>
+          <div class="ps-title">광고 패스</div>
+          <div class="ps-sub">${left ? `${left}일 남음` : '광고 없이 보상을 바로'}</div>
+        </div>
+        <button class="ps-buy" data-act="ap-buy"><small>30일</small><b>${priceOf(AD_PASS)}</b><span>${left ? '더하기' : '패스 열기'}</span></button>
+      </div>
+      <button type="button" class="ps-now ap-all ${left && total ? 'go' : ''}" data-act="ap-all" ${left && !total ? 'disabled' : ''}><span class="ap-chest">${chestIcon('gold', 2)}</span><span><b>${left && !total ? '오늘 보상을 모두 받았어요' : '한 번에 모두 받기'}</b><small>${left && !total ? '내일 다시 채워져요' : `지금 받을 수 있는 보상 ${total}개`}</small></span><em>${left ? (total ? '받기' : uiIcon('check', 1)) : uiIcon('lock', 1)}</em></button>
+      <div class="ap-perks"><span>${uiIcon('coin', 1)} 골드</span><span>${uiIcon('sword', 1)} 부스터</span><span>${uiIcon('ticket', 1)} 입장권</span><span>${uiIcon('piece', 1)} 달력조각</span></div>
     </div>
     <div class="section-title">${chestIcon('gold', 1)} 오늘의 광고 보상 <small class="muted">날마다 다시 채워져요</small></div>
     <div class="ad-panel adx ap-list">${rows.map((r) => `
-      <div class="adx-row"><div class="ico">${r.icon}</div><div class="info"><div class="nm">${r.name} <small>${r.left}/${r.of}</small></div><div class="ds">${r.desc}</div></div>
+      <div class="adx-row ${r.left > 0 ? 'can' : ''}"><div class="ico">${r.icon}</div><div class="info"><div class="nm">${r.name} <small>${r.left}/${r.of}</small></div><div class="ds">${r.desc}</div></div>
         <button class="btn small ${r.left > 0 ? 'primary' : ''}" data-act="ap-one" data-type="${r.type}" ${r.go ? `data-go="${r.go}"` : ''} ${r.left > 0 ? '' : 'disabled'}>${r.go ? '상점으로' : left ? '받기' : '광고 보기'}</button></div>`).join('')}
     </div>
     <div class="ps-odds"><div class="po-row"><b>${esc(box.name)}</b><span>7번째 광고 보상 · 장비 ${box.items}개</span><div>${odds}</div></div></div>

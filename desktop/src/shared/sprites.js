@@ -598,6 +598,11 @@ export const UI_ICONS = {
     rows: ['oooooooooo', 'oyyyyyyyYo', 'oyowoyyyYo', 'oowwwoyyYo', 'oyowoyyyYo', 'oyyyyyyyYo', 'oyrrrrryYo', 'oyyyyyyyYo', 'oYYYYYYYYo', 'oooooooooo'],
     palette: { o: INK, y: '#ffd447', Y: '#c88a12', w: '#ffffff', r: '#ff5c6c' },
   },
+  // 캘린더 패스: 별 도장이 찍힌 달력
+  calpass: {
+    rows: ['.oo....oo.', 'oooooooooo', 'orrrrrrrro', 'orRRRRRRro', 'owwwyywwwo', 'owyyyyyywo', 'owwyyyywwo', 'owwyyyywwo', 'owyywwyywo', 'oooooooooo'],
+    palette: { o: INK, r: '#ff5c6c', R: '#d93a50', w: '#fff6df', y: '#ffb52e' },
+  },
   // 출석 도장 (빨간 동그라미 인주)
   stamp: {
     rows: ['..oooooo..', '.orrrrrro.', 'orwwwwwwro', 'orwrrrrwro', 'orwrrrwwro', 'orwwrwwrro', 'orwrwwrwro', 'orwwwwwwro', '.orrrrrro.', '..oooooo..'],

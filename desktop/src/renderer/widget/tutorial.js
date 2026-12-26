@@ -1,6 +1,7 @@
 // 처음 입장 튜토리얼: 화면을 어둡게 하고 설명하는 곳만 밝게(스포트라이트) + 구름 말풍선 한 줄.
 // 구름을 누르면 다음 단계(첫 구름에는 '눌러 보세요' 손가락). 오른쪽 위 [튜토리얼 끝내기]로 언제든 끝낸다.
-// 처음에는 5단계만: 인사 → 첫 할 일을 직접 체크하고 보상 받기 → 용사가 강해지는 필드 → 일정 추가 → 끝.
+// 순서: 인사 → 캘린더 쓰는 법 → 일일임무(습관) 쓰는 법 → 필드 → 맨 끝에 '시작하기' 할 일을 직접 체크하고 보상 상자.
+// 상자가 뜨면 다른 설명이 가려지므로 체크는 반드시 마지막이고, 누르면 튜토리얼이 끝난다.
 // 나머지(꾸미기 · 대장간 · 던전 · 길드 · 배경화면 …)는 그 탭을 처음 누를 때 한두 줄로 알려 준다 (tabTips · runTip).
 // 한국어 · 영어 두 벌: 처음 고른 언어(getLang)를 따른다.
 // 끝내거나 건너뛰면 'tutorial/done' (계정 저장을 따라 다른 기기에서도 다시 안 나옴). 설정 › 계정 › '튜토리얼 다시 보기'로 언제든 다시.
@@ -12,12 +13,17 @@ import { closeModal } from './ui.js';
 const TEXT = {
   ko: {
     hello: '할 일을 끝내면 내 용사가 강해져요!',
-    doFirst: '여기를 눌러 첫 할 일을 끝내 보세요',
-    grew: '용사가 강해졌어요! 여기서 사냥해요',
-    grewWin: '강해졌어요! 작업표시줄 위에서 사냥해요',
-    addCal: '빈 날짜를 누르면 바로 일정 추가!',
-    calImport: '쓰던 구글 캘린더 일정도 불러올 수 있어요',
+    addCal: '캘린더: 빈 날짜를 누르면 일정을 써요',
+    calBar: '일정은 색 막대로 보여요. 누르면 고치거나 지워요',
+    calNav: '◀ ▶ 로 달을 넘기고, [오늘]로 돌아와요',
+    habitAdd: '매일 할 일은 일일임무로! 여기서 습관을 추가해요',
+    habitDays: '요일과 시간을 정해 두면 그날 저절로 나와요',
+    habitStreak: '왼쪽 네모를 눌러 체크! 매일 하면 연속 보너스',
     focus: '하루 처음 5개가 용사를 가장 빨리 키워요',
+    grew: '용사는 여기서 혼자 사냥하며 자라요',
+    grewWin: '용사는 작업표시줄 위에서 혼자 사냥해요',
+    doFirst: '준비 끝! 여기를 눌러 시작하고 보상을 받으세요',
+    calImport: '쓰던 구글 캘린더 일정도 불러올 수 있어요',
     close: '닫기',
     tapMe: '구름을 톡 눌러 보세요',
     decoNeed: '꾸미려면 달력조각을 모아야 해요',
@@ -41,12 +47,17 @@ const TEXT = {
   },
   en: {
     hello: 'Finish a task and your hero grows!',
-    doFirst: 'Tap here to finish your first task',
-    grew: 'Nice! Your hero got stronger and hunts here',
-    grewWin: 'Nice! Your hero hunts above the taskbar',
-    addCal: 'Tap an empty day to add a plan!',
-    calImport: 'You can bring in your Google Calendar too',
+    addCal: 'Calendar: tap an empty day to add a plan',
+    calBar: 'Plans show as color bars. Tap one to edit or delete',
+    calNav: 'Use ◀ ▶ to change month, and [Today] to come back',
+    habitAdd: 'For things you do every day, add a daily quest here',
+    habitDays: 'Pick days and a time, and it shows up by itself',
+    habitStreak: 'Tap the box to check it. Daily streaks pay more',
     focus: 'Your first 5 tasks a day give the most EXP',
+    grew: 'Your hero hunts and grows here on its own',
+    grewWin: 'Your hero hunts on its own above the taskbar',
+    doFirst: 'All set! Tap here to start and get your reward',
+    calImport: 'You can bring in your Google Calendar too',
     close: 'Close',
     tapMe: 'Tap the cloud to go on',
     decoNeed: 'Decorations cost Calendar Pieces',
@@ -77,13 +88,21 @@ const view = first('#view');
  * 단계: k = 문구, tab = 먼저 옮길 작은 탭, target = 밝힐 곳(선택자 · 함수, 없으면 가운데 구름만), icon = 구름 속 작은 그림
  * @param {'win'|'android'|'web'} platform
  */
-export function tutorialSteps(platform) {
+const FIRST_TASK = '[data-key^="task:"]:not(.done) .chk:not([disabled])';
+export function tutorialSteps(platform, everDone = false) {
+  const quest = first('.quest[data-key^="daily:"], .cat-group .quest');
   return [
-    { k: 'hello', tab: 'today', icon: 'star', hint: true },
-    { k: 'doFirst', tab: 'today', icon: 'check', target: () => document.querySelector('[data-key^="task:"]:not(.done) .chk:not([disabled])') || document.querySelector('.quest:not(.done) .chk:not([disabled])'), press: true },
-    platform === 'win' ? { k: 'grewWin', icon: 'sword' } : { k: 'grew', icon: 'sword', target: first('#battle-strip') },
+    { k: 'hello', tab: 'calendar', icon: 'star', hint: true },
     { k: 'addCal', tab: 'calendar', icon: 'calendar', target: first('.cal-grid') },
-    { k: 'last', tab: 'calendar', icon: 'trophy', last: true },
+    { k: 'calBar', tab: 'calendar', icon: 'calendar', target: () => document.querySelector('.cal-grid .cal-bar') || document.querySelector('.cal-grid') },
+    { k: 'calNav', tab: 'calendar', icon: 'calendar', target: first('.cal-head') },
+    { k: 'habitAdd', tab: 'today', icon: 'plus', target: first('[data-act=new-daily]') },
+    { k: 'habitDays', tab: 'today', icon: 'check', target: quest },
+    { k: 'habitStreak', tab: 'today', icon: 'crown', target: () => { const q = quest(); return q && (q.querySelector('.chk') || q); } },
+    { k: 'focus', tab: 'today', icon: 'sword', target: first('.focus-line') },
+    platform === 'win' ? { k: 'grewWin', icon: 'sword' } : { k: 'grew', icon: 'sword', target: first('#battle-strip') },
+    // 다시 보기 등으로 남은 할 일이 없으면 보통 마지막 구름
+    document.querySelector(FIRST_TASK) || !everDone ? { k: 'doFirst', tab: 'today', icon: 'trophy', target: () => document.querySelector(FIRST_TASK), press: true, last: true } : { k: 'last', tab: 'calendar', icon: 'trophy', last: true },
   ];
 }
 
@@ -91,7 +110,6 @@ export function tutorialSteps(platform) {
 export function tabTips(platform) {
   const wall = () => { const b = document.querySelector('[data-act=platform][data-id=wallpaper]'); return b ? b.closest('.row-setting') : null; };
   return {
-    today: [{ k: 'focus', icon: 'sword', target: first('.focus-line') }],
     deco: [
       { k: 'decoNeed', icon: 'piece', target: first('.deco-grid') },
       { k: 'perfect', icon: 'crown', target: first('.deco-note') },
@@ -116,7 +134,7 @@ export function tabTips(platform) {
 function cloudHtml(L, st, i, n, hasAdd, closeHere) {
   const icon = st.icon ? `<span class="tut-ic">${uiIcon(st.icon, 2)}</span>` : '';
   const foot = st.last
-    ? `<div class="tut-last">${hasAdd ? `<button type="button" class="tut-pill" data-t="done">${L.start}</button><button type="button" class="tut-pill on" data-t="add">${L.add}</button>` : `<button type="button" class="tut-pill on" data-t="done">${L.start}</button>`}</div>`
+    ? `<div class="tut-last">${hasAdd && !st.press ? `<button type="button" class="tut-pill" data-t="done">${L.start}</button><button type="button" class="tut-pill on" data-t="add">${L.add}</button>` : `<button type="button" class="tut-pill on" data-t="done">${L.start}</button>`}</div>`
     : `<span class="tut-next">${closeHere ? L.close : `${L.next} ▸`}</span>`;
   return `
     <div class="tut-cloud" data-t="cloud">
@@ -142,7 +160,7 @@ export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLan
   closeModal('replaced');
   const L = TEXT[lang] || TEXT.ko;
   // tip = 탭 설명 하나만 (마지막 구름을 누르면 닫힌다)
-  const steps = tip ? tabTips(platform)[tip] || [] : tutorialSteps(platform);
+  const steps = tip ? tabTips(platform)[tip] || [] : tutorialSteps(platform, Object.values(ctx.state.tasks || []).every((t) => Object.keys(t.completions || {}).length));
   if (!steps.length) return Promise.resolve('done');
   const root = document.createElement('div');
   root.className = 'tut';
@@ -167,7 +185,11 @@ export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLan
     // 길게 스크롤되는 화면이면 밝힐 곳을 보이는 자리로
     if (el && el.scrollIntoView) {
       const r0 = el.getBoundingClientRect();
-      if (r0.top < 0 || r0.bottom > vh) el.scrollIntoView({ block: 'nearest' });
+      // 아래쪽 필드 띠 · 메뉴에 가려지는 곳도 안 보이는 것으로 친다
+      const strip = document.querySelector('#battle-strip');
+      const low = strip && !strip.contains(el) && strip.offsetHeight ? Math.min(vh, strip.getBoundingClientRect().top) : vh;
+      if (el !== strip && (r0.top < 44 || r0.bottom > low) && r0.height < low - 60) el.scrollIntoView({ block: 'center' });
+      else if (r0.top < 0 || r0.bottom > vh) el.scrollIntoView({ block: 'nearest' });
     }
     let r = el ? el.getBoundingClientRect() : null;
     if (r && (r.width <= 4 || r.height <= 4)) r = null;
@@ -224,18 +246,19 @@ export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLan
         return;
       }
       try { await ctx.act('tutorial/done', {}); } catch { /* 다음에 */ }
-      switchTab('calendar');
+      if (how !== 'start') switchTab('calendar');
       if (how === 'add' && onAddTask) onAddTask();
       resolve(how);
     };
     let pressing = false;
-    /** 밝힌 체크 단추를 진짜로 눌러 준다 → 보상이 뜨는 것을 잠깐 보여 주고 다음 구름 */
-    const press = (el) => {
+    /** 맨 마지막: 튜토리얼을 닫고 밝힌 체크 단추를 진짜로 눌러 준다 → 가리는 것 없이 보상 상자가 뜬다 */
+    const press = async () => {
       if (pressing) return;
       pressing = true;
-      el.click();
-      bubble.style.visibility = 'hidden';
-      setTimeout(() => { pressing = false; bubble.style.visibility = ''; if (root.isConnected) go(1); }, 1100);
+      const st = steps[i];
+      await finish('start');
+      const el = targetEl(st);
+      if (el) el.click();
     };
     const go = (d) => {
       if (d > 0 && i >= steps.length - 1) { finish('done'); return; }
@@ -244,10 +267,10 @@ export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLan
     };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); finish('skip'); }
-      else if ((e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') && !steps[i].last) {
+      else if ((e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') && (!steps[i].last || steps[i].press)) {
         e.preventDefault(); e.stopPropagation();
         const el = steps[i].press ? targetEl(steps[i]) : null;
-        if (el) press(el); else go(1);
+        if (el) press(); else go(1);
       }
       else if (e.key === 'ArrowLeft' && i > 0) { e.stopPropagation(); go(-1); }
     };
@@ -259,7 +282,7 @@ export function runTutorial(ctx, { switchTab, platform, onAddTask, lang = getLan
       if (el && t !== 'skip' && t !== 'prev') {
         const r = el.getBoundingClientRect();
         const near = e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14;
-        if (near || t === 'cloud') { press(el); return; }
+        if (near || t === 'cloud' || t === 'done') { press(); return; }
       }
       if (t === 'prev') go(-1);
       else if (t === 'skip' || t === 'done' || t === 'add') finish(t);

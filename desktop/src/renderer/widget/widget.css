@@ -1,5 +1,8 @@
 /* Calendar RPG 위젯 */
 html, body { background: transparent; overflow: hidden; }
+/* 줄바꿈: 한글도 낱말 중간에서 끊지 않고(긴 주소만 예외), 마지막 줄에 한두 글자만 남지 않게 */
+body { word-break: keep-all; overflow-wrap: break-word; text-wrap: pretty; }
+h1, h2, h3, .btn, button, .muted.small, .dc-ds, .dg-brief dd, .job-pick small, .empty { text-wrap: balance; }
 
 .frame {
   position: absolute;
@@ -483,9 +486,10 @@ textarea { resize: vertical; min-height: 54px; }
   background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--panel)), var(--panel));
   box-shadow: inset 0 0 0 2px var(--line-soft);
 }
-.progress-card .top { display: flex; align-items: baseline; gap: 6px; }
+.progress-card .top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+.progress-card .top > span { white-space: nowrap; }
 .progress-card .top .big { font-size: 13px; font-weight: 700; }
-.progress-card .top .hint { margin-left: auto; color: var(--muted); font-family: var(--font-small); font-size: 10px; }
+.progress-card .hint { margin-bottom: 3px; color: var(--muted); font-family: var(--font-small); font-size: 10px; }
 .progress-card .bar { height: 14px; }
 
 .quick-add { display: flex; gap: 4px; margin: 8px 0 4px; }
@@ -728,9 +732,10 @@ textarea { resize: vertical; min-height: 54px; }
 }
 .toast {
   align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  display: block;
+  text-align: center;
+  text-wrap: balance;
+  line-height: 1.45;
   max-width: 100%;
   padding: 6px 10px;
   border: 2px solid var(--ink);
@@ -1012,9 +1017,9 @@ textarea { resize: vertical; min-height: 54px; }
 .dg-skills .row .muted { font-size: 10px; }
 .dg-skills .dot { flex: none; width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 50%; }
 .dg-weeklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.dg-weeklist li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 4px; background: var(--panel); font-size: 11px; }
+.dg-weeklist li { display: grid; grid-template-columns: minmax(20px, max-content) minmax(0, 1fr) auto auto; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 4px; background: var(--panel); font-size: 11px; }
 .dg-weeklist li.on { box-shadow: inset 0 0 0 2px var(--ok); font-weight: 700; }
-.dg-weeklist .wd { color: var(--muted); text-align: center; }
+.dg-weeklist .wd { white-space: nowrap; color: var(--muted); text-align: center; }
 .dg-weeklist .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dg-weeklist .gm { display: flex; gap: 1px; }
 .dg-weeklist .lb { color: var(--muted); font-family: var(--font-small); font-size: 10px; min-width: 44px; text-align: right; }
@@ -2078,10 +2083,11 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 }
 
 /* 오늘의 집중: 하루 처음 5개 보너스 */
-.focus-line { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 11px; }
+.focus-line { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; margin-top: 6px; font-size: 11px; }
 .focus-line .fc-dots { display: inline-flex; gap: 3px; }
 .focus-line .fc-dots i { width: 9px; height: 9px; border: 1px solid var(--accent); background: transparent; }
 .focus-line .fc-dots i.on { background: var(--accent); }
+.focus-line > b, .focus-line > span:last-child { white-space: nowrap; }
 .focus-line > span:last-child { margin-left: auto; color: var(--muted); }
 .q-ext { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; }
 /* 패스 보상 확률 */
@@ -2120,20 +2126,59 @@ html.native-field #app #view.deco-theme { background: var(--deco-bg-solid); }
 .dg-log .fall { color: #e0435f; font-weight: 700; }
 
 /* 패스: 캘린더 패스 · 광고 패스 단추 */
-.pass-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-.pt-btn { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 9px 10px; text-align: left; font: inherit; color: var(--text); background: var(--panel2); border: 2px solid var(--line); border-radius: 8px; cursor: pointer; }
-.pt-btn.on { border-color: var(--accent); background: var(--soft, var(--panel2)); box-shadow: inset 0 -3px 0 var(--accent); }
-.pt-btn b, .pt-btn small { display: block; }
-.pt-btn b { font-size: 13px; }
-.pt-btn small { margin-top: 2px; font-size: 11px; color: var(--muted); }
-.pt-btn small.own { color: var(--ok, #2fa860); }
-.ap-banner { padding: 12px; color: #fff; background: linear-gradient(180deg, #12324a, #1d5570); border: 2px solid var(--ink); }
-.ap-banner.on { background: linear-gradient(180deg, #14503a, #1f7a55); }
-.ap-top { display: flex; align-items: center; gap: 10px; }
-.ap-top > div { flex: 1; min-width: 0; }
-.ap-top b, .ap-top small { display: block; }
-.ap-top b { font-size: 16px; }
-.ap-top small { margin-top: 3px; font-size: 11px; color: #cfeaf6; }
-.ap-all { width: 100%; margin-top: 11px; }
-.ap-all[disabled] { color: #fff; opacity: .75; }
+/* 패스 고르기 단추 2개: 패스마다 다른 밤하늘 카드. 고른 쪽이 금색 테두리로 떠오른다 */
+.pass-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 4px 14px; }
+.pt-btn { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 10px 6px 9px; font: inherit; color: #fff4d6; border: 0; cursor: pointer;
+  --edge: var(--ink); box-shadow: 0 -2px 0 var(--edge), 0 2px 0 var(--edge), -2px 0 0 var(--edge), 2px 0 0 var(--edge), 0 6px 0 -1px rgba(0, 0, 0, .35); filter: saturate(.7) brightness(.8); transition: transform .12s, filter .12s; }
+.pt-btn.cal { background: linear-gradient(180deg, transparent 78%, rgba(94, 242, 198, .25) 78% 84%, transparent 84%), linear-gradient(160deg, #1b1440, #2f2160 55%, #6a3fa0); }
+.pt-btn.ad { background: linear-gradient(180deg, transparent 78%, rgba(255, 212, 71, .28) 78% 84%, transparent 84%), linear-gradient(160deg, #0b2c36, #12525a 55%, #1f8a72); }
+.pt-btn.on { --edge: #ffd447; filter: none; transform: translateY(-2px); }
+.pt-btn:hover { filter: none; }
+.pt-btn:active { transform: translateY(2px); }
+.pt-btn em { height: 32px; font-style: normal; filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, .5)); }
+.pt-btn.on em { animation: bob 1.4s steps(2) infinite; }
+.pt-btn b { font-size: 15px; color: #ffd447; text-shadow: 2px 2px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; white-space: nowrap; }
+.pt-btn small { font-size: 10px; }
+.pt-btn small.own { padding: 0 5px; background: #5ef2c6; color: #06261d; }
+.pt-star { position: absolute; width: 2px; height: 2px; background: #fff; animation: ps-tw 1.6s steps(2) infinite; }
+.pt-star.s1 { left: 12%; top: 20%; } .pt-star.s2 { left: 84%; top: 14%; width: 4px; height: 4px; background: #ffd447; animation-delay: .5s; } .pt-star.s3 { left: 78%; top: 52%; animation-delay: .9s; }
+/* 광고 패스 배너: 캘린더 패스와 같은 액자, 청록 밤하늘 */
+.ps-banner.ap { background:
+    linear-gradient(180deg, transparent 72%, rgba(255, 212, 71, .2) 72% 75%, transparent 75% 84%, rgba(94, 242, 198, .16) 84% 88%, transparent 88%),
+    linear-gradient(160deg, #0b2c36 0%, #12525a 55%, #1f8a72 100%); }
+.ps-banner.ap.on { background:
+    linear-gradient(180deg, transparent 72%, rgba(255, 255, 255, .2) 72% 75%, transparent 75%),
+    linear-gradient(160deg, #0c3b2a 0%, #177a4e 55%, #37b36b 100%); }
+.ps-banner.ap .ps-kicker { color: #b6f3e2; }
+.ps-now.ap-all { position: relative; border-color: #ffd447; background: rgba(255, 212, 71, .14); }
+.ps-now.ap-all b { color: #ffd447; }
+.ps-now.ap-all em { background: #ffd447; color: #3a2406; }
+.ps-now.ap-all.go { animation: ps-glow 1.2s steps(2) infinite; }
+.ps-now.ap-all:active { transform: translate(1px, 1px); }
+.ps-now.ap-all[disabled] { opacity: .8; cursor: default; }
+.ap-chest { flex: none; line-height: 0; }
+.ap-perks { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 10px; padding: 6px 8px; background: rgba(0, 0, 0, .35); font-size: 11px; }
+.ap-perks span { white-space: nowrap; }
+.ap-list { display: flex; flex-direction: column; gap: 9px; padding: 3px; border: 0; background: none; }
+.ap-list .adx-row { margin: 0; padding: 8px 9px; border: 0; background: var(--panel); box-shadow: 0 -2px 0 var(--ink), 0 2px 0 var(--ink), -2px 0 0 var(--ink), 2px 0 0 var(--ink); }
+.ap-list .adx-row .ico { display: grid; place-items: center; width: 34px; height: 34px; background: linear-gradient(160deg, #0b2c36, #1f8a72); box-shadow: inset 0 0 0 2px var(--ink); }
+.ap-list .adx-row:not(.can) .ico { filter: grayscale(.9); opacity: .6; }
+.ap-list .nm small { padding: 0 4px; background: var(--panel-2); }
+.ap-list .adx-row.can .nm small { background: #ffd447; color: #3a2406; }
+/* 결제 단추: 누르면 들어가고, 좁은 화면에서는 아래 줄에 가로로 넓게 */
+.ps-buy { transition: transform .1s, filter .1s; }
+.ps-buy:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.ps-buy:active { transform: translateY(2px); filter: brightness(.92); animation: none; }
+@media (max-width: 345px) {
+  .ps-ban-in { flex-wrap: wrap; }
+  .ps-buy { flex: 1 0 100%; flex-direction: row; justify-content: center; gap: 8px; padding: 9px 10px; }
+}
 .ad-pass-link { width: 100%; margin-top: 6px; }
+
+.nw { white-space: nowrap; }
+.stats > div > span { white-space: nowrap; }
+/* 알림은 한 문장으로 이어서 흐르게 (아이콘마다 칸이 나뉘어 줄이 어긋나지 않게) */
+.toast img { display: inline-block; vertical-align: -1px; margin: 0 2px; }
+.toast > img:first-child { margin-left: 0; margin-right: 5px; }
+.stat-more .stats > div:first-child { grid-column: 1 / -1; }
+.section-title > small { white-space: nowrap; }

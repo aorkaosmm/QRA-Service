@@ -285,6 +285,7 @@
 "업무 마무리 정리":"Wrap up work",
 "스트레칭 10분":"Stretch for 10 minutes",
 "CalendaRPG 둘러보기 (체크하면 보상!)":"Look around CalendaRPG (check it for a reward!)",
+"CalendaRPG 시작하기 (체크하면 보상!)":"Start CalendaRPG (check it for a reward!)",
 "좋아하는 간식":"Favorite snack",
 "게임 1시간":"1 hour of gaming",
 "보고 싶던 영화 보기":"Watch that movie",
@@ -3141,4 +3142,19 @@
 "사방의 분신과 한 점에서 합쳐져":"merges with clones from all sides",
 "광선":"Beam",
 "모은 빛을 굵은 광선으로 쏘아":"fires gathered light in a thick beam",
-"분류 색을 따름":"Uses category color"}
+"분류 색을 따름":"Uses category color",
+"단계마다 보상을 하나씩 정해 두세요. 셋 중 <b class=\"nw\">하루에 한 번</b>만 쓸 수 있어요.{0}":"Set one reward per tier. You can use <b class=\"nw\">one a day</b> out of the three.{0}",
+"매일 출석 보상":"Daily rewards",
+"광고 없이 바로":"Skip the ads",
+"30일 · 자동 결제 없음":"30 days · no auto-renew",
+"광고 없이 보상을 바로":"Rewards without the ads",
+"더하기":"Extend",
+"한 번에 모두 받기":"Claim all at once",
+"내일 다시 채워져요":"Refills tomorrow",
+"지금 받을 수 있는 보상 {0}개":"{0} rewards ready now",
+"{0} 골드":"{0} Gold",
+"{0} 부스터":"{0} Booster",
+"{0} 입장권":"{0} Ticket",
+"{0} 달력조각":"{0} Piece",
+"{0}까지":"until {0}"
+}

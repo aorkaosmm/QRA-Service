@@ -45,7 +45,8 @@ export const todayView = {
 
     return `
       <div class="progress-card">
-        <div class="top"><span class="big">${formatKo(today)}</span><span>오늘의 임무</span><span class="hint">${hint}</span></div>
+        <div class="top"><span class="big">${formatKo(today)}</span><span class="what">오늘의 임무</span></div>
+        ${hint ? `<div class="hint">${hint}</div>` : ''}
         <div class="bar ok"><i style="width:${total ? Math.round((done / total) * 100) : 0}%"></i><span>${done} / ${total} 완료</span></div>
         ${focus}
       </div>

@@ -103,7 +103,7 @@ export function createInitialState(now = Date.now(), { seed } = {}) {
     ],
     tasks: [
       {
-        id: newId('t_'), type: 'todo', title: 'CalendaRPG 둘러보기 (체크하면 보상!)', date: today, endDate: today,
+        id: newId('t_'), type: 'todo', title: 'CalendaRPG 시작하기 (체크하면 보상!)', date: today, endDate: today,
         time: null, endTime: null, category: 'todo', difficulty: 'easy', repeat: 'none', memo: '', url: '', groupId: DEFAULT_GROUP_ID,
         completions: {}, createdAt: now, updatedAt: now,
       },
